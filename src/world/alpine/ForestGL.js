@@ -205,6 +205,9 @@ const MESH_FRAG = /* glsl */`
   void main() {
     float core = clamp(0.35 + vLocal.y * 0.8, 0.0, 1.0);
     outColor = shadeTree(normalize(vNormal), vWorld, core);
+    #ifdef FOREST_DEBUG
+      outColor = vec4(1.0, 0.0, 0.0, 1.0);
+    #endif
   }
 `;
 
@@ -239,6 +242,9 @@ const BOARD_FRAG = /* glsl */`
     float side = vLocal.x / max(0.001, abs(vLocal.x) + 0.2);
     vec3 n = normalize(vRight * side * 0.9 + vec3(0.0, 0.45, 0.0) + vToCam * (0.4 + 0.6 * core));
     outColor = shadeTree(n, vWorld, core);
+    #ifdef FOREST_DEBUG
+      outColor = vec4(0.0, 0.0, 1.0, 1.0);
+    #endif
   }
 `;
 
@@ -321,13 +327,14 @@ function instanced(THREE, base, instances, stride, indices) {
  * Returns { byBand: { far: [...Mesh], mid, near }, depth: [...Mesh],
  * depthByBand: { far, mid, near } (depth meshes per band), bytes, counts, dispose }.
  */
-export function createForest(THREE, placed, uniforms, { partitioned = true } = {}) {
+export function createForest(THREE, placed, uniforms, { partitioned = true, forestDebug = false } = {}) {
   const u = { ...uniforms, uTime: uniforms.uTime || { value: 0 }, uForestKeep: uniforms.uForestKeep || { value: 1 },
     uStorm: uniforms.uStorm || { value: new THREE.Vector4() }, uRainShift: uniforms.uRainShift || { value: 0 },
     uViewProj: uniforms.uViewProj || { value: new THREE.Matrix4() },
     ...(uniforms.uGustAge ? {} : gustUniforms()), ...(uniforms.uActorPos ? {} : actorUniforms(THREE)) };
   const mat = (vert, frag, depth = false) => {
     const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vert, fragmentShader: frag, uniforms: u });
+    if (forestDebug && !depth) m.defines.FOREST_DEBUG = 1;
     if (depth) m.colorWrite = false;
     else if (partitioned) { m.depthFunc = THREE.LessEqualDepth; m.depthWrite = false; }
     return m;

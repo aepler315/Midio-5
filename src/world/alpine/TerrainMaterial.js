@@ -286,6 +286,9 @@ export const SCENE_FRAG = /* glsl */`
       rockCol *= 0.7 + 0.6 * macro.h;
       vec3 forestCol = mix(pForestNear, pForestFar, smoothstep(1500.0, 12000.0, dist));
       forestCol *= 0.65 + 0.7 * cn.a;
+      #ifdef FOREST_DEBUG
+        forestCol = vec3(0.0, 1.0, 0.0);
+      #endif
       albedo = mix(ground, forestCol, crowns);
       albedo = mix(albedo, ground * 0.9, forest * (1.0 - cn.b) * 0.5);
       albedo = mix(albedo, rockCol, rockMask * (1.0 - crowns * 0.6));
@@ -618,8 +621,10 @@ export function applyMaterial(uniforms, pack, textures, ruleOverrides = {}) {
   uniforms.uHasMaterial.value = 1;
 }
 
-export function createSceneMaterial(THREE, uniforms) {
-  return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SCENE_VERT, fragmentShader: SCENE_FRAG, uniforms });
+export function createSceneMaterial(THREE, uniforms, { forestDebug = false } = {}) {
+  const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SCENE_VERT, fragmentShader: SCENE_FRAG, uniforms });
+  if (forestDebug) m.defines.FOREST_DEBUG = 1;
+  return m;
 }
 
 /** Depth-only twin: identical vertex transform (invariant), no colour. */
