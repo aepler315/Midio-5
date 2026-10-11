@@ -112,7 +112,7 @@ const inspect = async (page, bytes, mime, sampleTime = 2) => page.evaluate(async
       topRowPeak: rowPeak(4),
       bottomRowPeak: rowPeak(canvas.height - 5),
       middleTransitions: rowTransitions(Math.floor(canvas.height / 2)),
-      rows: [14,16,59,61,418,421,463,466].filter(y=>y<canvas.height).map(y=>({y,lit:rowLit(y),peak:rowPeak(y)})),
+      rows: [14,16,48,59,61,418,421,432,463,466].filter(y=>y<canvas.height).map(y=>({y,lit:rowLit(y),peak:rowPeak(y)})),
       png:canvas.toDataURL('image/png').split(',')[1],
     };
   } finally {
@@ -239,8 +239,10 @@ try {
   // stays 800x480 through a look/scaling transition. PNG palette membership
   // is exact before encode; decoded codec bleed is judged at <=32/255 per
   // average channel in bars, with <=20% weakly lit bar pixels (same bounds
-  // as the existing H.264 car test below). At the adjacent image boundary
-  // allow 35% weak codec bleed while retaining the <=96 peak limit.
+  // as the existing H.264 car test below). Sample both integer-bar interiors
+  // 12px away from the 60/420 image edges, where H.264 ringing otherwise
+  // crosses the low brightness cutoff. The same rows must contain scene
+  // content after Fit expands the image; stretching fails the first half.
   await page.evaluate(async()=>{
     // The completion menu is populated lazily; prepare its real presets
     // before choosing the persisted target for a mid-song HUD recording.
@@ -284,8 +286,9 @@ try {
     check(`${look} transition recording keeps stable encoded dimensions`,decoded.width===800&&decoded.height===480,`${decoded.width}x${decoded.height}`);
     check(`${look} transition recording decodes meaningful scene content`,decoded.colors>8&&decoded.middleRowLit>.12,JSON.stringify(decoded));
     check(`${look} transition recording preserves bars with codec tolerance`,decoded.topRowLit<=.2&&decoded.bottomRowLit<=.2&&decoded.topRowPeak<=96&&decoded.bottomRowPeak<=96,JSON.stringify(decoded));
-    const integerBar=first.rows.find(r=>r.y===59),fitImage=decoded.rows.find(r=>r.y===16);
-    check(`${look} transition changes placement while preserving encoded size`,first.width===decoded.width&&first.height===decoded.height&&integerBar.peak<=96&&integerBar.lit<=.35&&fitImage.lit>.2,JSON.stringify({integerBar,fitImage}));
+    const barRows=[48,432];
+    const integerBars=barRows.map(y=>first.rows.find(r=>r.y===y)),fitImages=barRows.map(y=>decoded.rows.find(r=>r.y===y));
+    check(`${look} transition changes placement while preserving encoded size`,first.width===decoded.width&&first.height===decoded.height&&integerBars.every(row=>row.peak<=96&&row.lit<=.2)&&fitImages.every(row=>row.lit>.2),JSON.stringify({integerBars,fitImages}));
     pixelRecordings.push({look,nextLook,requestedScaling:['integer','fit'],raw,first,decoded,backend:await page.evaluate(()=>window.__SMW.rangeState),file:path.basename(file),codec:candidate.mimeType});
   }
 
