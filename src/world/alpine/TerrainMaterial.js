@@ -292,7 +292,9 @@ export const SCENE_FRAG = /* glsl */`
       // Forest gaps are shaded understory, with a restrained ground tint.
       // Keep the existing forest mask: open slopes, treeline and ice stay open.
       vec3 understory = forestCol * (.45 + .1 * clamp(ground, vec3(0.0), vec3(1.0)));
-      albedo = mix(ground, mix(understory, forestCol, cn.b), forest);
+      // Density and habitat fades leave a ground fraction even inside a stand.
+      vec3 gapGround = mix(ground, understory, forest * (1.0 - cn.b));
+      albedo = mix(gapGround, mix(understory, forestCol, cn.b), forest);
       albedo = mix(albedo, rockCol, rockMask * (1.0 - crowns * 0.6));
       // Two snow scales at unrelated sizes and angles: a single 60 m tile
       // repeats visibly as a grid across a wide snowy flat.

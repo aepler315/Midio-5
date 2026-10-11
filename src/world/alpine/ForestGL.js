@@ -125,7 +125,9 @@ const BOARD_VERT = /* glsl */`
     vec3 centre = root + vec3(w.x, position.y * iSize.x, w.y);
     vec4 clip = projectionMatrix * viewMatrix * vec4(centre, 1.0);
     float widthPx = iSize.y * projectionMatrix[1][1] * .5 * uViewportPx.y / max(clip.w, .001);
-    float grow = max(1.0, 2.0 / max(widthPx, .001));
+    // Reserve half a pixel on each side for filtered silhouette coverage.
+    // A two-pixel minimum alone clips that support around two-pixel crowns.
+    float grow = max(2.0, widthPx + 1.0) / max(widthPx, .001);
     vec3 p = centre + right * position.x * iSize.y * grow;
     vWorld = p;
     vLocal = vec2(position.x * grow, position.y);

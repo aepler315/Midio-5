@@ -80,6 +80,25 @@ try {
       pos.setX(0, k / 16 * metrePerPixel); pos.needsUpdate = true;
       const frame = draw(); let sum = 0; for (let i = 3; i < frame.length; i += 4) sum += frame[i]; sums.push(sum);
     }
+    // Probe raster support around the two-pixel billboard expansion boundary.
+    // A tall controlled crown isolates horizontal coverage from vertical sampling.
+    const supportSweep = [];
+    const variant = geo.getAttribute('iVar');
+    for (const species of [0, 1, 2, 3]) for (const widthPx of [1.2, 1.8, 2, 2.2, 3, 4]) {
+      size.setX(0, 1000); size.setY(0, widthPx * metrePerPixel); size.needsUpdate = true;
+      variant.setX(0, species); variant.needsUpdate = true;
+      const integral = [];
+      for (let k = 0; k <= 16; k++) {
+        pos.setX(0, k / 16 * metrePerPixel); pos.needsUpdate = true;
+        const frame = draw(); let sum = 0;
+        for (let i = 3; i < frame.length; i += 4) sum += frame[i];
+        integral.push(sum);
+      }
+      supportSweep.push({ species, widthPx, integral,
+        variation: (Math.max(...integral) - Math.min(...integral)) / (integral.reduce((a, b) => a + b) / integral.length) });
+    }
+    size.setX(0, 20); size.setY(0, 10); size.needsUpdate = true;
+    variant.setX(0, 1); variant.needsUpdate = true;
     const shaded = createForest(T, placed, u), shadedScene = new T.Scene(); shadedScene.add(...shaded.byBand.mid);
     const shadedPos = shaded.byBand.mid[0].geometry.getAttribute('iPos'), shadedSums = [];
     u.uLightDir.value.set(1, .5, .2).normalize();
@@ -184,13 +203,14 @@ try {
       vertexShader: 'void main(){ gl_Position = vec4(position.xy / 100., 0., 1.); }',
       fragmentShader: `precision highp float; out vec4 outColor; void main(){
         vec3 pForestNear=vec3(.2,.3,.1),pForestFar=pForestNear,ground=vec3(.8,.7,.4),albedo;
-        float dist=6000., forest=gl_FragCoord.x<160.?1.:0.;
+        float dist=6000., forest=gl_FragCoord.x<160.?1.:gl_FragCoord.x<224.?.7:0.;
         vec4 cn=vec4(0.,0.,gl_FragCoord.x>=80.&&gl_FragCoord.x<160.?1.:0.,.5);
         float crowns=cn.b*forest; ${forestBlock} outColor=vec4(albedo,1.); }` });
     const terrainScene = new T.Scene(); terrainScene.add(new T.Mesh(quad, terrainMat));
     renderer.setRenderTarget(target); renderer.clear(); renderer.render(terrainScene, camera);
     renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
-    const terrainAlbedo = [40, 120, 200].map(x => Array.from(pixels.slice((128 * 256 + x) * 4, (128 * 256 + x) * 4 + 3)));
+    const terrainAlbedo = [40, 120, 240].map(x => Array.from(pixels.slice((128 * 256 + x) * 4, (128 * 256 + x) * 4 + 3)));
+    const mixedForestGap = Array.from(pixels.slice((128 * 256 + 200) * 4, (128 * 256 + 200) * 4 + 3));
     const profileMat = new T.ShaderMaterial({ glslVersion: T.GLSL3, depthTest: false, depthWrite: false,
       vertexShader: 'void main(){ gl_Position = vec4(position.xy / 100., 0., 1.); }',
       fragmentShader: `precision highp float; out vec4 outColor; ${CROWN_GLSL}
@@ -201,7 +221,7 @@ try {
     const profileScene = new T.Scene(); profileScene.add(new T.Mesh(quad, profileMat));
     renderer.setRenderTarget(target); renderer.clear(); renderer.render(profileScene, camera);
     renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
-    return { partial, widthAreaRatio, premultError, compositeError, depthDisagreement, standaloneDisagreement, opaqueDepthPasses, terrainHoles, travelHoles, overlapErrors, actorOcclusion, postDepthReuse, terrainAlbedo, sums, shadedSums,
+    return { partial, widthAreaRatio, premultError, compositeError, depthDisagreement, standaloneDisagreement, opaqueDepthPasses, terrainHoles, travelHoles, overlapErrors, actorOcclusion, postDepthReuse, terrainAlbedo, mixedForestGap, sums, shadedSums, supportSweep,
       profileBytes: Array.from(pixels), pauseParity: pause.every((v, i) => v === repeated[i]), png: stage.toDataURL('image/png').split(',')[1] };
   });
   await fs.writeFile(path.join(output, 'composite.png'), Buffer.from(report.png, 'base64')); delete report.png;
@@ -223,7 +243,10 @@ try {
     assert.ok(gap[k] >= .4 * crown[k] - 1 && gap[k] <= .55 * crown[k] + 1, `understory is bright ground: ${JSON.stringify(report.terrainAlbedo)}`);
     assert.ok(Math.abs(bare[k] - [204, 179, 102][k]) <= 1, 'forest colour must respect the original forest mask');
     assert.ok(Math.abs(crown[k] - [51, 77, 26][k]) <= 1, 'canopy crown albedo must stay unchanged');
+    assert.ok(report.mixedForestGap[k] <= crown[k] + 1, `partial forest retains bright meadow: ${report.mixedForestGap}`);
   }
+  for (const sample of report.supportSweep) assert.ok(sample.variation < .02,
+    `billboard raster support clips species ${sample.species} at ${sample.widthPx}px: ${sample.variation}`);
   assert.ok(Math.min(...report.sums) > 0, 'sub-pixel crown disappears between pixel centres');
   const variation = (Math.max(...report.sums) - Math.min(...report.sums)) / (report.sums.reduce((a, b) => a + b) / report.sums.length);
   assert.ok(variation < .1, `sub-pixel coverage varies ${variation}`);

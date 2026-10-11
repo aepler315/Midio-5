@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
+import * as forestCover from '../src/world/alpine/ForestCover.js';
 import { bakeTerrain } from '../tools/lib/terrain-bake.mjs';
 import { decodeTerrain, terrainHeightAt } from '../src/world/alpine/TerrainMesh.js';
 import { placeForest, keptInstances, forestKeepFraction, LATTICE_M } from '../src/world/alpine/ForestCover.js';
@@ -121,4 +123,102 @@ test('forest rings include stands beside the curved camera path', () => {
     eyeArcM: [0, 0, -9000], targetArcM: [0, 0, -500] } };
   const trees = placeForest(data, bent, rules, { seed: 5, rings: { billboardM: 2500, meshM: 2000 } });
   assert.ok(trees.count > 500, `stands along the curved rail: ${trees.count}`);
+});
+
+// Recorded from main d53c6c9 before Phase 2: roots, IDs and band classes.
+const mainPlacementSamples = [
+  {"index": 0, "bits": [3298604802, 1146983246, 3298724635, 1060999598, 1065353216]},
+  {"index": 1, "bits": [3298493097, 1146905052, 3298717788, 1040825874, 1065353216]},
+  {"index": 19, "bits": [3294343815, 1144833250, 3298717735, 1059247798, 1065353216]},
+  {"index": 99, "bits": [3293754594, 1144627023, 3298473932, 1023482208, 1065353216]},
+  {"index": 199, "bits": [3290534940, 1143500144, 3298267796, 1052978244, 1065353216]},
+  {"index": 499, "bits": [3292663757, 1144245230, 3297544317, 1051956295, 1065353216]},
+  {"index": 999, "bits": [3291535260, 1143850256, 3295998567, 1051931257, 1065353216]},
+  {"index": 1999, "bits": [3294105254, 1144749754, 3291164286, 1046814160, 1065353216]},
+  {"index": 3999, "bits": [1129731637, 1141023013, 3297955832, 1035389606, 1065353216]},
+  {"index": 20736, "bits": [1151201955, 1149614111, 1151250552, 1049084986, 1073741824]}
+];
+test('species and sizes preserve every main placement root, ID and band byte', () => {
+  const p = placeForest(data, view, rules, { seed: 5 });
+  const records = all(p).map(t => [t[0], t[1], t[2], t[6], t[7]]);
+  assert.equal(p.count, 20737);
+  assert.equal(p.mesh.length, 0);
+  const bytes = new Float32Array(records.flat());
+  assert.equal(createHash('sha256').update(new Uint8Array(bytes.buffer)).digest('hex'),
+    'f1292fcfddcc18c6cbb516b491452f07ebfe73b7725fe4b66ef500c982e66010');
+  for (const { index, bits } of mainPlacementSamples) {
+    assert.deepEqual([...new Uint32Array(new Float32Array(records[index]).buffer)], bits);
+  }
+});
+
+test('treeTraits follows the prescribed species mix in each elevation band', () => {
+  assert.equal(typeof forestCover.treeTraits, 'function');
+  const cases = [[1200, [.5, .2, 0, .3]], [650, [.2, .45, .35, 0]], [150, [0, .3, .7, 0]]];
+  for (const [below, expected] of cases) {
+    const counts = [0, 0, 0, 0];
+    for (let i = 0; i < 10000; i++) {
+      const t = forestCover.treeTraits(i % 100 - 50, Math.floor(i / 100) - 50, 315,
+        3000 - below, 0, { ...rules, treelineM: 3000 }, view);
+      counts[t.species]++;
+    }
+    expected.forEach((fraction, species) => assert.ok(Math.abs(counts[species] / 10000 - fraction) < .02,
+      `band ${below}, species ${species}: ${counts[species] / 10000}`));
+  }
+});
+
+test('normal trees have species-specific height and crown proportions, and traits drive placement', () => {
+  assert.equal(typeof forestCover.treeTraits, 'function');
+  const ranges = [[14, 26, .24, .32], [18, 32, .32, .40], [12, 24, .22, .28], [18, 30, .36, .44]];
+  const seen = new Set();
+  for (const below of [1200, 650]) for (let ix = -200; ix < 200; ix++) {
+    const t = forestCover.treeTraits(ix, -7, 315, 3000 - below, 0, { ...rules, treelineM: 3000 }, view);
+    const [lo, hi, narrow, wide] = ranges[t.species]; seen.add(t.species);
+    assert.ok(t.height >= lo && t.height <= hi);
+    assert.ok(t.width / t.height >= narrow && t.width / t.height <= wide);
+    assert.deepEqual(t, forestCover.treeTraits(ix, -7, 315, 3000 - below, 0, { ...rules, treelineM: 3000 }, view));
+    const scaled = forestCover.treeTraits(ix, -7, 315, 3000 - below, 0, { ...rules, treelineM: 3000, treeScale: .3 }, view);
+    assert.ok(Math.abs(scaled.height / t.height - .3) < 1e-12);
+    assert.ok(Math.abs(scaled.width / t.width - .3) < 1e-12);
+  }
+  assert.equal(seen.size, 4);
+  for (const t of all(placeForest(data, view, rules, { seed: 5 }))) {
+    const ix = Math.floor(t[0] / LATTICE_M), iz = Math.floor(t[2] / LATTICE_M);
+    // Traits consume the unrounded root/slope used by placement.
+    const xz = forestCover.treeTraits(ix, iz, 5, 0, 0, rules, view);
+    const y = terrainHeightAt(data, xz.x, xz.z);
+    const gx = (terrainHeightAt(data, xz.x + cell, xz.z) - terrainHeightAt(data, xz.x - cell, xz.z)) / (2 * cell);
+    const gz = (terrainHeightAt(data, xz.x, xz.z + cell) - terrainHeightAt(data, xz.x, xz.z - cell)) / (2 * cell);
+    const trait = forestCover.treeTraits(ix, iz, 5, y, Math.atan(Math.hypot(gx, gz)) * 180 / Math.PI, rules, view);
+    assert.deepEqual([...t.subarray(3, 7)], [...new Float32Array([trait.height, trait.width, trait.species, trait.id])]);
+  }
+});
+
+test('low-vigor trees form 2–6 m wide krummholz and tour trees obey the 35 m cap', () => {
+  assert.equal(typeof forestCover.treeTraits, 'function');
+  const tourView = { ...view, tour: {} };
+  for (let ix = -200; ix < 200; ix++) {
+    const t = forestCover.treeTraits(ix, 17, 315, 2990, 0, { ...rules, treelineM: 3000 }, view);
+    assert.ok(t.height >= 2 && t.height <= 6);
+    assert.ok(t.width / t.height >= .7 && t.width / t.height <= 1);
+    const giant = forestCover.treeTraits(ix, 17, 315, 1000, 0, { ...rules, treelineM: 3000, treeScale: 4 }, tourView);
+    assert.equal(giant.height, 35);
+    assert.ok(giant.width / giant.height >= .24 && giant.width / giant.height <= .44);
+  }
+});
+
+
+test('height responds to the tree’s own broken treeline and slope before the tour cap', () => {
+  const ix = -13, iz = 24, seed = 315, r = { ...rules, treelineM: 3000 };
+  const { x, z } = forestCover.treeTraits(ix, iz, seed, 0, 0, r, view);
+  const edge = 3000 + (forestCover.hash2(Math.floor(x / 90), Math.floor(z / 90), seed + 9) / 4294967296 - .5) * 220;
+  const full = forestCover.treeTraits(ix, iz, seed, edge - 450, 0, r, view);
+  const tapered = forestCover.treeTraits(ix, iz, seed, edge - 350, 0, r, view);
+  assert.equal(tapered.species, full.species);
+  assert.ok(Math.abs(tapered.height / full.height - .875) < 1e-12);
+  const sloped = forestCover.treeTraits(ix, iz, seed, edge - 450, 35, r, view);
+  assert.ok(Math.abs(sloped.height / full.height - .88) < 1e-12);
+  const mat = forestCover.treeTraits(ix, iz, seed, edge - 220 + .001, 0, r, view);
+  const upright = forestCover.treeTraits(ix, iz, seed, edge - 220 - .001, 0, r, view);
+  assert.ok(mat.height >= 2 && mat.height <= 6 && mat.width / mat.height >= .7);
+  assert.ok(upright.width / upright.height < .45);
 });
