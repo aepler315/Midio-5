@@ -50,3 +50,13 @@ test('discarded ink and a disabled solar quality rung do not poison reusable opa
   assert.equal(s.stats.depthPasses, 1);
   assert.deepEqual(draws.filter(([scene]) => ['depth', 'shafts'].includes(scene)), [['depth', 1]]);
 });
+
+test('a stand containing only either mesh LOD uses soft coverage and hard depth for ink', () => {
+  for (const kind of ['mesh', 'meshDetail']) {
+    const { s, draws } = fixture({ ink: .02 });
+    s.prepared.get('probe').forest.counts = { billboard: 0, mesh: 0, meshDetail: 0, [kind]: 1 };
+    s.renderPartition(frame, 'near', 'probe');
+    assert.deepEqual(draws.filter(([scene]) => scene === 'near'), [['near', 1], ['near', 2], ['near', 8]]);
+    assert.deepEqual(draws.filter(([scene]) => scene === 'depth'), [['depth', 1], ['depth', 4]]);
+  }
+});

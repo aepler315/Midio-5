@@ -18,7 +18,7 @@ import { RULE_DEFAULTS } from './MaterialPackage.js';
 import { scenePoseAt, pathStations } from '../terrain/SceneTravel.js';
 
 export const LATTICE_M = 13;
-export const FOREST_RINGS = Object.freeze({ meshM: 1200, billboardM: 8000 });
+export const FOREST_RINGS = Object.freeze({ detailM: 450, meshM: 1200, billboardM: 8000 });
 
 /** Deterministic 32-bit hash of two integers and a salt. */
 export function hash2(ix, iz, salt = 0) {
@@ -132,7 +132,7 @@ function forestRail(view) {
  *   view    SceneView (camera rail)
  *   rules   material rules (+ view overrides)
  *   options { seed, rings, bands: { nearM, midM } }
- * Returns { mesh: Float32Array, billboard: Float32Array, stride, count }.
+ * Returns { meshDetail, mesh, billboard: Float32Array, stride, count }.
  * Each instance: x, yRoot, z, height, width, variant, id01, bandIndex
  * (0 far, 1 mid, 2 near -- the terrain band that owns its root).
  */
@@ -174,7 +174,7 @@ function* placeForestSteps(data, view, rules, { seed = 0, rings = FOREST_RINGS, 
   const floor = rules.forestFloorM ?? RULE_DEFAULTS.forestFloorM;
   // Typed chunks, not growing JS arrays: a 300k-tree view would otherwise
   // reallocate and copy millions of elements in single long pauses.
-  const mesh = new FloatChunks(), board = new FloatChunks();
+  const detail = new FloatChunks(), mesh = new FloatChunks(), board = new FloatChunks();
   const cells = data.cells, cs = data.grid.cellSizeM;
   for (const tile of data.tiles.values()) {
     if (!tile.visible || tile.minY > treeline + 300) continue;
@@ -206,14 +206,15 @@ function* placeForestSteps(data, view, rules, { seed = 0, rings = FOREST_RINGS, 
         const traits = treeTraits(ix, iz, seed, y, slope, rules, view);
         const band = d < b.nearM ? 2 : d < b.midM ? 1 : 0;
         const rec = [traits.x, y, traits.z, traits.height, traits.width, traits.species, traits.id, band];
-        (d < rings.meshM ? mesh : board).push(...rec);
+        (d < Math.min(rings.meshM, rings.detailM ?? FOREST_RINGS.detailM) ? detail : d < rings.meshM ? mesh : board).push(...rec);
       }
       // One lattice row per step: a 64-cell tile holds ~100 rows of ~100
       // candidates, so a whole tile between yields could run for 100 ms.
       yield;
     }
   }
-  return { mesh: mesh.toArray(), billboard: board.toArray(), stride: STRIDE, count: (mesh.length + board.length) / STRIDE };
+  return { meshDetail: detail.toArray(), mesh: mesh.toArray(), billboard: board.toArray(), stride: STRIDE,
+    count: (detail.length + mesh.length + board.length) / STRIDE };
 }
 
 /** Append-only float storage in fixed typed chunks. */

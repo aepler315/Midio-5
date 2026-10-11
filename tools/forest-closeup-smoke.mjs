@@ -128,7 +128,7 @@ async function survey(page) {
       };
       const bins = [0, 0, 0, 0], targets = [null, null, null, null];
       let nearest = null, treeline = null;
-      for (const data of [raw.placed.mesh, raw.placed.billboard]) for (let o = 0; o < data.length; o += data === raw.placed.mesh ? 8 : 8 * 16) {
+      for (const data of [raw.placed.meshDetail || [], raw.placed.mesh, raw.placed.billboard]) for (let o = 0; o < data.length; o += data === raw.placed.billboard ? 8 * 16 : 8) {
         const x = data[o], y = data[o + 1] + data[o + 3] * .65, z = data[o + 2];
         point.set(x, y, z).project(camera);
         if (Math.abs(point.x) > .85 || Math.abs(point.y) > .85 || point.z < -1 || point.z > 1) continue;
@@ -223,7 +223,8 @@ export async function runForestSmoke(args) {
         const w = await p.windowCache.request(index, { replace: p.windowCache.resident.get(index)?.coarse === true });
         if (!w || w.coarse) throw new Error(`Full measurement window ${index} unavailable`);
         scene._swapTourWindow(p, w);
-        return { index, buildMs, rawTrees: { mesh: raw.placed.mesh.length / 8, billboard: raw.placed.billboard.length / 8 }, trees: p.stats.trees };
+        return { index, buildMs, rawTrees: { ...(raw.placed.meshDetail ? { meshDetail: raw.placed.meshDetail.length / 8 } : {}),
+          mesh: raw.placed.mesh.length / 8, billboard: raw.placed.billboard.length / 8 }, trees: p.stats.trees };
       }, index);
       assert.deepEqual(build.trees, build.rawTrees);
       report.windows.push(build);

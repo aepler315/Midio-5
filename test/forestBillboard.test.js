@@ -25,7 +25,7 @@ test('species crowns remain continuous, narrow and asymmetric across branch wrap
   assert.ok(forest.crownHalfWidth(2, .05, .5, 1) > 0, 'fir branches reach nearly to the ground');
 });
 
-test('only partitioned billboard colour blends coverage beneath narrative ink', () => {
+test('partitioned forest colour blends coverage beneath narrative ink', () => {
   const placed = { mesh: new Float32Array([0, 0, 0, 20, 10, 0, .5, 2]),
     billboard: new Float32Array([2000, 0, 0, 20, 10, 1, .6, 1]), stride: 8, count: 2 };
   const trees = forest.createForest(THREE, placed, {}), standalone = forest.createForest(THREE, placed, {}, { partitioned: false });
@@ -40,7 +40,7 @@ test('only partitioned billboard colour blends coverage beneath narrative ink', 
     assert.equal(mat.depthWrite, false);
     assert.equal(board.renderOrder, 1);
     assert.equal(trees.depth.find(m => m.geometry === board.geometry).material.transparent, false);
-    assert.equal(trees.byBand.near[0].material.transparent, false, 'near geometry belongs to Phase 3');
+    assert.equal(trees.byBand.near.find(m => m.layers.mask === 2).material.transparent, true, 'near mesh edges share staged coverage');
     assert.equal(standalone.byBand.mid[0].material.transparent, false);
     assert.equal(standalone.byBand.mid[0].material.depthWrite, true);
     assert.equal(trees.bytes, 56, 'seven GPU floats per tree');
