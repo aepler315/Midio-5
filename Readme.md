@@ -51,6 +51,13 @@ use; Docker and a Soulseek account are not required to play uploaded audio.
 
 ## Your music library
 
+An optional **Plex library** entry can browse approved music sections and
+load original recordings through a dedicated private adapter. It is disabled
+by default. See [Plex setup and deployment](docs/plex-integration.md) for the
+private environment inputs, public endpoint configuration, limits, and
+verification steps. The adapter reads the library used by Plexamp; playback
+runs in Midio's normal audio and visualizer path.
+
 **Use a music folder** remembers a folder you choose, so a returning visit
 opens on your own music instead of an empty dropzone. Nothing is uploaded
 and nothing is copied: the browser hands the page a durable reference to a

@@ -109,6 +109,10 @@ import { rangeUserCamera } from './world/alpine/RangeCamera.js';
 import { attachRangeZoomInput } from './ui/RangeZoomInput.js';
 import { MusicLibrary } from './library/MusicLibrary.js';
 import { LibraryPanel } from './ui/LibraryPanel.js';
+import { createAudioSelection } from './audio/AudioSelection.js';
+import { normalizeSourceMetadata, mergeSourceIdentity } from './audio/SourceMetadata.js';
+import { PlexSource } from './net/PlexSource.js';
+import { PlexLibraryPanel } from './ui/PlexLibraryPanel.js';
 import { recentlyPlayed, displayTitle, displayArtist, untaggedTracks } from './library/TrackIndex.js';
 
 
@@ -402,6 +406,7 @@ if (calibrateBtnEl) {
 // every voice baked into the buffer) and read by applySynthMutePolicy().
 let muteTimelineSynth = false;
 let loadShow = null; // percussion loading show, created in bootAudio
+const audioSelections = createAudioSelection();
 let loadGen = 0;     // a newer load cancels a stale audition gate's start
 
 // Retained so "Replay seed" can restart the same song without a page reload
@@ -1238,6 +1243,12 @@ function closeWorldChooser() {
 function backToTitle() {
   // Any in-flight analysis belongs to the discarded song. Its progress or
   // failure must not redraw this title screen later.
+  audioSelections.cancel();
+  loadAudioFiles._abortController?.abort();
+  loadShow?.stop();
+  auditionPanelEl?.classList.add('hidden');
+  lyricsRowEl?.classList.add('hidden');
+  cancelUrlLoad();
   loadGen++;
   stopTimeline();
   completePanelEl.classList.add('hidden');
@@ -2141,6 +2152,9 @@ function startTimeline(timelineData, extra = {}) {
     analysis: timelineData.analysis || null,
     stems: timelineData.stems || null,
     muteTimelineSynth,
+    get sourceTrack() { return lastTimelineData?.sourceTrack || null; },
+    get trackIdentity() { return lastTimelineData?.lyricIdentity || null; },
+    get audioBuffer() { return lastAudioBuffer; },
     songSeed: sim.songSeed,
     worldId: sim.worldId,
     // Which real range the song was matched to (null: bundled Tetons or a
@@ -2438,15 +2452,16 @@ function promptForLyrics(identity, durationSec) {
  *  Never throws. `vocalStem` ({name, buffer}), when given, is only
  *  ever consulted by buildLyricSections, and only when the lyrics that come
  *  back are plain-only -- see its doc comment for the StemAlign gate. */
-async function resolveLyricsForAudio(file, durationSec, vocalStem = null, { prompt = false, signal = null } = {}) {
+async function resolveLyricsForAudio(file, durationSec, vocalStem = null, { prompt = false, signal = null, sourceMetadata = null } = {}) {
   let identity = { title: null, artist: null, album: null, durationSec, source: 'none', confidence: 0 };
   try {
     const tagBuffer = await file.arrayBuffer();
     if (signal?.aborted) return { identity, lyricSections: null, syncedLyrics: null };
-    identity = resolveIdentity(file.name || '', tagBuffer, durationSec);
+    identity = resolveIdentity(sourceMetadata ? '' : (file.name || ''), tagBuffer, durationSec);
   } catch (err) {
     console.warn('[lyrics] identity resolution failed, continuing without it', err);
   }
+  identity = mergeSourceIdentity({ sourceMetadata, tagIdentity: identity, durationSec });
   try {
     let lyricResult = null;
     if (prompt) {
@@ -2471,13 +2486,25 @@ async function resolveLyricsForAudio(file, durationSec, vocalStem = null, { prom
 /** One audio file plays as itself; SEVERAL dropped together are treated as
  *  stems of one song -- summed into a mix for analysis/playback, with each
  *  file's NAME casting its notes to a character (see Casting.js). */
-async function loadAudioFiles(files) {
+function beginAudioSelection(source) {
+  const ticket = audioSelections.begin(source);
+  loadGen++;
+  // Keep an already playing song's whole-song analysis alive while a remote
+  // choice downloads. The handoff to loadAudioFiles stops and aborts it.
+  if (!(running && lastTimelineData === loadAudioFiles._preparedData)) loadAudioFiles._abortController?.abort();
+  cancelUrlLoad();
+  return ticket;
+}
+
+async function loadAudioFiles(files, { selection = null, sourceMetadata = null, localTrack = null, onPrepared = null } = {}) {
+  selection ||= beginAudioSelection('local');
+  if (!audioSelections.isCurrent(selection)) return;
   let selectedFiles;
   try {
     selectedFiles = validateAudioFiles(files, AUDIO_LOAD_LIMITS);
   } catch (err) {
     showErrorBanner(err?.message || 'The selected audio cannot be loaded.');
-    return;
+    return false;
   }
   // Abort the previous decode/analysis before claiming the new generation.
   // Web Audio cannot interrupt a native decode already in progress, but every
@@ -2487,10 +2514,18 @@ async function loadAudioFiles(files) {
   const abortController = new AbortController();
   loadAudioFiles._abortController = abortController;
   const { signal } = abortController;
+  let preparedData = null;
+  const cancelSelection = () => {
+    if (!(running && preparedData && lastTimelineData === preparedData)) abortController.abort();
+  };
+  const canUpdatePrepared = () => !signal.aborted && (audioSelections.isCurrent(selection)
+    || (running && preparedData && lastTimelineData === preparedData));
+  selection.signal.addEventListener('abort', cancelSelection, { once: true });
+  if (selection.signal.aborted) abortController.abort();
   // Claim the load before the first await. Otherwise an older picker/drop
   // stalled in bootAudio() can wake up later and overwrite the newer choice.
-  const myGen = ++loadGen;
-  const isStale = () => signal.aborted || myGen !== loadGen;
+  const myGen = loadGen;
+  const isStale = () => signal.aborted || myGen !== loadGen || !audioSelections.isCurrent(selection);
   stopTimeline();
   stopTitleBackdrop();
   loadShow?.stop();
@@ -2507,7 +2542,7 @@ async function loadAudioFiles(files) {
     showErrorBanner('Could not start audio: ' + (err?.message || err));
     progressEl.classList.add('hidden');
     loaderEl.classList.remove('hidden');
-    return;
+    return false;
   }
   // A second load started while this one is still analysing (another drop,
   // a demo click, a MIDI drop) bumps loadGen -- that's the load the player
@@ -2535,7 +2570,7 @@ async function loadAudioFiles(files) {
       showErrorBanner(`Could not decode audio file "${file.name}": ` + err.message);
       progressEl.classList.add('hidden');
       loaderEl.classList.remove('hidden');
-      return;
+      return false;
     }
     if (isStale()) return;
   }
@@ -2556,17 +2591,15 @@ async function loadAudioFiles(files) {
     showErrorBanner('Could not prepare the selected audio: ' + (err?.message || err));
     progressEl.classList.add('hidden');
     loaderEl.classList.remove('hidden');
-    return;
+    return false;
   }
 
   // A play, and the one fact a folder scan can never know: how long the
   // track actually is. Decoding is the only place that learns it, so this
   // is where it goes back to the library. Fire-and-forget -- a storage
   // failure must not delay the song by a frame.
-  if (playingFromLibrary) {
-    const track = playingFromLibrary;
-    playingFromLibrary = null;
-    musicLibrary.notePlayed(track, audioBuffer.duration).catch(() => {});
+  if (localTrack && selection.source === 'library' && !isStale()) {
+    musicLibrary.notePlayed(localTrack, audioBuffer.duration).catch(() => {});
   }
 
   // A dropped audio file has real work ahead of it (band separation, onset/
@@ -2595,11 +2628,8 @@ async function loadAudioFiles(files) {
     // an actual vocal track -- buildLyricSections only touches it if the
     // lyrics that come back have no per-line timestamps of their own.
     const vocalStem = isStemDrop ? decoded.find((d) => isVocalStemName(d.name)) : null;
-    // "No lyrics" preference: skip the whole identity/lyric fetch + prompt.
-    // Everything downstream already no-ops on null lyricSections.
-    const lyricsPromise = lyricsDisabled
-      ? Promise.resolve({ identity: null, lyricSections: null, syncedLyrics: null })
-      : resolveLyricsForAudio(selectedFiles[0], audioBuffer.duration, vocalStem, { prompt: false, signal });
+    // Identity always resolves; the "No lyrics" preference skips lyric work.
+    const lyricsPromise = resolveLyricsForAudio(selectedFiles[0], audioBuffer.duration, vocalStem, { prompt: false, signal, sourceMetadata });
     // Reuse only the same decoded fingerprint, stem assignments, and learned
     // rhythm settings. Different encodings may have different fingerprints.
     //
@@ -2693,20 +2723,28 @@ async function loadAudioFiles(files) {
       loadShow?.stop(loadShowSession);
     }
     if (isStale()) return;
+    data.sourceTrack = normalizeSourceMetadata(sourceMetadata);
+    data.lyricIdentity = mergeSourceIdentity({ sourceMetadata, tagIdentity: null, durationSec: audioBuffer.duration });
     data.audioOverview = buildAudioOverview(audioBuffer);
     const opened = data;
+    preparedData = data;
     const wholeSong = fullAnalysis
       ? fullAnalysis.then((full) => {
-        if (isStale()) return null;
+        if (!canUpdatePrepared()) return null;
         upgradeRidgeMusicSession(opened, full,
           running && sim && lastTimelineData === opened && !bulkExportArmed ? sim.heardTimeMs : null,
           `load-${myGen}:final`);
+        const sourceTrack = opened.sourceTrack;
+        const lyricIdentity = opened.lyricIdentity;
         adoptFullAnalysis(opened, full);
+        opened.sourceTrack = sourceTrack;
+        opened.lyricIdentity = lyricIdentity;
         if (fullAnalysisPending === wholeSong) fullAnalysisPending = null;
         adoptFullAnalysisLive(opened);
         return opened;
       }).catch((err) => {
         if (fullAnalysisPending === wholeSong) fullAnalysisPending = null;
+        if (!canUpdatePrepared()) return null;
         // The opening stands: the song plays on what it has.
         if (err?.name !== 'AbortError') {
           if (opened.opening) opened.opening.failed = true;
@@ -2727,13 +2765,14 @@ async function loadAudioFiles(files) {
     // re-analysis later. Lyrics are deliberately NOT in the bundle -- they
     // are fetched per play and the preference can change between plays.
     const lyricsReady = lyricsPromise.then(({ identity: lyricIdentity, lyricSections, syncedLyrics }) => {
+      if (!canUpdatePrepared()) return null;
       data.lyricIdentity = lyricIdentity;
       data.lyricSections = lyricSections;
       data.syncedLyrics = syncedLyrics;
       // Cached once the whole song is in (the key may only be known then,
       // too): an opening would be restored next time as if it were the song.
       Promise.resolve(wholeSong).then(() => {
-        if (!cacheKey || data.fromBundle || data.opening) return null;
+        if (!canUpdatePrepared() || !cacheKey || data.fromBundle || data.opening) return null;
         return putBundle(cacheKey, packBundle(data, {
           fingerprint, name: selectedFiles[0].name || '', identity: lyricIdentity,
         }));
@@ -2764,10 +2803,13 @@ async function loadAudioFiles(files) {
     // stacking the synth's pseudo-onset voicing on top is the unwanted
     // synthetic hi-hat/click layer, so the timeline synth stays silent here.
     muteTimelineSynth = true;
-    lastSongName = selectedFiles[0].name || 'song';
+    lastSongName = data.sourceTrack?.title || data.lyricIdentity?.title || selectedFiles[0].name || 'song';
     lastAudioBuffer = audioBuffer;
     fontRecommender?.clear(); // the recording is its own sound source
+    loadAudioFiles._preparedData = data;
+    onPrepared?.();
     offerWorldsThenStart(data, { playBuffer: audioBuffer, lyricsReady });
+    return true;
   } catch (err) {
     if (isStale() || err?.name === 'AbortError') return;
     console.error('[audio load failed]', err);
@@ -2776,6 +2818,7 @@ async function loadAudioFiles(files) {
     hudEl.classList.add('hidden');
     loaderEl.classList.remove('hidden');
     showErrorBanner('Could not load audio file: ' + (err?.message || err));
+    return false;
   }
 }
 
@@ -2787,7 +2830,9 @@ function handleFile(file) {
 /** One file plays as itself. Several files dropped together are stems of one
  *  song (their filenames cast the characters). The built-in sample is a
  *  second door into the same chooser. */
-function handleFiles(files) {
+function handleFiles(files, { selection = null, sourceMetadata = null, localTrack = null, onPrepared = null } = {}) {
+  selection ||= beginAudioSelection('local');
+  if (!audioSelections.isCurrent(selection)) return;
   // Whatever this is, it is the source the player chose most recently, so
   // an in-flight URL fetch must not be allowed to land afterwards and take
   // the playback back. The URL path releases its own operation before
@@ -2805,7 +2850,7 @@ function handleFiles(files) {
   stopWorldPreview();
   pendingWorldStart = null;
   showProgress('Reading file…');
-  loadAudioFiles(list);
+  return loadAudioFiles(list, { selection, sourceMetadata, localTrack, onPrepared });
 }
 
 fileInputEl?.addEventListener('change', (e) => {
@@ -3032,10 +3077,13 @@ function cancelUrlLoad() {
 
 /** Starts a fresh URL operation, superseding any still in flight. */
 function beginUrlLoadOperation() {
+  const selection = beginAudioSelection('url');
   urlLoadAbort?.abort();
   urlLoadAbort = new AbortController();
   setUrlLoadBusy(true);
-  return urlLoadAbort.signal;
+  const controller = urlLoadAbort;
+  selection.signal.addEventListener('abort', () => controller.abort(), { once: true });
+  return { signal: controller.signal, selection };
 }
 
 function endUrlLoadOperation(signal) {
@@ -3047,11 +3095,11 @@ function endUrlLoadOperation(signal) {
 
 /** Opens whatever the address turns out to be: a song, or a folder to browse. */
 async function openUrlTarget(raw) {
-  const signal = beginUrlLoadOperation();
+  const { signal, selection } = beginUrlLoadOperation();
   setUrlLoadStatus('Opening\u2026');
   try {
     const result = await openAudioUrl(raw, { pageUrl: location.href, signal });
-    if (signal.aborted) return;
+    if (signal.aborted || !audioSelections.isCurrent(selection)) return;
     if (result.kind === 'listing') {
       renderUrlListing(result);
       const count = result.entries.length;
@@ -3064,7 +3112,7 @@ async function openUrlTarget(raw) {
     clearUrlLoadListing();
     setUrlLoadStatus('');
     endUrlLoadOperation(signal); // release before handing off, see cancelUrlLoad
-    handleFiles([result.file]);
+    handleFiles([result.file], { selection });
   } catch (err) {
     if (signal.aborted) return;
     setUrlLoadStatus(
@@ -3091,7 +3139,7 @@ async function loadUrlAudio(url, name = '') {
   // the old request finished, cleared it, and started playing a song the
   // player had already moved on from. openUrlTarget() has always claimed
   // the operation up front for the same reason.
-  const signal = beginUrlLoadOperation();
+  const { signal, selection } = beginUrlLoadOperation();
   const verdict = classifyUrl(url, location.href);
   if (!verdict.ok) {
     setUrlLoadStatus(verdict.message, true);
@@ -3104,7 +3152,7 @@ async function loadUrlAudio(url, name = '') {
     if (signal.aborted) return;
     setUrlLoadStatus('');
     endUrlLoadOperation(signal); // release before handing off, see cancelUrlLoad
-    handleFiles([file]);
+    handleFiles([file], { selection });
   } catch (err) {
     if (signal.aborted) return;
     setUrlLoadStatus(
@@ -3174,6 +3222,7 @@ worldSelectEl?.addEventListener('cancel', (e) => {
 
 /** Authored sample (Proof) so a visitor can see the worlds without a file. */
 async function startDemoSample() {
+  const selection = beginAudioSelection('sample');
   cancelUrlLoad(); // the sample is a choice too, and outranks an older fetch
   try {
     await bootAudio();
@@ -3181,6 +3230,7 @@ async function startDemoSample() {
     showErrorBanner(err?.message || 'Audio is blocked. Click the page, then try again.');
     return;
   }
+  if (!audioSelections.isCurrent(selection)) return;
   muteTimelineSynth = false;
   lastAudioBuffer = null;
   lastSongName = 'Proof';
@@ -4002,6 +4052,7 @@ window.addEventListener('keydown', (e) => {
   if (e.defaultPrevented) return;
   // A modal chooser owns keyboard input. R stays available for accessibility;
   // all other keys retain native dialog/button behavior, including Escape.
+  if (document.getElementById('plexLibraryPanel')?.open) return;
   if (worldSelectEl?.open) {
     if (e.key === 'r' || e.key === 'R') toggleReducedFlash();
     return;
@@ -4399,7 +4450,6 @@ const libraryFolderHintEl = document.querySelector('.libraryFolderHint');
 const musicLibrary = new MusicLibrary();
 /** Set when a load came from the library, so the decode can report the
  *  track's real duration back. Cleared as soon as it is consumed. */
-let playingFromLibrary = null;
 let autoTagAbort = null;
 
 const libraryPanel = libraryPanelEl
@@ -4531,6 +4581,7 @@ function closeLibrary({ cancelScan = true } = {}) {
 async function playLibraryTrack(track) {
   if (!track) return;
   unlockAudio();
+  const selection = beginAudioSelection('library');
   // A remembered library with no live handle: one click gets it back rather
   // than making the player hunt for the folder button.
   if (!musicLibrary.playable && musicLibrary.root?.handle) {
@@ -4539,18 +4590,19 @@ async function playLibraryTrack(track) {
       return;
     }
   }
+  if (!audioSelections.isCurrent(selection)) return;
   const file = await musicLibrary.openFile(track);
+  if (!audioSelections.isCurrent(selection)) return;
   if (!file) {
     showErrorBanner(musicLibrary.playable
       ? `“${displayTitle(track)}” isn’t where the library remembers it. Rescan the folder to catch up.`
       : 'Pick your music folder again to play from the library.');
     return;
   }
-  playingFromLibrary = track;
   // The scan keeps running: playing the first track you recognise is the
   // reason the rows stream in at all.
   closeLibrary({ cancelScan: false });
-  handleFiles([file]);
+  handleFiles([file], { selection, localTrack: track });
 }
 
 async function chooseMusicFolder() {
@@ -4929,3 +4981,65 @@ if (!window.__SMW) window.__SMW = {
   get presentationDiagnostics() { return titlePresentation?.diagnostics; },
   get displayPrefs() { return { ...displayPrefs }; },
 };
+
+// Public Plex endpoint configuration loads independently of local startup.
+let plexSource = null;
+let plexPanel = null;
+let plexSelection = null;
+let plexRetry = null;
+async function selectPlexTrack(ratingKey) {
+  const selection = beginAudioSelection('plex');
+  plexSelection = selection;
+  plexRetry = null;
+  plexPanel.setLoading('Downloading recording…');
+  selection.signal.addEventListener('abort', () => {
+    if (plexSelection === selection) { plexPanel.setLoading('Load cancelled.', false); plexSelection = null; plexRetry = null; }
+  }, { once: true });
+  try {
+    const result = await plexSource.loadTrack(ratingKey, {
+      signal: selection.signal,
+      onProgress: ({ receivedBytes, totalBytes }) => {
+        if (!audioSelections.isCurrent(selection)) return;
+        const amount = totalBytes ? `${Math.round(receivedBytes / totalBytes * 100)}%` : `${(receivedBytes / 1048576).toFixed(1)} MiB`;
+        plexPanel.setLoading(`Downloading recording… ${amount}`);
+      },
+    });
+    if (!audioSelections.isCurrent(selection)) return;
+    plexPanel.setLoading('Preparing recording…');
+    const loaded = await handleFiles([result.file], { selection, sourceMetadata: result.sourceMetadata, onPrepared: () => plexPanel.close() });
+    if (loaded === false && audioSelections.isCurrent(selection)) throw new Error('This browser could not decode or prepare the recording. Choose another track, or try again.');
+    if (audioSelections.isCurrent(selection)) plexPanel.setLoading('', false);
+  } catch (error) {
+    if (!audioSelections.isCurrent(selection)) return;
+    plexPanel.setLoading(error.message || 'Could not load this recording.', false);
+    plexRetry = { selection, ratingKey };
+    plexPanel.retry.hidden = false;
+    plexPanel.lastAction = () => {
+      if (plexRetry?.selection === selection && audioSelections.isCurrent(selection)) selectPlexTrack(ratingKey);
+    };
+  }
+}
+async function initializePlex() {
+  try {
+    const response = await fetch(new URL('./config/plex.json', import.meta.url), { credentials: 'omit', signal: AbortSignal.timeout(5000) });
+    if (!response.ok) return;
+    const config = await response.json();
+    if (config.version !== 1 || !config.apiBase || Object.keys(config).some(key => !['version', 'apiBase'].includes(key))) return;
+    plexSource = new PlexSource({ apiBase: config.apiBase });
+    plexPanel = new PlexLibraryPanel({
+      root: document.getElementById('plexLibraryPanel'), source: plexSource,
+      onUnlockAudio: unlockAudio, onSelectTrack: selectPlexTrack,
+      onCancelLoad: () => {
+        if (!plexSelection || !audioSelections.isCurrent(plexSelection)) return;
+        audioSelections.cancel(plexSelection);
+        if (!running) backToTitle();
+      },
+    });
+    for (const id of ['plexOpenBtn', 'plexMusicBtn', 'plexAuditionBtn']) {
+      const button = document.getElementById(id);
+      button.classList.remove('hidden');
+      button.addEventListener('click', () => plexPanel.open(button));
+    }
+  } catch { /* Optional service configuration never blocks normal audio. */ }
+}
+initializePlex();

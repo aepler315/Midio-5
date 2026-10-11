@@ -38,3 +38,6 @@ _site/
 !/docs/evidence/README.md
 !/docs/evidence/range-v2/
 !/docs/evidence/terrain-continuation/
+
+# Private Plex adapter credentials
+.env.plex

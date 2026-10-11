@@ -73,7 +73,14 @@ const MIME_BY_EXTENSION = {
   '.wma': 'audio/x-ms-wma',
 };
 
-export class UrlAudioError extends Error {}
+export class UrlAudioError extends Error {
+  constructor(message, { status, code } = {}) {
+    super(message);
+    this.name = 'UrlAudioError';
+    if (Number.isInteger(status)) this.status = status;
+    if (code) this.code = code;
+  }
+}
 
 /** True for the loopback hosts the mixed-content rules treat as secure.
  *  The whole 127.0.0.0/8 block qualifies, not just 127.0.0.1, and an IPv6
@@ -197,7 +204,7 @@ export function classifyUrl(raw, pageUrl = 'https://supermaudio.com/') {
  * @param {AbortSignal|null} signal the caller's own cancellation
  * @param {(res: Response, arm: () => void) => Promise<any>} consume
  */
-async function requestWithTimeout(url, stallMs, signal, consume) {
+async function requestWithTimeout(url, stallMs, signal, consume, { fetchImpl = fetch, credentials, redirect = 'follow' } = {}) {
   const controller = new AbortController();
   let timer = null;
   const arm = () => {
@@ -214,18 +221,22 @@ async function requestWithTimeout(url, stallMs, signal, consume) {
   // because their directory index is invalid JSON sends them to fix the
   // wrong thing entirely.
   let responded = false;
+  let response;
+  let completed = false;
   try {
-    const res = await fetch(url, { signal: controller.signal, redirect: 'follow' });
+    const res = response = await fetchImpl(url, { signal: controller.signal, redirect, ...(credentials === undefined ? {} : { credentials }) });
     responded = true;
     arm(); // headers arrived; the body gets its own fresh stall window
-    return await consume(res, arm);
+    const result = await consume(res, arm, controller.signal);
+    completed = true;
+    return result;
   } catch (err) {
     if (signal?.aborted) throw err; // the caller's own cancellation, not ours
     if (err instanceof UrlAudioError) throw err; // already explained by consume
     if (err?.name === 'AbortError') {
       throw new UrlAudioError(responded
         ? `${url} stopped sending data for ${Math.round(stallMs / 1000)}s, so the transfer was cancelled.`
-        : `${url} did not answer within ${Math.round(stallMs / 1000)}s.`);
+        : `${url} did not answer within ${Math.round(stallMs / 1000)}s.`, { code: 'TIMEOUT' });
     }
     if (responded) {
       // Reached, read, and then unusable. Name what actually broke.
@@ -248,6 +259,11 @@ async function requestWithTimeout(url, stallMs, signal, consume) {
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', onOuterAbort);
+    if (!completed) {
+      controller.abort();
+      // Header rejection can occur before a reader exists. Dispose that body too.
+      try { Promise.resolve(response?.body?.cancel?.()).catch(() => {}); } catch { /* already torn down */ }
+    }
   }
 }
 
@@ -262,7 +278,7 @@ function checkDeclaredLength(res, name, limits) {
   const declared = Number(res.headers?.get?.('content-length'));
   if (Number.isFinite(declared) && declared > limits.maxFileBytes) {
     throw new UrlAudioError(
-      `${name} is ${megabytes(declared)}MB, over the ${megabytes(limits.maxFileBytes)}MB limit.`,
+      `${name} is ${megabytes(declared)}MB, over the ${megabytes(limits.maxFileBytes)}MB limit.`, { code: 'RESOURCE_LIMIT' },
     );
   }
 }
@@ -315,34 +331,49 @@ async function readListingText(res, arm) {
   return text + decoder.decode();
 }
 
-async function readBody(res, arm, { name, limits, type = '' }) {
+async function readBody(res, arm, { name, limits, type = '', onProgress, signal }) {
+  const declared = res.headers?.get?.('content-length');
+  const totalBytes = declared !== null && declared !== undefined && /^\d+$/.test(declared)
+    && Number.isSafeInteger(Number(declared)) ? Number(declared) : null;
   if (!res.body?.getReader) {
     const blob = await res.blob();
     if (blob.size > limits.maxFileBytes) {
       throw new UrlAudioError(
-        `${name} is ${megabytes(blob.size)}MB, over the ${megabytes(limits.maxFileBytes)}MB limit.`,
+        `${name} is ${megabytes(blob.size)}MB, over the ${megabytes(limits.maxFileBytes)}MB limit.`, { code: 'RESOURCE_LIMIT' },
       );
     }
+    onProgress?.({ receivedBytes: blob.size, totalBytes });
     return blob;
   }
   const reader = res.body.getReader();
   const chunks = [];
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    arm(); // bytes arrived, so this is progress rather than a stall
-    total += value.byteLength;
-    if (total > limits.maxFileBytes) {
-      try { await reader.cancel(); } catch { /* already torn down */ }
-      throw new UrlAudioError(
-        `${name} exceeds the ${megabytes(limits.maxFileBytes)}MB limit`
-        + ' (the server understated its size), so the transfer was stopped.',
-      );
+  // Cancellation must also stop injected response streams, not just native fetch.
+  const onAbort = () => { Promise.resolve(reader.cancel?.()).catch(() => {}); };
+  signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    for (;;) {
+      if (signal?.aborted) throw new DOMException('Audio transfer cancelled', 'AbortError');
+      const { done, value } = await reader.read();
+      if (signal?.aborted) throw new DOMException('Audio transfer cancelled', 'AbortError');
+      if (done) break;
+      arm(); // bytes arrived, so this is progress rather than a stall
+      total += value.byteLength;
+      if (total > limits.maxFileBytes) {
+        try { await reader.cancel(); } catch { /* already torn down */ }
+        throw new UrlAudioError(
+          `${name} exceeds the ${megabytes(limits.maxFileBytes)}MB limit`
+          + ' (the server understated its size), so the transfer was stopped.', { code: 'RESOURCE_LIMIT' },
+        );
+      }
+      chunks.push(value);
+      onProgress?.({ receivedBytes: total, totalBytes });
     }
-    chunks.push(value);
+    return new Blob(chunks, type ? { type } : undefined);
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+    reader.releaseLock?.();
   }
-  return new Blob(chunks, type ? { type } : undefined);
 }
 
 /**
@@ -483,19 +514,28 @@ export async function fetchAudioAsFile(url, {
   name: declaredName = '',
   // Injectable so tests can exercise the timeout without waiting for it.
   stallMs = DOWNLOAD_TIMEOUT_MS,
+  onProgress,
+  fetchImpl = fetch,
+  credentials,
+  requireAudioContentType = false,
+  redirect = 'follow',
 } = {}) {
   const name = String(declaredName || '').trim() || audioNameFromUrl(url);
-  const blob = await requestWithTimeout(url, stallMs, signal, async (res, arm) => {
+  const blob = await requestWithTimeout(url, stallMs, signal, async (res, arm, bodySignal) => {
     if (!res.ok) {
-      throw new UrlAudioError(`${url} returned HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}.`);
+      throw new UrlAudioError(`${url} returned HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}.`, { status: res.status, code: 'HTTP_ERROR' });
+    }
+    const contentType = (res.headers?.get?.('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (requireAudioContentType && (!contentType.startsWith('audio/') || /mpegurl|m3u/.test(contentType))) {
+      throw new UrlAudioError('The response is not an original audio file.', { status: 415, code: 'UNSUPPORTED_MEDIA' });
     }
     checkDeclaredLength(res, name, limits);
-    return readBody(res, arm, { name, limits });
-  });
+    return readBody(res, arm, { name, limits, onProgress, signal: bodySignal, type: requireAudioContentType ? contentType : '' });
+  }, { fetchImpl, credentials, redirect });
   try {
     validateAudioBytes(blob.size, name, limits);
   } catch (err) {
-    throw new UrlAudioError(err.message);
+    throw new UrlAudioError(err.message, { code: 'RESOURCE_LIMIT' });
   }
   if (blob.size === 0) throw new UrlAudioError(`${name} came back empty.`);
   const type = blob.type && blob.type !== 'application/octet-stream'
@@ -538,7 +578,7 @@ export async function openAudioUrl(raw, {
 
   return requestWithTimeout(url, stallMs, signal, async (res, arm) => {
     if (!res.ok) {
-      throw new UrlAudioError(`${url} returned HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}.`);
+      throw new UrlAudioError(`${url} returned HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}.`, { status: res.status, code: 'HTTP_ERROR' });
     }
     const contentType = (res.headers?.get?.('content-type') || '').toLowerCase();
     // Relative links resolve against where the listing ACTUALLY came from.
@@ -578,7 +618,7 @@ export async function openAudioUrl(raw, {
       try {
         validateAudioBytes(blob.size, name, limits);
       } catch (err) {
-        throw new UrlAudioError(err.message);
+        throw new UrlAudioError(err.message, { code: 'RESOURCE_LIMIT' });
       }
       if (blob.size === 0) throw new UrlAudioError(`${url} came back empty.`);
       const withExtension = isAudioName(name) ? name : `${name}.mp3`;

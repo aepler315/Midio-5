@@ -33,7 +33,11 @@
     "slskd:logs": "docker compose logs -f slskd",
     "start:full": "docker compose up -d slskd && node tools/serve.js",
     "stage:versions": "node tools/stage-history.mjs . _site",
-    "visual:eval": "node tools/visual-evaluate.mjs"
+    "visual:eval": "node tools/visual-evaluate.mjs",
+    "plex:server": "node --env-file=.env.plex tools/plex-server.mjs",
+    "plex:probe": "node --env-file=.env.plex tools/plex-probe.mjs",
+    "plex:config": "node tools/write-plex-public-config.mjs",
+    "test:plex": "node tools/plex-smoke.mjs"
   },
   "dependencies": {
     "slsk-client": "2.0.2"

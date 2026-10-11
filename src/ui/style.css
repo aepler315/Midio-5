@@ -3113,3 +3113,30 @@ html, body {
 #app.pixelDisplay { background: #000; }
 #app.pixelDisplay::before { display: none; }
 #app.pixelDisplay #stage { background: #000; }
+
+/* Public Plex catalog, scoped so local-folder and playback controls keep their layout. */
+.plexPanel { color: #edf2fa; background: #101d2c; border: 1px solid #536980; border-radius: 18px; width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 22px; box-sizing: border-box; overflow: auto; box-shadow: 0 22px 90px #0009; }
+.plexPanel::backdrop { background: #07101dcc; backdrop-filter: blur(6px); }
+.plexHead { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.plexHead h2 { margin: 0 0 12px; font-size: 24px; }
+.plexPanel .plexButton { min-height: 44px; padding: 8px 14px; }
+.plexSearchLabel { display: block; margin: 12px 0 6px; color: #b6c9dd; font-size: 13px; }
+.plexSearch { width: 100%; box-sizing: border-box; min-height: 46px; border: 1px solid #526b82; background: #091522; color: #fff; border-radius: 8px; padding: 10px 14px; font: inherit; }
+.plexLibraries { max-width: 100%; min-height: 44px; margin-top: 10px; }
+.plexTabs, .plexCrumbs, .plexFoot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.plexTabs [aria-pressed="true"] { background: #304d67; border-color: #9bbcd3; }
+.plexCrumbs .plexButton { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: left; }
+.plexStatus, .plexDownload { font-size: 14px; line-height: 1.5; color: #bed0df; overflow-wrap: anywhere; }
+.plexList { list-style: none; padding: 0; margin: 0; max-height: min(42dvh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+.plexItem { display: flex; align-items: center; width: 100%; min-height: 68px; gap: 14px; padding: 9px 12px; color: inherit; background: transparent; border: 0; border-bottom: 1px solid #293b4c; text-align: left; cursor: pointer; font: inherit; }
+.plexItem:hover { background: #20344a; }
+.plexItem:disabled { opacity: .6; cursor: default; }
+.plexCover { position: relative; display: grid; place-items: center; flex: 0 0 48px; width: 48px; height: 48px; background: #293f56; border-radius: 7px; color: #b6d2e8; font-size: 25px; overflow: hidden; }
+.plexCover img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.plexItemText { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
+.plexItemText strong, .plexItemText span { overflow-wrap: anywhere; }
+.plexItemText span { font-size: 13px; color: #b6c9dd; }
+.plexGroup { padding: 14px 12px 6px; color: #b6d2e8; font-size: 13px; text-transform: uppercase; letter-spacing: .1em; }
+.plexPanel :focus-visible { outline: 3px solid #b1e2ff; outline-offset: 2px; }
+.plexPanel [hidden] { display: none; }
+@media (max-height: 540px) { .plexPanel { padding: 12px 18px; } .plexHead h2 { font-size: 20px; margin: 0; } .plexSearchLabel { margin-top: 4px; } .plexTabs, .plexCrumbs, .plexFoot { margin-top: 6px; } .plexList { max-height: 30dvh; } .plexStatus { margin: 7px 0; } }
