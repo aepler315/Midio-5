@@ -318,17 +318,16 @@ const SILHOUETTE = /* glsl */`
       * (1.0 - smoothstep(crownBase(vVar, vId), crownBase(vVar, vId) + .035, l.y));
     left = max(left, bole); right = max(right, bole);
     float hw = l.x < 0.0 ? left : right;
-    float sd = min(left + l.x, right - l.x);
-    float edge = clamp(.5 + sd / max(fwidth(sd), .000001), 0.0, 1.0);
+    // Integrate edges at every width: resolving a crown's lighting does not
+    // stop its outline from crossing pixel boundaries.
     float filtered = footprintCDF((right - l.x) / fw) - footprintCDF((-left - l.x) / fw);
     float widthPx = (left + right) / fw;
-    // Keep footprint coverage and mean lighting while the cross-section is
-    // only a few pixels wide; resolving it early reintroduces aliasing.
+    // Keep mean lighting while the cross-section is only a few pixels wide.
     float resolved = smoothstep(4.0, 8.0, widthPx);
     // An unresolved pixel sees the crown's mean, not a flashing flank normal.
     core = mix(.5, clamp(1.0 - abs(l.x) / max(hw, .001), 0.0, 1.0), resolved);
     side = clamp(l.x / max(hw, .001), -1.0, 1.0) * resolved;
-    return mix(filtered, edge, resolved);
+    return filtered;
   }
 `;
 

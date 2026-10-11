@@ -27,6 +27,14 @@ test('close-up crop keeps its 512 pixel extent at every frame edge', () => {
   assert.deepEqual(cropRect(1920, 1080, [1920, 1080]), { x: 1408, y: 568, width: 512, height: 512 });
 });
 
+test('ring-tone measurements keep the original untinted 76-second checkpoint', () => {
+  const a = parseForestArgs(['http://localhost', '.smoke/ring', '--times', '76', '--ring-tone']);
+  assert.equal(a.ringTone, true);
+  assert.deepEqual(a.timesMs, [76000]);
+  assert.throws(() => parseForestArgs(['http://localhost', '.smoke/ring', '--times', '40', '--ring-tone']));
+  assert.throws(() => parseForestArgs(['http://localhost', '.smoke/ring', '--times', '76', '--ring-tone', '--debug']));
+});
+
 test('motion evidence pins a consecutive two-second 24 fps interval inside the song', () => {
   const a = parseForestArgs(['http://localhost', '.smoke/motion', '--motion', '40']);
   assert.equal(a.motionStartMs, 40000);

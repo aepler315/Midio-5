@@ -18,7 +18,7 @@ try {
   report = await page.evaluate(async () => {
     const T = await import('/src/vendor/range/three-range.module.js');
     const { createForest, CROWN_GLSL } = await import('/src/world/alpine/ForestGL.js');
-    const { sceneUniforms, SCENE_FRAG } = await import('/src/world/alpine/TerrainMaterial.js');
+    const { sceneUniforms, FAR_FOREST_GLSL } = await import('/src/world/alpine/TerrainMaterial.js');
     const { RangeScene } = await import('/src/world/alpine/RangeScene.js');
     const renderer = new T.WebGLRenderer({ alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
     renderer.setSize(256, 256); renderer.autoClear = false; renderer.outputColorSpace = T.LinearSRGBColorSpace;
@@ -108,17 +108,16 @@ try {
       renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
       let sum = 0; for (let i = 0; i < pixels.length; i++) if (i % 4 !== 3) sum += pixels[i]; shadedSums.push(sum);
     }
-    // Four-pixel crowns need integrated coverage and mean shading until the
-    // crown cross-section is resolved. The controlled 28 m / W/H .208 fixture
-    // projects to 19 px tall; its width is below the normal species ranges,
-    // deliberately isolating the narrow-crown regression, not placement traits.
+    // Narrow crowns need mean shading; wider crowns still need integrated
+    // edge coverage. These controlled widths isolate raster behaviour from
+    // placement traits; the 28 m fixture projects to 19 px tall.
     const resolveSweep = [], sg = shaded.byBand.mid[0].geometry;
     const resolveSize = sg.getAttribute('iSize'), resolveVar = sg.getAttribute('iVar');
     camera.position.set(0, 400 / 300, 400); camera.lookAt(0, 400 / 300, 0); camera.updateMatrixWorld();
     u.uCameraPos.value.copy(camera.position);
     const resolveMetrePerPixel = metrePerPixel * 400 / 3000;
-    for (const species of [0, 1, 2, 3]) {
-      resolveSize.setX(0, 28); resolveSize.setY(0, 4 * resolveMetrePerPixel); resolveSize.needsUpdate = true;
+    for (const species of [0, 1, 2, 3]) for (const widthPx of [4, 8, 12, 20]) {
+      resolveSize.setX(0, 28); resolveSize.setY(0, widthPx * resolveMetrePerPixel); resolveSize.needsUpdate = true;
       resolveVar.setX(0, species); resolveVar.needsUpdate = true;
       const luma = [], area = [];
       for (let k = 0; k <= 16; k++) {
@@ -132,7 +131,7 @@ try {
         area.push(a); luma.push(l);
       }
       const variationOf = values => (Math.max(...values) - Math.min(...values)) / (values.reduce((a, b) => a + b) / values.length);
-      resolveSweep.push({ species, heightM: 28, widthPx: 4, luma, area,
+      resolveSweep.push({ species, heightM: 28, widthPx, luma, area,
         lumaVariation: variationOf(luma), areaVariation: variationOf(area) });
     }
     camera.position.set(0, 10, 3000); camera.lookAt(0, 10, 0); camera.updateMatrixWorld(); u.uCameraPos.value.copy(camera.position);
@@ -223,17 +222,16 @@ try {
     }
     u.uNarrativeInk.value = 0;
     colour.remove(light); light.material.dispose(); p.actors = null;
-    // Execute the production forest-albedo block with controlled canopy and
-    // mask inputs. Full forest gaps should be 40–55% of crown albedo; outside
-    // the forest mask the original meadow/soil colour must remain intact.
-    const forestBlock = SCENE_FRAG.slice(SCENE_FRAG.indexOf('vec3 forestCol ='), SCENE_FRAG.indexOf('albedo = mix(albedo, rockCol'));
+    // Isolate the shared production floor colour helper. The complete far
+    // terrain, rock blend and ring handoff are tested by far-forest-smoke.
     const terrainMat = new T.ShaderMaterial({ glslVersion: T.GLSL3, depthTest: false, depthWrite: false,
       vertexShader: 'void main(){ gl_Position = vec4(position.xy / 100., 0., 1.); }',
-      fragmentShader: `precision highp float; out vec4 outColor; void main(){
+      fragmentShader: `precision highp float; out vec4 outColor; ${FAR_FOREST_GLSL} void main(){
         vec3 pForestNear=vec3(.2,.3,.1),pForestFar=pForestNear,ground=vec3(.8,.7,.4),albedo;
         float dist=6000., forest=gl_FragCoord.x<160.?1.:gl_FragCoord.x<224.?.7:0.;
         vec4 cn=vec4(0.,0.,gl_FragCoord.x>=80.&&gl_FragCoord.x<160.?1.:0.,.5);
-        float crowns=cn.b*forest; ${forestBlock} outColor=vec4(albedo,1.); }` });
+        albedo=forest>0.?mix(forestUnderstory(pForestNear,ground),pForestNear,cn.b):ground;
+        outColor=vec4(albedo,1.); }` });
     const terrainScene = new T.Scene(); terrainScene.add(new T.Mesh(quad, terrainMat));
     renderer.setRenderTarget(target); renderer.clear(); renderer.render(terrainScene, camera);
     renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
@@ -276,8 +274,8 @@ try {
   for (const sample of report.supportSweep) assert.ok(sample.variation < .02,
     `billboard raster support clips species ${sample.species} at ${sample.widthPx}px: ${sample.variation}`);
   for (const sample of report.resolveSweep) {
-    assert.ok(sample.lumaVariation < .0065 && sample.areaVariation < .0065,
-      `four-pixel crown resolves too early for species ${sample.species}: luma ${sample.lumaVariation}, area ${sample.areaVariation}`);
+    assert.ok(sample.lumaVariation < .0065 && sample.areaVariation < (sample.widthPx === 4 ? .0065 : .01),
+      `${sample.widthPx}-pixel crown twinkles for species ${sample.species}: luma ${sample.lumaVariation}, area ${sample.areaVariation}`);
   }
   assert.ok(Math.min(...report.sums) > 0, 'sub-pixel crown disappears between pixel centres');
   const variation = (Math.max(...report.sums) - Math.min(...report.sums)) / (report.sums.reduce((a, b) => a + b) / report.sums.length);

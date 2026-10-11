@@ -15,6 +15,7 @@ import { FOREST_CHECKPOINTS } from './lib/forest-checkpoints.mjs';
 import { fullForestWindow, resetForestSkyline } from './lib/forest-window.mjs';
 import { seedBrowserConstruction } from './lib/landscape-browser.mjs';
 import { flickerStats } from './lib/forest-flicker.mjs';
+import { measureForestRingTone } from './lib/forest-ring-tone.mjs';
 export { fullForestWindow } from './lib/forest-window.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,7 +29,8 @@ export function parseForestArgs(argv) {
       const values = flags[++i]?.split(',');
       assert.ok(values?.length && values.every(v => v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 96), '--times requires comma-separated seconds in [0,96)');
       out.timesMs = [...new Set(values.map(v => Number(v) * 1000))].sort((a, b) => a - b);
-    } else if (flags[i] === '--debug') out.debug = true;
+    } else if (flags[i] === '--ring-tone') out.ringTone = true;
+    else if (flags[i] === '--debug') out.debug = true;
     else if (flags[i] === '--motion') {
       const value = flags[++i];
       assert.ok(value?.trim() && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 94, '--motion requires seconds in [0,94]');
@@ -50,6 +52,10 @@ export function parseForestArgs(argv) {
   if (out.flickerTimeMs != null) {
     out.timesMs ??= [out.flickerTimeMs];
     assert.deepEqual(out.timesMs, [out.flickerTimeMs], '--flicker requires its fixed pose as the only checkpoint');
+  }
+  if (out.ringTone) {
+    assert.equal(out.debug, false, 'ring tone requires forestDebug off');
+    assert.ok(out.timesMs?.includes(76000), 'ring tone requires the original 76-second checkpoint');
   }
   assert.ok(out.timesMs || out.sample, '--times or --motion is required unless surveying with --sample');
   return out;
@@ -259,6 +265,10 @@ export async function runForestSmoke(args) {
       await fs.writeFile(path.join(args.output, `crop-${timeMs}.png`), Buffer.from(cropPng, 'base64'));
       report.frames.push({ timeMs, actualMs: frame.clock.timeMs, quality: frame.quality, filename, crop, checkpoint, ...state, pauseParity: true,
         timingMs, medianFrameMs: timingMs.length ? [...timingMs].sort((a, b) => a - b)[1] : null, depthWork, pngSha256: hash(png), identity: frame.identity });
+      if (args.ringTone && timeMs === 76000) {
+        report.ringTone = await measureForestRingTone(s.page, crop);
+        console.log('ring tone', JSON.stringify({ ...report.ringTone, inside: { ...report.ringTone.inside, pixels: undefined }, outside: { ...report.ringTone.outside, pixels: undefined } }));
+      }
       console.log(`${timeMs / 1000}s: full window ${state.windowIndex}; ${timingMs.length ? `median ${report.frames.at(-1).medianFrameMs.toFixed(1)} ms` : 'debug, untimed'}`);
     }
     if (args.flickerTimeMs != null) {
