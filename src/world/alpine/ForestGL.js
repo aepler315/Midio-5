@@ -112,6 +112,8 @@ const BOARD_VERT = /* glsl */`
   ${TREE_COMMON}
   out vec3 vRight;
   out vec3 vToCam;
+  out vec2 vSize;
+  uniform vec2 uViewportPx;
   void main() {
     vec3 root = rootOf();
     vec3 toCam = uCameraPos - root;
@@ -120,9 +122,14 @@ const BOARD_VERT = /* glsl */`
     vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
     float y01 = position.y;
     vec2 w = windAt(y01);
-    vec3 p = root + right * position.x * iSize.y + vec3(w.x, position.y * iSize.x, w.y);
+    vec3 centre = root + vec3(w.x, position.y * iSize.x, w.y);
+    vec4 clip = projectionMatrix * viewMatrix * vec4(centre, 1.0);
+    float widthPx = iSize.y * projectionMatrix[1][1] * .5 * uViewportPx.y / max(clip.w, .001);
+    float grow = max(1.0, 2.0 / max(widthPx, .001));
+    vec3 p = centre + right * position.x * iSize.y * grow;
     vWorld = p;
-    vLocal = position.xy;
+    vLocal = vec2(position.x * grow, position.y);
+    vSize = iSize;
     vVar = iVar.x; vId = iVar.y;
     vRight = right; vToCam = toCam;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -157,9 +164,18 @@ const SHADE = /* glsl */`
     float dist = length(world - uCameraPos);
     vec3 base = mix(pForestNear, pForestFar, smoothstep(1500.0, 12000.0, dist));
     base *= 0.8 + 0.4 * fract(vVar * 0.37 + vId * 3.1) ;
-    base *= mix(0.55, 1.0, core);
+    #ifdef BOARD_CROWN
+      vec3 tint = vVar < .5 ? vec3(1.04, 1.02, .94) : vVar < 1.5 ? vec3(.95, 1.01, 1.06) : vVar < 2.5 ? vec3(.94, .94, .98) : vec3(.98, 1.01, .96);
+      base *= tint * mix(.65, 1.0, smoothstep(.1, .85, vLocal.y)) * mix(1.0, .78, core);
+    #else
+      base *= mix(0.55, 1.0, core);
+    #endif
     // Tips catch the sky: crowns read against the forest behind them.
-    base *= 1.0 + 0.5 * smoothstep(0.55, 0.95, vLocal.y);
+    #ifdef BOARD_CROWN
+      base *= 1.0 + .12 * smoothstep(.55, .95, vLocal.y);
+    #else
+      base *= 1.0 + 0.5 * smoothstep(0.55, 0.95, vLocal.y);
+    #endif
     float wrap = 0.3;
     float key = max((dot(n, uLightDir) + wrap) / (1.0 + wrap), 0.0);
     vec3 hemi = mix(uSkyHorizon * 0.55, uSkyZenith, 0.5 + 0.5 * n.y) * uAmbientScale;
@@ -211,49 +227,101 @@ const MESH_FRAG = /* glsl */`
   }
 `;
 
-// A conifer silhouette drawn procedurally: tiered, ragged edges, a thin
-// trunk at the foot. Alpha-tested, so it writes depth like geometry.
+// Half crown width in tree-height units; JS reference mirrors the GPU profile.
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function crownHalfWidth(species, v, id, side) {
+  if (v < 0 || v >= 1) return 0;
+  const base = species === 0 ? .46 + .06 * id : species === 2 ? .015 : .08;
+  const ratio = [ .30, .38, .265, .425 ][species] * (.97 + .03 * id);
+  const q = Math.max(0, (v - base) / (1 - base));
+  const phase = id * 7 + (side < 0 ? .37 : .03), tiers = 6 + Math.floor(id * 4);
+  const t = (v * tiers + phase) % 1, tooth = smooth(0, .15, t) * Math.sqrt(1 - t);
+  const rag = 1 + .045 * Math.sin(v * 80 + id * 40 + side * 2.3);
+  const crown = ratio * .5 * smooth(base - .015, base + .025, v) * Math.pow(1 - q, .8) * (.87 + .13 * tooth) * rag;
+  const leader = .0025 * smooth(.85, .94, v) * Math.max(0, (1 - v) / .06);
+  return Math.max(crown, leader);
+}
+
+export const CROWN_GLSL = /* glsl */`
+  float crownBase(float species, float id) { return species < .5 ? .46 + .06 * id : species > 1.5 && species < 2.5 ? .015 : .08; }
+  float crownRatio(float species) { return species < .5 ? .30 : species < 1.5 ? .38 : species < 2.5 ? .265 : .425; }
+  float crownHalfWidthFiltered(float species, float v, float id, float side, float dv) {
+    float base = crownBase(species, id);
+    float q = clamp((v - base) / (1.0 - base), 0.0, 1.0);
+    float phase = id * 7.0 + (side < 0.0 ? .37 : .03), tiers = 6.0 + floor(id * 4.0);
+    float t = fract(v * tiers + phase);
+    // Each detail loses contrast before its own period becomes sub-pixel.
+    float teeth = 1.0 - smoothstep(.25, .5, dv * tiers);
+    float fine = 1.0 - smoothstep(.25, .5, dv * 80.0 / 6.283185);
+    float tooth = smoothstep(0.0, .15, t) * sqrt(1.0 - t);
+    float rag = 1.0 + .045 * sin(v * 80.0 + id * 40.0 + side * 2.3) * fine;
+    float crown = crownRatio(species) * (.97 + .03 * id) * .5 * smoothstep(base - .015, base + .025, v)
+      * pow(1.0 - q, .8) * mix(.935, .87 + .13 * tooth, teeth) * rag;
+    float leader = .0025 * smoothstep(.85, .94, v) * max(0.0, (1.0 - v) / .06);
+    return max(crown, leader);
+  }
+  float crownHalfWidth(float species, float v, float id, float side) {
+    return crownHalfWidthFiltered(species, v, id, side, 0.0);
+  }
+`;
+
 const SILHOUETTE = /* glsl */`
-  float treeMask(vec2 l, float id, out float core) {
-    float v = l.y;
-    if (v < 0.07) { core = 0.2; return abs(l.x) < 0.04 ? 1.0 : 0.0; }
-    float tiers = 5.0 + floor(id * 4.0);
-    float t = fract(v * tiers + id * 7.0);
-    float envelope = pow(max(0.0, 1.0 - v), 0.85) * 0.5;
-    float tier = mix(0.72, 1.0, smoothstep(0.0, 0.85, t));
-    float rag = 0.9 + 0.1 * sin(v * 80.0 + id * 40.0) * sin(l.x * 60.0 + id * 11.0);
-    float w = envelope * tier * rag;
-    core = 1.0 - abs(l.x) / max(w, 1e-3);
-    return abs(l.x) < w ? 1.0 : 0.0;
+  ${CROWN_GLSL}
+  float treeCoverage(vec2 l, out float core, out float side) {
+    float dv = fwidth(l.y), fw = max(fwidth(l.x), .000001);
+    // Preserve placed dimensions here; elevation/proportion traits are Phase 2.
+    float scale = 1.0 / crownRatio(vVar);
+    float left = crownHalfWidthFiltered(vVar, l.y, vId, -1.0, dv) * scale;
+    float right = crownHalfWidthFiltered(vVar, l.y, vId, 1.0, dv) * scale;
+    // A physical bole, especially below the lodgepole's high crown.
+    float bole = (.12 + .14 * vId) / max(vSize.y, .001)
+      * (1.0 - smoothstep(crownBase(vVar, vId), crownBase(vVar, vId) + .035, l.y));
+    left = max(left, bole); right = max(right, bole);
+    float hw = l.x < 0.0 ? left : right;
+    float sd = min(left + l.x, right - l.x);
+    float edge = clamp(.5 + sd / max(fwidth(sd), .000001), 0.0, 1.0);
+    float overlap = clamp((min(l.x + .5 * fw, right) - max(l.x - .5 * fw, -left)) / fw, 0.0, 1.0);
+    float widthPx = (left + right) / fw;
+    float resolved = smoothstep(2.0, 4.0, widthPx);
+    // An unresolved pixel sees the crown's mean, not a flashing flank normal.
+    core = mix(.5, clamp(1.0 - abs(l.x) / max(hw, .001), 0.0, 1.0), resolved);
+    side = clamp(l.x / max(hw, .001), -1.0, 1.0) * resolved;
+    return mix(overlap, edge, resolved);
   }
 `;
 
 const BOARD_FRAG = /* glsl */`
   precision highp float;
   uniform vec3 uCameraPos;
-  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vRight; in vec3 vToCam;
+  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vRight; in vec3 vToCam; in vec2 vSize;
   out vec4 outColor;
   ${SHADE}
   ${SILHOUETTE}
   void main() {
-    float core;
-    if (treeMask(vLocal, vId, core) < 0.5) discard;
-    // A cone's normal, reconstructed from the silhouette position.
-    float side = vLocal.x / max(0.001, abs(vLocal.x) + 0.2);
-    vec3 n = normalize(vRight * side * 0.9 + vec3(0.0, 0.45, 0.0) + vToCam * (0.4 + 0.6 * core));
-    outColor = shadeTree(n, vWorld, core);
-    #ifdef FOREST_DEBUG
-      outColor = vec4(0.0, 0.0, 1.0, 1.0);
+    float core, side;
+    float cov = treeCoverage(vLocal, core, side);
+    #ifdef FOREST_BLEND
+      if (cov < 1.0 / 255.0) discard;
+    #else
+      if (cov < .5) discard;
+      cov = 1.0;
     #endif
+    float tilt = vVar < .5 ? .25 : vVar < 1.5 ? .4 : vVar < 2.5 ? .25 : .5;
+    vec3 n = normalize(vRight * side + vec3(0.0, tilt, 0.0) + vToCam * sqrt(max(0.0, 1.0 - side * side)));
+    vec3 color = shadeTree(n, vWorld, core).rgb;
+    #ifdef FOREST_DEBUG
+      color = vec3(0.0, 0.0, 1.0);
+    #endif
+    outColor = vec4(color * cov, cov);
   }
 `;
 
 const BOARD_DEPTH_FRAG = /* glsl */`
   precision highp float;
-  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vRight; in vec3 vToCam;
+  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vRight; in vec3 vToCam; in vec2 vSize;
   out vec4 outColor;
   ${SILHOUETTE}
-  void main() { float core; if (treeMask(vLocal, vId, core) < 0.5) discard; outColor = vec4(0.0); }
+  void main() { float core, side; if (treeCoverage(vLocal, core, side) < .5) discard; outColor = vec4(0.0); }
 `;
 const MESH_DEPTH_FRAG = /* glsl */`
   precision highp float;
@@ -331,6 +399,7 @@ export function createForest(THREE, placed, uniforms, { partitioned = true, fore
   const u = { ...uniforms, uTime: uniforms.uTime || { value: 0 }, uForestKeep: uniforms.uForestKeep || { value: 1 },
     uStorm: uniforms.uStorm || { value: new THREE.Vector4() }, uRainShift: uniforms.uRainShift || { value: 0 },
     uViewProj: uniforms.uViewProj || { value: new THREE.Matrix4() },
+    uViewportPx: uniforms.uViewportPx || { value: new THREE.Vector2(1, 1) },
     ...(uniforms.uGustAge ? {} : gustUniforms()), ...(uniforms.uActorPos ? {} : actorUniforms(THREE)) };
   const mat = (vert, frag, depth = false) => {
     const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vert, fragmentShader: frag, uniforms: u });
@@ -343,6 +412,14 @@ export function createForest(THREE, placed, uniforms, { partitioned = true, fore
     mesh: mat(MESH_VERT, MESH_FRAG), meshDepth: mat(MESH_VERT, MESH_DEPTH_FRAG, true),
     board: mat(BOARD_VERT, BOARD_FRAG), boardDepth: mat(BOARD_VERT, BOARD_DEPTH_FRAG, true),
   };
+  materials.board.defines.BOARD_CROWN = 1;
+  if (partitioned) {
+    const m = materials.board; m.defines.FOREST_BLEND = 1;
+    m.transparent = true; m.premultipliedAlpha = true; m.blending = THREE.CustomBlending;
+    m.blendEquation = m.blendEquationAlpha = THREE.AddEquation;
+    m.blendSrc = m.blendSrcAlpha = THREE.OneFactor;
+    m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  }
   materials.board.side = THREE.DoubleSide; materials.boardDepth.side = THREE.DoubleSide;
   const baseMesh = coniferGeometry(THREE), baseBoard = billboardGeometry(THREE);
   const byBand = { far: [], mid: [], near: [] }, depth = [], depthByBand = { far: [], mid: [], near: [] }, geos = [];
@@ -362,12 +439,15 @@ export function createForest(THREE, placed, uniforms, { partitioned = true, fore
       bytes += nb;
       counts[kind] += idx.length;
       const m = new THREE.Mesh(geo, colorMat); m.frustumCulled = false;
+      if (kind === 'billboard' && partitioned) { m.renderOrder = 1; m.layers.set(1); }
       const d = new THREE.Mesh(geo, depthMat); d.frustumCulled = false;
+      if (kind === 'billboard' && partitioned) d.layers.set(2);
       byBand[bandName[b]].push(m);
       depth.push(d);
       // A second depth mesh (same geometry and material) for the band's own
       // depth scene: a mesh has one parent scene.
       const db = new THREE.Mesh(geo, depthMat); db.frustumCulled = false;
+      if (kind === 'billboard' && partitioned) db.layers.set(2);
       depthByBand[bandName[b]].push(db);
     }
   }

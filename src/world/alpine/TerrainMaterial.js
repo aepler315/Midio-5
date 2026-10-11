@@ -289,8 +289,10 @@ export const SCENE_FRAG = /* glsl */`
       #ifdef FOREST_DEBUG
         forestCol = vec3(0.0, 1.0, 0.0);
       #endif
-      albedo = mix(ground, forestCol, crowns);
-      albedo = mix(albedo, ground * 0.9, forest * (1.0 - cn.b) * 0.5);
+      // Forest gaps are shaded understory, with a restrained ground tint.
+      // Keep the existing forest mask: open slopes, treeline and ice stay open.
+      vec3 understory = forestCol * (.45 + .1 * clamp(ground, vec3(0.0), vec3(1.0)));
+      albedo = mix(ground, mix(understory, forestCol, cn.b), forest);
       albedo = mix(albedo, rockCol, rockMask * (1.0 - crowns * 0.6));
       // Two snow scales at unrelated sizes and angles: a single 60 m tile
       // repeats visibly as a grid across a wide snowy flat.

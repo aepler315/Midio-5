@@ -27,6 +27,25 @@ test('close-up crop keeps its 512 pixel extent at every frame edge', () => {
   assert.deepEqual(cropRect(1920, 1080, [1920, 1080]), { x: 1408, y: 568, width: 512, height: 512 });
 });
 
+test('motion evidence pins a consecutive two-second 24 fps interval inside the song', () => {
+  const a = parseForestArgs(['http://localhost', '.smoke/motion', '--motion', '40']);
+  assert.equal(a.motionStartMs, 40000);
+  assert.deepEqual(a.timesMs, [40000]);
+  for (const start of ['', 'NaN', '-1', '95', '96']) {
+    assert.throws(() => parseForestArgs(['http://localhost', '.smoke/motion', '--motion', start]));
+  }
+  assert.throws(() => parseForestArgs(['http://localhost', '.smoke/motion', '--motion', '40', '--times', '54']));
+});
+
+test('flicker evidence holds one pose and rejects mixing the moving-camera protocol', () => {
+  const a = parseForestArgs(['http://localhost', '.smoke/flicker', '--flicker', '40']);
+  assert.equal(a.flickerTimeMs, 40000);
+  assert.deepEqual(a.timesMs, [40000]);
+  assert.throws(() => parseForestArgs(['http://localhost', '.smoke/flicker', '--flicker', '40', '--motion', '40']));
+  assert.throws(() => parseForestArgs(['http://localhost', '.smoke/flicker', '--flicker', '40', '--times', '54']));
+  for (const value of ['', '-1', 'NaN', '96']) assert.throws(() => parseForestArgs(['http://localhost', '.smoke/flicker', '--flicker', value]));
+});
+
 test('a rerun refuses an existing evidence directory before touching its contents', async () => {
   const output = await fs.mkdtemp(path.join(os.tmpdir(), 'forest-evidence-'));
   try {

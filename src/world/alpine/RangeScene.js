@@ -346,16 +346,30 @@ export class RangeScene {
       // the main camera's matrix is restored below, before the partitions.
       this.mirrorCamera.updateMatrixWorld();
       u.uViewProj.value.multiplyMatrices(this.mirrorCamera.projectionMatrix, this.mirrorCamera.matrixWorldInverse);
+      u.uViewportPx.value.set(m.target.width, m.target.height);
       r.setRenderTarget(m.target);
       r.setClearColor(0x000000, 0);
       r.clear(true, true, false);
+      const softForest = p.forest?.counts.billboard > 0;
+      this.mirrorCamera.layers.set(0);
+      if (!softForest) this.mirrorCamera.layers.enable(3);
       r.render(p.depthScene, this.mirrorCamera);
       for (const band of BANDS) r.render(p.scenes[band], this.mirrorCamera);
+      if (softForest) {
+        this.mirrorCamera.layers.set(1);
+        for (const band of BANDS) r.render(p.scenes[band], this.mirrorCamera);
+        this.mirrorCamera.layers.set(2);
+        r.render(p.depthScene, this.mirrorCamera);
+        this.mirrorCamera.layers.set(3);
+        for (const band of BANDS) r.render(p.scenes[band], this.mirrorCamera);
+      }
+      this.mirrorCamera.layers.set(0); this.mirrorCamera.layers.enable(3);
       u.uClipBelow.value = -1e9;
       m.frame = frame.frameId;
       m.view = viewId;
       this.stats.mirrorPasses = (this.stats.mirrorPasses || 0) + 1;
     }
+    u.uViewportPx.value.set(this.size.width, this.size.height);
     u.uMirror.value = m.target.texture;
     u.uMirrorMatrix.value.copy(m.matrix);
     const b = this.backdrop?.frame === frame.frameId ? this.backdrop : null;
@@ -623,7 +637,7 @@ export class RangeScene {
           fg.setAttribute('position', new THREE.BufferAttribute(hints, 3));
           featureGeometries[band] = fg;
           const ink = new THREE.LineSegments(fg, featureMaterial);
-          ink.frustumCulled = false; ink.renderOrder = 2;
+          ink.frustumCulled = false; ink.renderOrder = 2; ink.layers.set(3);
           scenes[band].add(ink);
           depthMeshes[band] = new THREE.Mesh(geos.geometries[band], depthMaterial);
           depthMeshes[band].frustumCulled = false;
@@ -768,13 +782,13 @@ export class RangeScene {
   /** Depth pre-pass for one pass of a travel side: the pass's band and the
    *  farther ones across the whole width, each nearer band only inside its
    *  [x0, x1] columns (fractions of the width), or not at all. */
-  _travelDepth(p, target, pass, bandColumns) {
+  _travelDepth(p, target, pass, bandColumns, { clear = true } = {}) {
     const r = this.renderer;
     const at = BANDS.indexOf(pass);
     const { width: W, height: H } = this.size;
     r.setRenderTarget(target);
     r.setClearColor(0x000000, 0);
-    r.clear(true, true, false);
+    if (clear) r.clear(true, true, false);
     BANDS.forEach((band, i) => {
       if (i <= at) { r.render(p.depthScenes[band], this.camera); return; }
       const cols = bandColumns[band];
@@ -1141,6 +1155,8 @@ export class RangeScene {
         ? routePosition(route, s.travel + (ACTOR_START[id] || 0), { data: p.data, waterLevelM: p.waterLevelM, hoverM: look.hoverM, bobSec: tSec + k * 2.1 }) : null;
       u.uActorColor.value[k].set(0, 0, 0);
       if (!group) return;
+      // Lanterns, motes and companions must test the completed forest depth.
+      if (!group.layers.isEnabled(3)) group.traverse(object => object.layers.set(3));
       if (!pos) { group.visible = false; return; }
       const at = new THREE.Vector3(pos[0], pos[1], pos[2]);
       const dist = Math.max(1, at.distanceTo(cam.position));
@@ -1225,6 +1241,13 @@ export class RangeScene {
     this._setCamera(p.view, frame, p);
     this._setUniforms(p, frame);
     this._prepareMirror(p, frame, side, viewId);
+    const softForest = p.forest?.counts.billboard > 0;
+    this.camera.layers.set(0);
+    if (!softForest) this.camera.layers.enable(3);
+    const source = pass === 'far' && rangeQuality(frame.qualityLevel).sunShafts ? shaftSource(frame) : null;
+    const forestDepth = p.uniforms.uNarrativeInk.value >= .005
+      || Object.values(p.actors?.groups || {}).some(group => group.visible)
+      || !!(source && this.shafts);
     // The backdrop holds the far partition itself: far water reflecting it
     // would feed back into the next copy, so it keeps the ground mirror only.
     if (pass === 'far') p.uniforms.uBackdropAmount.value = 0;
@@ -1255,9 +1278,25 @@ export class RangeScene {
     p.uniforms.uDiag.value = this.diag === 'markers' && pass === 'far' ? 1 : 0;
     r.render(p.scenes[pass], this.camera);
     if (bandColumns) this._travelFringe(p, target, pass, bandColumns);
+    if (softForest) {
+      // Accumulate soft crowns over receivers and each other before their
+      // hard depth cut: a half-covered front crown must keep the rear colour.
+      this.camera.layers.set(1);
+      r.render(p.scenes[pass], this.camera);
+      // Keep opaque depth for the next partition when nobody consumes the
+      // hard crown cut. A combined cut must never masquerade as opaque depth.
+      if (forestDepth) {
+        this.camera.layers.set(2);
+        if (bandColumns && p.depthScenes) this._travelDepth(p, target, pass, bandColumns, { clear: false });
+        else r.render(p.depthScene, this.camera);
+        depth.frame = -1;
+        this.camera.layers.set(3);
+        r.render(p.scenes[pass], this.camera);
+      }
+    }
+    this.camera.layers.set(0); this.camera.layers.enable(3);
     // Far is the single solar boundary, before the inserted Dancing Ridge.
     // During travel its depth was just rebuilt with this side's real columns.
-    const source = pass === 'far' && rangeQuality(frame.qualityLevel).sunShafts ? shaftSource(frame) : null;
     const scattering = source && this.shafts?.render(r, side, source, this.camera, frame.scenicViewport);
     r.setRenderTarget(null);
     this._setCanvasSize(this.size.width, this.size.height);

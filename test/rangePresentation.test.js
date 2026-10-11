@@ -431,8 +431,13 @@ test('frame timings sum every pass of a frame and restart with the next frame', 
   const frame = () => {
     p.setFrameInputs(inputs());
     assert.equal(p.beginScenic(), true);
-    for (const pass of ['far', 'mid', 'near']) assert.equal(p.drawPartition(ctx, pass, stage), true);
+    const measured = [];
+    for (const pass of ['far', 'mid', 'near']) {
+      assert.equal(p.drawPartition(ctx, pass, stage), true);
+      measured.push(p.timings.lastPartitionMs);
+    }
     assert.equal(p.drawGround(ctx, stage), true);
+    assert.equal(p.timings.frameRenderMs, measured.reduce((sum, ms) => sum + ms, 0), 'totals contain only this frame\'s measured passes');
     return { ...p.timings };
   };
   const a = frame();
@@ -440,7 +445,6 @@ test('frame timings sum every pass of a frame and restart with the next frame', 
   assert.ok(a.lastPartitionMs < a.frameRenderMs, 'the last pass alone is not the frame');
   const b = frame();
   assert.equal(b.frameId, a.frameId + 1);
-  assert.ok(b.frameRenderMs < a.frameRenderMs * 2, 'totals restart with each frame');
 });
 
 test('a view built across a context loss is retried, not failed; a refused render target asks for room', async () => {

@@ -1,6 +1,8 @@
-// Phase 0 forest evidence; times are seconds. Evidence stays in .smoke/.
+// Forest evidence; times are seconds. Evidence stays in .smoke/.
 // node tools/forest-closeup-smoke.mjs http://127.0.0.1:8092 .smoke/forest --times 0,8,16
 // --sample surveys poseAt every 2 s; --debug enables representation tints.
+// --motion 40 draws consecutive frames for two seconds at 24 fps.
+// --flicker 40 freezes the pose/time and translates laterally in 16 subpixel steps.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -12,6 +14,7 @@ import { openSong, captureFrame } from './range-scene-smoke.mjs';
 import { FOREST_CHECKPOINTS } from './lib/forest-checkpoints.mjs';
 import { fullForestWindow, resetForestSkyline } from './lib/forest-window.mjs';
 import { seedBrowserConstruction } from './lib/landscape-browser.mjs';
+import { flickerStats } from './lib/forest-flicker.mjs';
 export { fullForestWindow } from './lib/forest-window.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,11 +29,29 @@ export function parseForestArgs(argv) {
       assert.ok(values?.length && values.every(v => v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 96), '--times requires comma-separated seconds in [0,96)');
       out.timesMs = [...new Set(values.map(v => Number(v) * 1000))].sort((a, b) => a - b);
     } else if (flags[i] === '--debug') out.debug = true;
+    else if (flags[i] === '--motion') {
+      const value = flags[++i];
+      assert.ok(value?.trim() && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 94, '--motion requires seconds in [0,94]');
+      out.motionStartMs = Number(value) * 1000;
+    } else if (flags[i] === '--flicker') {
+      const value = flags[++i];
+      assert.ok(value?.trim() && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) < 96, '--flicker requires seconds in [0,96)');
+      out.flickerTimeMs = Number(value) * 1000;
+    }
     else if (flags[i] === '--sample') out.sample = true;
     else if (flags[i] === '--no-isolation') out.noIsolation = true;
     else throw new Error(`unknown flag ${flags[i]}`);
   }
-  assert.ok(out.timesMs || out.sample, '--times is required unless surveying with --sample');
+  if (out.motionStartMs != null) {
+    assert.equal(out.flickerTimeMs, undefined, '--motion and --flicker are separate protocols');
+    out.timesMs ??= [out.motionStartMs];
+    assert.deepEqual(out.timesMs, [out.motionStartMs], '--motion requires its start as the only checkpoint');
+  }
+  if (out.flickerTimeMs != null) {
+    out.timesMs ??= [out.flickerTimeMs];
+    assert.deepEqual(out.timesMs, [out.flickerTimeMs], '--flicker requires its fixed pose as the only checkpoint');
+  }
+  assert.ok(out.timesMs || out.sample, '--times or --motion is required unless surveying with --sample');
   return out;
 }
 export function cropRect(width, height, center = [width / 2, height / 2]) {
@@ -227,11 +248,110 @@ export async function runForestSmoke(args) {
         return c.toDataURL('image/png').split(',')[1];
       }, crop);
       const png = Buffer.from(frame.png, 'base64');
+      const depthWork = await s.page.evaluate(() => {
+        const scene = window.__SMW.sim.biomes.rangePresentation.scene;
+        const p = [...scene.prepared.values()].find(p => p.windowCache);
+        return { depthPasses: scene.stats.depthPasses, narrativeInk: p.uniforms.uNarrativeInk.value,
+          visibleActors: Object.values(p.actors?.groups || {}).filter(g => g.visible).length };
+      });
       await fs.writeFile(path.join(args.output, filename), png);
       await fs.writeFile(path.join(args.output, `crop-${timeMs}.png`), Buffer.from(cropPng, 'base64'));
       report.frames.push({ timeMs, actualMs: frame.clock.timeMs, quality: frame.quality, filename, crop, checkpoint, ...state, pauseParity: true,
-        timingMs, medianFrameMs: timingMs.length ? [...timingMs].sort((a, b) => a - b)[1] : null, pngSha256: hash(png), identity: frame.identity });
+        timingMs, medianFrameMs: timingMs.length ? [...timingMs].sort((a, b) => a - b)[1] : null, depthWork, pngSha256: hash(png), identity: frame.identity });
       console.log(`${timeMs / 1000}s: full window ${state.windowIndex}; ${timingMs.length ? `median ${report.frames.at(-1).medianFrameMs.toFixed(1)} ms` : 'debug, untimed'}`);
+    }
+    if (args.flickerTimeMs != null) {
+      const timeMs = args.flickerTimeMs, rect = report.frames[0].crop;
+      const flicker = report.flicker = { timeMs, steps: 16, referenceDepthM: 6000,
+        metric: 'Mean absolute step-to-step change of crop mean Rec.709 brightness in sRGB byte levels; frozen heard time, gusts and orientation.', frames: [] };
+      const dir = path.join(args.output, 'flicker'); await fs.mkdir(dir);
+      await s.page.evaluate(() => {
+        const scene = window.__SMW.sim.biomes.rangePresentation.scene, setCamera = scene._setCamera;
+        scene._setCamera = function (...args) {
+          const pose = setCamera.apply(this, args), camera = this.camera;
+          const metresPerPixel = 2 * 6000 / (camera.projectionMatrix.elements[0] * this.size.width);
+          const offsetM = window.__forestOffsetPx * metresPerPixel;
+          const right = new this.THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+          camera.position.addScaledVector(right, offsetM); camera.updateMatrixWorld();
+          window.__forestOffsetM = offsetM;
+          return pose;
+        };
+        window.__forestOffsetPx = 0;
+      });
+      for (let index = 0; index <= 16; index++) {
+        await s.page.evaluate(({ offsetPx, reset }) => {
+          window.__forestOffsetPx = offsetPx;
+          new Function(`return (${reset})`)()(window.__SMW.sim.biomes);
+        }, { offsetPx: index / 16, reset: resetForestSkyline.toString() });
+        const frame = await captureFrame(s.page, timeMs, { finishGpu: true });
+        assert.equal(frame.range.active, true, JSON.stringify(frame.range.failures));
+        const detail = await s.page.evaluate(rect => {
+          const crop = document.createElement('canvas'); crop.width = crop.height = 512;
+          const ctx = crop.getContext('2d'); ctx.drawImage(document.querySelector('#stage'), rect.x, rect.y, 512, 512, 0, 0, 512, 512);
+          const data = ctx.getImageData(0, 0, 512, 512).data;
+          let sum = 0; for (let i = 0; i < data.length; i += 4) sum += .2126 * data[i] + .7152 * data[i + 1] + .0722 * data[i + 2];
+          const pres = window.__SMW.sim.biomes.rangePresentation, camera = pres.scene.camera;
+          const p = [...pres.scene.prepared.values()].find(p => p.windowCache);
+          return { meanBrightness: sum / (512 * 512), offsetPx: window.__forestOffsetPx, offsetM: window.__forestOffsetM,
+            heardMs: window.__SMW.sim.heardTimeMs, windowIndex: p.windowIndex, coarse: p.activeWindow.coarse,
+            renderedCamera: { eyeM: camera.position.toArray(), forward: camera.getWorldDirection(new pres.scene.THREE.Vector3()).toArray(), fovYDeg: camera.fov, aspect: camera.aspect },
+            cropPng: crop.toDataURL('image/png').split(',')[1] };
+        }, rect);
+        assert.equal(detail.coarse, false);
+        const filename = `step-${String(index).padStart(2, '0')}.png`;
+        await fs.writeFile(path.join(dir, filename), Buffer.from(frame.png, 'base64'));
+        await fs.writeFile(path.join(dir, `crop-${filename}`), Buffer.from(detail.cropPng, 'base64')); delete detail.cropPng;
+        flicker.frames.push({ index, actualMs: frame.clock.timeMs, filename: `flicker/${filename}`, ...detail });
+        console.log(`flicker ${index}/16 at ${detail.offsetPx.toFixed(4)} px: brightness ${detail.meanBrightness.toFixed(6)}`);
+        if (index === 16) {
+          await s.page.evaluate(reset => new Function(`return (${reset})`)()(window.__SMW.sim.biomes), resetForestSkyline.toString());
+          const repeated = await captureFrame(s.page, timeMs, { finishGpu: true });
+          assert.equal(frame.png, repeated.png, 'fixed-pose final-step pause parity'); flicker.pauseParity = true;
+        }
+      }
+      flicker.stats = flickerStats(flicker.frames.map(f => f.meanBrightness));
+      console.log(`flicker statistics ${JSON.stringify(flicker.stats)}`);
+    }
+    if (args.motionStartMs != null) {
+      const motion = report.motion = { startMs: args.motionStartMs, durationMs: 2000, fps: 24, frames: [],
+        classification: 'Consecutive full-compositor fixed-step export draws after a full-window seek; opening history is not sampled.' };
+      const dir = path.join(args.output, 'motion'); await fs.mkdir(dir);
+      const rect = report.frames[0].crop;
+      for (let index = 0; index < 48; index++) {
+        const timeMs = args.motionStartMs + index * 1000 / 24;
+        const frame = await captureFrame(s.page, timeMs);
+        assert.equal(frame.range.active, true, JSON.stringify(frame.range.failures));
+        const detail = await s.page.evaluate(rect => {
+          const stage = document.querySelector('#stage'), crop = document.createElement('canvas'); crop.width = crop.height = 512;
+          const ctx = crop.getContext('2d'); ctx.drawImage(stage, rect.x, rect.y, 512, 512, 0, 0, 512, 512);
+          const data = ctx.getImageData(0, 0, 512, 512).data, previous = window.__forestPreviousCrop;
+          let sum = 0;
+          if (previous) for (let i = 0; i < data.length; i++) if (i % 4 !== 3) sum += Math.abs(data[i] - previous[i]);
+          window.__forestPreviousCrop = new Uint8ClampedArray(data);
+          const pres = window.__SMW.sim.biomes.rangePresentation;
+          const p = [...pres.scene.prepared.values()].find(p => p.windowCache);
+          return { madRGB: previous ? sum / (512 * 512 * 3) : null, cropPng: crop.toDataURL('image/png').split(',')[1],
+            heardMs: window.__SMW.sim.heardTimeMs, pose: pres.tour.poseAt(window.__SMW.sim.heardTimeMs), windowIndex: p.windowIndex, coarse: p.activeWindow.coarse };
+        }, rect);
+        assert.equal(detail.coarse, false);
+        assert.equal(detail.windowIndex, Math.floor(detail.heardMs / 8000), 'motion stays in its own full window');
+        const filename = `f${String(index).padStart(3, '0')}.png`;
+        await fs.writeFile(path.join(dir, filename), Buffer.from(frame.png, 'base64'));
+        await fs.writeFile(path.join(dir, `crop-${filename}`), Buffer.from(detail.cropPng, 'base64')); delete detail.cropPng;
+        motion.frames.push({ index, timeMs, actualMs: frame.clock.timeMs, filename: `motion/${filename}`, ...detail });
+        if (index % 12 === 0) console.log(`motion ${index + 1}/48 at ${(timeMs / 1000).toFixed(3)}s`);
+        if (index === 47) {
+          const repeated = await captureFrame(s.page, timeMs);
+          assert.equal(frame.png, repeated.png, 'motion final-frame pause parity'); motion.pauseParity = true;
+        }
+      }
+      motion.meanAbsoluteFrameDifference = motion.frames.slice(1).reduce((sum, f) => sum + f.madRGB, 0) / 47;
+      try {
+        execFileSync('ffmpeg', ['-loglevel', 'error', '-framerate', '24', '-i', path.join(dir, 'f%03d.png'),
+          '-ss', String(args.motionStartMs / 1000), '-i', wav, '-t', '2', '-c:v', 'libx264', '-threads', '2', '-pix_fmt', 'yuv420p', '-crf', '18', '-c:a', 'aac', path.join(args.output, 'motion.mp4')]);
+        motion.video = 'motion.mp4';
+      } catch (error) { if (error.code !== 'ENOENT') throw error; motion.encoder = 'ffmpeg unavailable; ordered PNGs retained'; }
+      console.log(`motion MAD RGB ${motion.meanAbsoluteFrameDifference.toFixed(4)} / 255`);
     }
     assert.deepEqual(s.errors, []);
     await s.context.close();
@@ -239,7 +359,7 @@ export async function runForestSmoke(args) {
   finally {
     await browser?.close();
     await fs.writeFile(path.join(args.output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-    await fs.writeFile(path.join(args.output, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Forest Phase 0</title><style>body{background:#171b20;color:#e2e8ef;font:16px system-ui;margin:24px}img{max-width:100%}article{margin:32px 0}a{color:#9dcaff}</style><h1>Forest Phase 0 · 120 bpm / 96 s</h1><p>Seed 315 · Teton tour · 1920×1080 · debug ${args.debug ? 'on' : 'off'}</p><audio controls src="forest-120-96.wav"></audio><p><a href="report.json">Poses, tree counts, timing and provenance</a></p>${report.frames.map(f => `<article><h2>${f.timeMs / 1000}s · window ${f.windowIndex}</h2><p>${f.trees.mesh} meshes / ${f.trees.billboard} billboards · ${f.medianFrameMs == null ? 'Debug (untimed)' : `${f.medianFrameMs.toFixed(1)} ms SwiftShader`}</p><a href="${f.filename}"><img src="${f.filename}"></a><img src="crop-${f.timeMs}.png"></article>`).join('')}`);
+    await fs.writeFile(path.join(args.output, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Forest evidence</title><style>body{background:#171b20;color:#e2e8ef;font:16px system-ui;margin:24px}img,video{max-width:100%}article{margin:32px 0}a{color:#9dcaff}</style><h1>Forest · 120 bpm / 96 s</h1><p>Seed 315 · Teton tour · 1920×1080 · debug ${args.debug ? 'on' : 'off'}</p><audio controls src="forest-120-96.wav"></audio><p><a href="report.json">Poses, tree counts, timing and provenance</a></p>${report.motion?.video ? `<video controls src="motion.mp4"></video><p>Consecutive ${report.motion.fps} fps frames; crop mean absolute RGB difference ${report.motion.meanAbsoluteFrameDifference.toFixed(4)} / 255.</p>` : ''}${report.flicker?.frames.length ? `<h2>Fixed 40s pose · subpixel lateral steps</h2><p>${report.flicker.metric}</p><pre>${JSON.stringify(report.flicker.stats ?? {}, null, 2)}</pre><input type="range" min="0" max="${report.flicker.frames.length - 1}" value="0" oninput="document.getElementById('flickerCrop').src='flicker/crop-step-'+String(this.value).padStart(2,'0')+'.png';document.getElementById('flickerOffset').textContent=(this.value/16).toFixed(4)+' px'"><span id="flickerOffset">0 px</span><p><img id="flickerCrop" src="flicker/crop-step-00.png"></p>` : ''}${report.frames.map(f => `<article><h2>${f.timeMs / 1000}s · window ${f.windowIndex}</h2><p>${f.trees.mesh} meshes / ${f.trees.billboard} billboards · ${f.medianFrameMs == null ? 'Debug (untimed)' : `${f.medianFrameMs.toFixed(1)} ms SwiftShader`}</p><a href="${f.filename}"><img src="${f.filename}"></a><img src="crop-${f.timeMs}.png"></article>`).join('')}`);
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

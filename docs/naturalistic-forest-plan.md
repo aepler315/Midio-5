@@ -329,15 +329,24 @@ index already; Phase 2 makes the choice follow elevation.
 **Acceptance:**
 - At frames (b) and (c), the 512 px crops show ragged, asymmetric spires
   with soft edges and no pixel stairs.
-- A continuous 2-second capture at (c), 24 fps, shows no twinkle. Report
-  the mean absolute frame-to-frame difference inside a forest crop
-  against the baseline; expect a clear drop at equal camera motion.
+- Retain the continuous 2-second capture at (c), 24 fps, with its original
+  forest crop and mean absolute frame-to-frame RGB difference. It is a
+  motion record for review, not an acceptance gate.
+- Owner revision (2026-10-10): hold time and orientation at the 40-second
+  pose, translate sideways in 16 equal steps across one pixel at a 6 km
+  reference depth, and compare the original forest crop's mean absolute
+  step-to-step brightness change. Candidate must equal or improve baseline.
+  Freeze gust/music state and render history; match camera offsets and inputs.
 - Pause parity holds.
 - Trees have no halos or holes against the terrain or sky.
 
 ### Phase 2: Species, proportions and dark understory
 
 **Files:** `ForestCover.js`, `TerrainMaterial.js`, plus tests.
+
+Owner revision (2026-10-10): step 2 moves into the Phase 1 PR to address
+bright ground exposed between the narrower outlines. Species assignment and
+physical proportions remain in Phase 2.
 
 1. Add `treeTraits` and route placement through it:
    - Species by elevation (§4).
