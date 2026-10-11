@@ -135,19 +135,34 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  const clickHudButton = async (selector) => {
+  // A forced click can land on the canvas after the HUD fades during
+  // software-GL work. A wake tap can also be absorbed by KeepAwake. Verify
+  // the immediate UI state before treating a click as a completed action.
+  const clickHudButton = async (selector, expected) => {
     let lastErr;
     for (let attempt = 0; attempt < 6; attempt++) {
+      if (await expected()) return;
       if (await page.locator('#hudRight.hud-faded').count()) {
-        await page.locator('#stage').click({ position: { x: 100, y: 100 },force:true,timeout:30000 });
+        await page.locator('#stage').click({ position: { x: 100, y: 100 }, timeout: 30000 });
       }
       try {
-        await page.locator(selector).click({ timeout: 30000, force: true });
-        return;
+        await page.locator(selector).click({ timeout: 5000 });
+        if (await expected()) return;
+        lastErr = new Error(`${selector} click did not change the expected UI state`);
       } catch (err) { lastErr = err; }
+      if (await expected()) return;
+      // A slow compositor can consume the entire HUD fade window before
+      // the pointer reaches the button. Use its native keyboard activation
+      // in that case; never dispatch a synthetic click or disable auto-fade.
+      await page.locator(selector).focus();
+      await page.keyboard.press('Enter');
+      if (await expected()) return;
     }
     throw lastErr;
   };
+  const recordingArmed = async () => await page.getAttribute('#recordBtn', 'aria-pressed') === 'true';
+  const recordingStopped = async () => await page.getAttribute('#recordBtn', 'aria-pressed') === 'false';
+  const displaySettingsOpen = () => page.locator('#displaySettingsDialog').evaluate(node => node.open);
 
   const entry = new URL(url);
   entry.searchParams.set('seed', '315');
@@ -191,7 +206,7 @@ try {
 
   await page.evaluate(() => window.__SMW.seek(1500));
   // --- record from the HUD, mid-song
-  await clickHudButton('#recordBtn');
+  await clickHudButton('#recordBtn', recordingArmed);
   if(v2)await page.locator('#pauseBtn').evaluate(n=>{if(n.getAttribute('aria-pressed')==='true')n.click();});
   check('recording is armed', await page.getAttribute('#recordBtn', 'aria-pressed') === 'true');
   // Armed includes preparation; wait for the real recorder before measuring.
@@ -203,7 +218,7 @@ try {
 
   const hudDownload = page.waitForEvent('download', { timeout: 60000 });
   hudDownload.catch(() => {});
-  await clickHudButton('#recordBtn');
+  await clickHudButton('#recordBtn', recordingStopped);
   const saved = await hudDownload;
   const hudPath = path.join(out, 'hud' + path.extname(saved.suggestedFilename()));
   await saved.saveAs(hudPath);
@@ -234,8 +249,8 @@ try {
     n.value='car';n.dispatchEvent(new Event('change',{bubbles:true}));
   });
   for (const look of ['pixel','palette']) {
-    await page.evaluate(()=>window.__SMW.seek(1500));
-    await clickHudButton('#displaySettingsBtn');
+    await page.evaluate(()=>{window.__SMW.seek(1500);window.__SMW.carMode.simulateDisplaySleep(21000);});
+    await clickHudButton('#displaySettingsBtn', displaySettingsOpen);
     await page.selectOption('#display-look',look);
     await page.selectOption('#display-quality',look==='pixel'?'auto':'economy');
     await page.selectOption('#display-scaling','integer');
@@ -248,17 +263,17 @@ try {
     const raw=await page.evaluate(inspectPixelFrame,{paletteId:look==='palette'?'range32':'none'});
     assertMeaningfulFrame(raw);assert.equal(raw.paletteErrors,0);
     await fs.writeFile(path.join(out,`${look}-pre-encode.png`),Buffer.from(raw.png,'base64'));delete raw.png;
-    await clickHudButton('#recordBtn');
+    await clickHudButton('#recordBtn', recordingArmed);
     await page.waitForFunction(()=>document.querySelector('#recordBtn').title==='Stop recording and save the video',null,{timeout:120000});
     await page.waitForTimeout(2000);
-    await clickHudButton('#displaySettingsBtn');
+    await clickHudButton('#displaySettingsBtn', displaySettingsOpen);
     const nextLook=look==='pixel'?'palette':'pixel';
     await page.selectOption('#display-look',nextLook);await page.selectOption('#display-scaling','fit');
     await page.click('#displaySettingsClose');
     await page.waitForFunction(look=>window.__SMW.presentationDiagnostics?.effectiveLook===look,nextLook);
     await page.waitForTimeout(2000);
     const download=page.waitForEvent('download',{timeout:60000});
-    await clickHudButton('#recordBtn');const saved=await download;
+    await clickHudButton('#recordBtn', recordingStopped);const saved=await download;
     const file=path.join(out,`${look}-transition${path.extname(saved.suggestedFilename())}`);await saved.saveAs(file);
     const bytes=await fs.readFile(file);
     const first=await inspect(page,bytes,candidate.mimeType,1);

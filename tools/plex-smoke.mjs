@@ -78,7 +78,13 @@ try {
     await page.locator(button).click();
     await page.locator('.plexItem').first().waitFor();
   };
-  const tracks = async () => { await page.locator('.plexTabs [data-kind="track"]').click(); await page.locator('.plexItem[data-rating-key="30"]').waitFor(); };
+  const tracks = async () => {
+    await page.locator('.plexTabs [data-kind="track"]').click();
+    // A search result can have the same rating key as the first catalog
+    // track. Wait for this browse response, not that still-visible old row.
+    await page.waitForFunction(() => /shown/.test(document.querySelector('.plexStatus')?.textContent));
+    await page.locator('.plexItem[data-rating-key="30"]').waitFor();
+  };
   const pick = async id => { await page.locator(`.plexItem[data-rating-key="${id}"]`).click(); };
   const waitPlaying = async ({ id = null, title = null, freeze = false } = {}) => {
     await page.waitForFunction(({ id, title, freeze }) => {
@@ -162,9 +168,12 @@ try {
     releaseOld(); await wait(100);
     check('out-of-order search does not overwrite the latest query', (await page.locator('.plexList').textContent()).includes('Newer result') && !(await page.locator('.plexList').textContent()).includes('Older result'));
     pms.server.removeListener('request', outOfOrder); pms.server.prependListener('request', searchHandler);
-    await page.screenshot({ path: path.join(out, 'catalog-desktop.png') });
+    // Screenshot preparation and readback can stall on CI's software GPU.
+    // Keep normal control timeouts short; give evidence the same bounded
+    // rendering budget as playback preparation.
+    await page.screenshot({ path: path.join(out, 'catalog-desktop.png'), timeout: 120000 });
     await page.setViewportSize({ width: 800, height: 480 });
-    await page.screenshot({ path: path.join(out, 'catalog-800x480.png') });
+    await page.screenshot({ path: path.join(out, 'catalog-800x480.png'), timeout: 120000 });
     check('800x480 dialog stays inside viewport', await page.locator('#plexLibraryPanel').evaluate(el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }));
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('plexLibraryPanel').open && document.activeElement.id === 'plexOpenBtn');
