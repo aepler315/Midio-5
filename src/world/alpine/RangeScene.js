@@ -617,7 +617,7 @@ export class RangeScene {
         const base = terrainUniforms(THREE, cpu.data, surface);
         const uniforms = sceneUniforms(THREE, base);
         applyMaterial(uniforms, mat.pack, mat.textures, view.materialRules || {});
-        material = createSceneMaterial(THREE, uniforms, { forestDebug: this.forestDebug });
+        material = createSceneMaterial(THREE, uniforms, { forestDebug: this.forestDebug, budget: this.budget });
         featureMaterial = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms,
           vertexShader: SCENE_VERT, fragmentShader: FEATURE_FRAG, transparent: true,
           depthTest: true, depthWrite: false, depthFunc: THREE.LessEqualDepth });
@@ -972,7 +972,8 @@ export class RangeScene {
     const drawn = !p.activeWindow?.coarse && (frame.narrative?.materials ?? 1) > .01
       && Object.values(p.forest?.counts || {}).some(count => count > 0);
     p.uniforms.uFarForest.value.set(drawn ? 6500 : 0, drawn ? 7800 : 0,
-      p.rules?.treeScale ?? RULE_DEFAULTS.treeScale, p.view.tour ? 35 : 1e9);
+      p.rules?.treeScale ?? RULE_DEFAULTS.treeScale, rangeQuality(frame.qualityLevel).level + (p.view.tour ? 8 : 0));
+    p.uniforms.uForestSeed.value = hashSeed(p.view.terrainSourceId || p.view.id) >>> 0;
   }
 
   _setUniforms(p, frame) {

@@ -10,6 +10,8 @@ on:
       - 'tools/forest-billboard-smoke.mjs'
       - 'tools/forest-mesh-smoke.mjs'
       - 'tools/far-forest-smoke.mjs'
+      - 'tools/far-forest-dots-smoke.mjs'
+      - 'tools/forest-parity-smoke.mjs'
       - 'src/world/alpine/terrainWindowWorker.js'
       - 'tools/range-scene-smoke.mjs'
       - 'tools/lib/forest-checkpoints.mjs'

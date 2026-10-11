@@ -27,6 +27,37 @@ export function hash2(ix, iz, salt = 0) {
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
   return (h ^ (h >>> 16)) >>> 0;
 }
+// Unsigned operations are bit-exact even for negative cells and wrapped salts.
+export const FOREST_HASH_GLSL = /* glsl */`
+  uint hash2u(int ix, int iz, uint salt) {
+    uint h = (uint(ix) * 0x27d4eb2du) ^ (uint(iz) * 0x165667b1u) ^ (salt * 0x9e3779b9u);
+    h = (h ^ (h >> 15u)) * 0x85ebca6bu;
+    h = (h ^ (h >> 13u)) * 0xc2b2ae35u;
+    return h ^ (h >> 16u);
+  }
+  float forestU01(uint h) { return float(h) / 4294967296.0; }
+`;
+
+// Trait salts and species thresholds mirror treeTraits; eligibility is separate.
+export const FOREST_TRAITS_GLSL = /* glsl */`
+  struct ForestTraits { vec2 root; float height; float width; float species; float id; };
+  ForestTraits forestTreeTraits(ivec2 cell, uint seed, float y, float slope, float treeline, float scale, float cap) {
+    uint h1=hash2u(cell.x,cell.y,seed+1u), h2=hash2u(cell.x,cell.y,seed+2u), h3=hash2u(cell.x,cell.y,seed+3u);
+    vec2 root=(vec2(cell)+.15+.7*vec2(forestU01(h1),forestU01(h2)))*13.;
+    ivec2 stand=ivec2(floor(root/90.));
+    float edge=treeline+(forestU01(hash2u(stand.x,stand.y,seed+9u))-.5)*220.;
+    float below=edge-y, pick=forestU01(hash2u(cell.x,cell.y,seed+5u));
+    float species=below>900. ? (pick<.5?0.:pick<.8?3.:1.)
+      :below>300. ? (pick<.45?1.:pick<.8?2.:0.) : (pick<.7?2.:1.);
+    float vigor=min(1.,max(.35,below/400.))*(1.-.3*max(0.,slope-25.)/25.);
+    vec4 size=species<.5?vec4(14.,26.,.24,.32):species<1.5?vec4(18.,32.,.32,.40)
+      :species<2.5?vec4(12.,24.,.22,.28):vec4(18.,30.,.36,.44);
+    float authored=(vigor<.55?2.+4.*forestU01(h3):mix(size.x,size.y,forestU01(h3))*vigor)*scale;
+    float height=min(cap,authored), ratio=vigor<.55?mix(.7,1.,forestU01(h1^h2)):mix(size.z,size.w,forestU01(h1^h2));
+    return ForestTraits(root,height,height*ratio,species,forestU01(hash2u(cell.x,cell.y,seed+4u)));
+  }
+`;
+
 const u01 = (h) => h / 4294967296;
 
 // Species: lodgepole, Engelmann spruce, subalpine fir, Douglas fir.
