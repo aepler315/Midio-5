@@ -29,7 +29,9 @@ test('local swarms still gather at musical peaks at full and reduced quality',()
  const cast={presence:1,...Object.fromEntries(ACTOR_IDS.map(id=>[id,{peak:1,glow:1,travel:1}]))};
  for(const qualityLevel of [0,6]){
   RangeScene.prototype._setActors.call(scene,p,{actors:cast,timeMs:20000,qualityLevel,light:{night01:1}});
-  for(const id of ACTOR_IDS){assert.equal(actors.groups[id].visible,true);assert.equal(actors.uniforms[id].uCohere.value,1);}
+  for(const id of ACTOR_IDS){assert.equal(actors.groups[id].visible,true);assert.equal(actors.uniforms[id].uCohere.value,1);
+   actors.groups[id].traverse(object=>assert.equal(object.layers.mask,1<<3,'cast lights draw after forest depth'));
+  }
  }
  actors.dispose();
 });

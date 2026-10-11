@@ -37,6 +37,15 @@ test('motion evidence pins a consecutive two-second 24 fps interval inside the s
   assert.throws(() => parseForestArgs(['http://localhost', '.smoke/motion', '--motion', '40', '--times', '54']));
 });
 
+test('flicker evidence holds one pose and rejects mixing the moving-camera protocol', () => {
+  const a = parseForestArgs(['http://localhost', '.smoke/flicker', '--flicker', '40']);
+  assert.equal(a.flickerTimeMs, 40000);
+  assert.deepEqual(a.timesMs, [40000]);
+  assert.throws(() => parseForestArgs(['http://localhost', '.smoke/flicker', '--flicker', '40', '--motion', '40']));
+  assert.throws(() => parseForestArgs(['http://localhost', '.smoke/flicker', '--flicker', '40', '--times', '54']));
+  for (const value of ['', '-1', 'NaN', '96']) assert.throws(() => parseForestArgs(['http://localhost', '.smoke/flicker', '--flicker', value]));
+});
+
 test('a rerun refuses an existing evidence directory before touching its contents', async () => {
   const output = await fs.mkdtemp(path.join(os.tmpdir(), 'forest-evidence-'));
   try {

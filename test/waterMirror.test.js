@@ -81,7 +81,7 @@ test('only views with visible water at their level mirror', () => {
   assert.deepEqual(mirrorSize(1280, 720), { width: 640, height: 360 });
 });
 
-test('forest pixel footprint uses the mirror target during both passes then restores the partition size', () => {
+test('forest mirror accumulates soft colour before hard depth while using the mirror footprint', () => {
   const uniforms = sceneUniforms(THREE, {});
   const mirror = { target: { texture: new THREE.Texture(), width: 320, height: 180 }, matrix: new THREE.Matrix4(), frame: -1 };
   const p = { uniforms, mirrorLevelM: 2055, depthScene: {}, scenes: { far: {}, mid: {}, near: {} }, forest: { counts: { billboard: 1 } } };
@@ -92,7 +92,7 @@ test('forest pixel footprint uses the mirror target during both passes then rest
     renderer: { setRenderTarget() {}, setClearColor() {}, clear() {}, render(_scene, camera) { footprints.push(uniforms.uViewportPx.value.toArray()); layers.push(camera.layers.mask); } },
   });
   scene._prepareMirror(p, { qualityLevel: 0, frameId: 1 }, 'A', 'view');
-  assert.deepEqual(footprints, Array.from({ length: 8 }, () => [320, 180]));
-  assert.deepEqual(layers, [1, 1, 1, 1, 4, 10, 10, 10], 'paint receivers before coverage depth, then colour and ink');
+  assert.deepEqual(footprints, Array.from({ length: 11 }, () => [320, 180]));
+  assert.deepEqual(layers, [1, 1, 1, 1, 2, 2, 2, 4, 8, 8, 8], 'paint receivers and all soft coverage before hard depth and ink');
   assert.deepEqual(uniforms.uViewportPx.value.toArray(), [640, 360]);
 });

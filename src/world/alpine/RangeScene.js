@@ -356,9 +356,11 @@ export class RangeScene {
       r.render(p.depthScene, this.mirrorCamera);
       for (const band of BANDS) r.render(p.scenes[band], this.mirrorCamera);
       if (softForest) {
+        this.mirrorCamera.layers.set(1);
+        for (const band of BANDS) r.render(p.scenes[band], this.mirrorCamera);
         this.mirrorCamera.layers.set(2);
         r.render(p.depthScene, this.mirrorCamera);
-        this.mirrorCamera.layers.set(1); this.mirrorCamera.layers.enable(3);
+        this.mirrorCamera.layers.set(3);
         for (const band of BANDS) r.render(p.scenes[band], this.mirrorCamera);
       }
       this.mirrorCamera.layers.set(0); this.mirrorCamera.layers.enable(3);
@@ -1153,6 +1155,8 @@ export class RangeScene {
         ? routePosition(route, s.travel + (ACTOR_START[id] || 0), { data: p.data, waterLevelM: p.waterLevelM, hoverM: look.hoverM, bobSec: tSec + k * 2.1 }) : null;
       u.uActorColor.value[k].set(0, 0, 0);
       if (!group) return;
+      // Lanterns, motes and companions must test the completed forest depth.
+      if (!group.layers.isEnabled(3)) group.traverse(object => object.layers.set(3));
       if (!pos) { group.visible = false; return; }
       const at = new THREE.Vector3(pos[0], pos[1], pos[2]);
       const dist = Math.max(1, at.distanceTo(cam.position));
@@ -1240,6 +1244,10 @@ export class RangeScene {
     const softForest = p.forest?.counts.billboard > 0;
     this.camera.layers.set(0);
     if (!softForest) this.camera.layers.enable(3);
+    const source = pass === 'far' && rangeQuality(frame.qualityLevel).sunShafts ? shaftSource(frame) : null;
+    const forestDepth = p.uniforms.uNarrativeInk.value >= .005
+      || Object.values(p.actors?.groups || {}).some(group => group.visible)
+      || !!(source && this.shafts);
     // The backdrop holds the far partition itself: far water reflecting it
     // would feed back into the next copy, so it keeps the ground mirror only.
     if (pass === 'far') p.uniforms.uBackdropAmount.value = 0;
@@ -1251,7 +1259,7 @@ export class RangeScene {
       // holes shaped like ridges the frame never shows.
       this._travelDepth(p, target, pass, bandColumns);
       depth.frame = -1;
-    } else if (softForest || depth.frame !== frame.frameId || depth.view !== viewId) {
+    } else if (depth.frame !== frame.frameId || depth.view !== viewId) {
       r.setRenderTarget(target);
       r.setClearColor(0x000000, 0);
       r.clear(true, true, false);
@@ -1271,18 +1279,24 @@ export class RangeScene {
     r.render(p.scenes[pass], this.camera);
     if (bandColumns) this._travelFringe(p, target, pass, bandColumns);
     if (softForest) {
-      // Paint the opaque receiver before tree depth can hide it. Rebuild
-      // terrain depth per partition: a cached tree cut would erase it again.
-      this.camera.layers.set(2);
-      if (bandColumns && p.depthScenes) this._travelDepth(p, target, pass, bandColumns, { clear: false });
-      else r.render(p.depthScene, this.camera);
-      this.camera.layers.set(1); this.camera.layers.enable(3);
+      // Accumulate soft crowns over receivers and each other before their
+      // hard depth cut: a half-covered front crown must keep the rear colour.
+      this.camera.layers.set(1);
       r.render(p.scenes[pass], this.camera);
+      // Keep opaque depth for the next partition when nobody consumes the
+      // hard crown cut. A combined cut must never masquerade as opaque depth.
+      if (forestDepth) {
+        this.camera.layers.set(2);
+        if (bandColumns && p.depthScenes) this._travelDepth(p, target, pass, bandColumns, { clear: false });
+        else r.render(p.depthScene, this.camera);
+        depth.frame = -1;
+        this.camera.layers.set(3);
+        r.render(p.scenes[pass], this.camera);
+      }
     }
     this.camera.layers.set(0); this.camera.layers.enable(3);
     // Far is the single solar boundary, before the inserted Dancing Ridge.
     // During travel its depth was just rebuilt with this side's real columns.
-    const source = pass === 'far' && rangeQuality(frame.qualityLevel).sunShafts ? shaftSource(frame) : null;
     const scattering = source && this.shafts?.render(r, side, source, this.camera, frame.scenicViewport);
     r.setRenderTarget(null);
     this._setCanvasSize(this.size.width, this.size.height);

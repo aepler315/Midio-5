@@ -11,6 +11,8 @@ on:
       - 'tools/range-scene-smoke.mjs'
       - 'tools/lib/forest-checkpoints.mjs'
       - 'tools/lib/forest-window.mjs'
+      - 'tools/lib/forest-flicker.mjs'
+      - 'tools/forest-flicker-compare.mjs'
       - '.github/workflows/forest-closeup.yml'
   workflow_dispatch:
 
@@ -38,6 +40,7 @@ jobs:
           cp tools/range-scene-smoke.mjs .smoke/forest-base/tools/
           cp tools/lib/forest-checkpoints.mjs .smoke/forest-base/tools/lib/
           cp tools/lib/forest-window.mjs .smoke/forest-base/tools/lib/
+          cp tools/lib/forest-flicker.mjs .smoke/forest-base/tools/lib/
           npm --prefix .smoke/forest-base ci --no-fund
           HOST=127.0.0.1 PORT=8093 node .smoke/forest-base/tools/serve.js > .smoke/forest-base-server.log 2>&1 &
           base_pid=$!
@@ -68,6 +71,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+  # Motion captures are retained as records, not an acceptance gate.
   motion:
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -96,6 +100,7 @@ jobs:
             cp tools/forest-closeup-smoke.mjs "$tree/tools/"
             cp tools/range-scene-smoke.mjs "$tree/tools/"
             cp tools/lib/forest-window.mjs "$tree/tools/lib/"
+            cp tools/lib/forest-flicker.mjs "$tree/tools/lib/"
             npm --prefix "$tree" ci --no-fund
           fi
           mkdir -p .smoke
@@ -112,6 +117,49 @@ jobs:
           path: |
             .smoke/forest-motion-${{ matrix.phase }}/
             .smoke/forest-motion-${{ matrix.phase }}-server.log
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: warn
+
+  flicker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+        with:
+          browser: true
+      - name: Check out the unchanged PR base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: .smoke/forest-base
+      - name: Compare fixed-pose crop brightness across one pixel
+        run: |
+          cp tools/forest-closeup-smoke.mjs tools/range-scene-smoke.mjs .smoke/forest-base/tools/
+          cp tools/lib/forest-window.mjs tools/lib/forest-flicker.mjs .smoke/forest-base/tools/lib/
+          npm --prefix .smoke/forest-base ci --no-fund
+          HOST=127.0.0.1 PORT=8093 node .smoke/forest-base/tools/serve.js > .smoke/forest-flicker-base-server.log 2>&1 &
+          base_pid=$!
+          trap 'kill "$base_pid" "${candidate_pid:-}" 2>/dev/null || true' EXIT
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8093/ > /dev/null && break; sleep 1; done
+          node .smoke/forest-base/tools/forest-closeup-smoke.mjs http://127.0.0.1:8093 .smoke/forest-flicker-baseline --flicker 40
+          kill "$base_pid"
+          HOST=127.0.0.1 PORT=8092 node tools/serve.js > .smoke/forest-flicker-candidate-server.log 2>&1 &
+          candidate_pid=$!
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8092/ > /dev/null && break; sleep 1; done
+          node tools/forest-closeup-smoke.mjs http://127.0.0.1:8092 .smoke/forest-flicker-candidate --flicker 40
+          node tools/forest-flicker-compare.mjs .smoke/forest-flicker-baseline .smoke/forest-flicker-candidate .smoke/forest-flicker-comparison
+      - name: Upload fixed-pose flicker comparison
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: forest-flicker
+          path: |
+            .smoke/forest-flicker-baseline/
+            .smoke/forest-flicker-candidate/
+            .smoke/forest-flicker-comparison/
+            .smoke/forest-flicker-*-server.log
           include-hidden-files: true
           retention-days: 14
           if-no-files-found: warn

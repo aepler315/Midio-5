@@ -18,7 +18,7 @@ try {
   report = await page.evaluate(async () => {
     const T = await import('/src/vendor/range/three-range.module.js');
     const { createForest, CROWN_GLSL } = await import('/src/world/alpine/ForestGL.js');
-    const { sceneUniforms } = await import('/src/world/alpine/TerrainMaterial.js');
+    const { sceneUniforms, SCENE_FRAG } = await import('/src/world/alpine/TerrainMaterial.js');
     const { RangeScene } = await import('/src/world/alpine/RangeScene.js');
     const renderer = new T.WebGLRenderer({ alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
     renderer.setSize(256, 256); renderer.autoClear = false; renderer.outputColorSpace = T.LinearSRGBColorSpace;
@@ -97,11 +97,12 @@ try {
     depthScene.add(planeDepth);
     const p = { view: {}, uniforms: u, forest: tree, depthScene, scenes: { far: new T.Scene(), mid: colour, near: new T.Scene() } };
     const production = Object.assign(Object.create(RangeScene.prototype), { THREE: T, camera, renderer, target, canvas: renderer.domElement,
-      size: { width: 256, height: 256 }, prepared: new Map([['probe', p]]), depthCache: { A: { frame: -1 } }, stats: {}, _copy: copy,
+      size: { width: 256, height: 256 }, prepared: new Map([['probe', p]]), depthCache: { A: { frame: -1 } }, stats: { depthPasses: 0 }, _copy: copy,
       _setCamera() {}, _setUniforms() {}, _prepareMirror() {}, _setCanvasSize() {} });
     // Two partitions in one frame expose stale combined-depth reuse as well.
     production.renderPartition({ frameId: 1, qualityLevel: 6 }, 'far', 'probe');
     production.renderPartition({ frameId: 1, qualityLevel: 6 }, 'mid', 'probe');
+    const opaqueDepthPasses = production.stats.depthPasses;
     renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
     let terrainHoles = 0; for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 255) terrainHoles++;
     const travelDepth = new T.Scene(); travelDepth.add(planeDepth.clone(), ...tree.depthByBand.mid);
@@ -109,6 +110,87 @@ try {
     production.renderPartition({ frameId: 2, qualityLevel: 6 }, 'mid', 'probe', { bandColumns: { near: [.25, .75] } });
     renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
     let travelHoles = 0; for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 255) travelHoles++;
+    // Two overlapping soft crowns must accumulate coverage before their hard
+    // depth twins occlude ink. A front alpha > .5 is not an opaque surface:
+    // cutting the rear crown here exposes bright receiver colour and twinkles.
+    const overlapTrees = createForest(T, { mesh: new Float32Array(), billboard: new Float32Array([
+      0, 0, 0, 20, 10, 1, .5, 1, 0, 0, -2, 20, 10, 1, .5, 1,
+    ]), stride: 8, count: 2 }, u, { forestDebug: true });
+    plane.position.z = planeDepth.position.z = -10;
+    const overlapColour = new T.Scene(); overlapColour.add(plane, ...overlapTrees.byBand.mid);
+    const overlapDepth = new T.Scene(); overlapDepth.add(planeDepth, ...overlapTrees.depth);
+    camera.layers.set(0); camera.layers.enable(1);
+    renderer.setRenderTarget(target); renderer.setClearColor(0, 0); renderer.clear();
+    renderer.render(overlapColour, camera); renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
+    const accumulated = new Uint8Array(pixels);
+    p.forest = overlapTrees; p.depthScene = overlapDepth; p.scenes.mid = overlapColour;
+    const overlapTravel = new T.Scene(); overlapTravel.add(planeDepth.clone(), ...overlapTrees.depthByBand.mid);
+    p.depthScenes.mid = overlapTravel;
+    const overlapErrors = [];
+    for (const travel of [false, true]) {
+      production.renderPartition({ frameId: travel ? 4 : 3, qualityLevel: 6 }, 'mid', 'probe',
+        travel ? { bandColumns: { near: [.25, .75] } } : {});
+      renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
+      let error = 0, brightPixels = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        error = Math.max(error, Math.abs(pixels[i] - accumulated[i]));
+        if (pixels[i] > accumulated[i] + 2) brightPixels++;
+      }
+      overlapErrors.push({ travel, error, brightPixels });
+    }
+    overlapTrees.dispose();
+    // A post-forest light behind a crown must be cut by its hard depth;
+    // moving that same light in front must remain fully visible.
+    p.forest = tree; p.depthScene = depthScene; p.scenes.mid = colour;
+    const light = new T.Mesh(quad, new T.ShaderMaterial({ depthWrite: false,
+      vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+      fragmentShader: 'void main(){ gl_FragColor = vec4(1.,0.,0.,1.); }' }));
+    light.layers.set(3); light.position.set(0,10,-.5); colour.add(light);
+    p.actors = { groups: { light } };
+    const actorOcclusion = [];
+    for (const inFront of [false,true]) {
+      light.position.z = inFront ? 1 : -.5;
+      production.renderPartition({ frameId: inFront ? 6 : 5, qualityLevel: 6 }, 'mid', 'probe');
+      renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
+      let checked = 0, error = 0;
+      for (let i = 0; i < pixels.length; i += 4) if (normal[i+3] > 200) {
+        checked++; error = Math.max(error, Math.abs(pixels[i] - (inFront ? 255 : 0)));
+      }
+      actorOcclusion.push({ inFront, checked, error });
+    }
+    // Combined depth cannot be reused as opaque depth, even in the same frame.
+    light.position.z = -.5;
+    const postDepthReuse = [];
+    for (const consumer of ['actor', 'ink']) {
+      p.actors = consumer === 'actor' ? { groups: { light } } : null;
+      u.uNarrativeInk.value = consumer === 'ink' ? 1 : 0;
+      const frame = { frameId: consumer === 'actor' ? 7 : 8, qualityLevel: 6 };
+      production.renderPartition(frame, 'mid', 'probe');
+      renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
+      const first = pixels.slice();
+      production.renderPartition(frame, 'far', 'probe');
+      production.renderPartition(frame, 'mid', 'probe');
+      renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
+      let error = 0; for (let i = 0; i < pixels.length; i++) error = Math.max(error, Math.abs(pixels[i]-first[i]));
+      postDepthReuse.push({ consumer, error });
+    }
+    u.uNarrativeInk.value = 0;
+    colour.remove(light); light.material.dispose(); p.actors = null;
+    // Execute the production forest-albedo block with controlled canopy and
+    // mask inputs. Full forest gaps should be 40–55% of crown albedo; outside
+    // the forest mask the original meadow/soil colour must remain intact.
+    const forestBlock = SCENE_FRAG.slice(SCENE_FRAG.indexOf('vec3 forestCol ='), SCENE_FRAG.indexOf('albedo = mix(albedo, rockCol'));
+    const terrainMat = new T.ShaderMaterial({ glslVersion: T.GLSL3, depthTest: false, depthWrite: false,
+      vertexShader: 'void main(){ gl_Position = vec4(position.xy / 100., 0., 1.); }',
+      fragmentShader: `precision highp float; out vec4 outColor; void main(){
+        vec3 pForestNear=vec3(.2,.3,.1),pForestFar=pForestNear,ground=vec3(.8,.7,.4),albedo;
+        float dist=6000., forest=gl_FragCoord.x<160.?1.:0.;
+        vec4 cn=vec4(0.,0.,gl_FragCoord.x>=80.&&gl_FragCoord.x<160.?1.:0.,.5);
+        float crowns=cn.b*forest; ${forestBlock} outColor=vec4(albedo,1.); }` });
+    const terrainScene = new T.Scene(); terrainScene.add(new T.Mesh(quad, terrainMat));
+    renderer.setRenderTarget(target); renderer.clear(); renderer.render(terrainScene, camera);
+    renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
+    const terrainAlbedo = [40, 120, 200].map(x => Array.from(pixels.slice((128 * 256 + x) * 4, (128 * 256 + x) * 4 + 3)));
     const profileMat = new T.ShaderMaterial({ glslVersion: T.GLSL3, depthTest: false, depthWrite: false,
       vertexShader: 'void main(){ gl_Position = vec4(position.xy / 100., 0., 1.); }',
       fragmentShader: `precision highp float; out vec4 outColor; ${CROWN_GLSL}
@@ -119,7 +201,7 @@ try {
     const profileScene = new T.Scene(); profileScene.add(new T.Mesh(quad, profileMat));
     renderer.setRenderTarget(target); renderer.clear(); renderer.render(profileScene, camera);
     renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
-    return { partial, widthAreaRatio, premultError, compositeError, depthDisagreement, standaloneDisagreement, terrainHoles, travelHoles, sums, shadedSums,
+    return { partial, widthAreaRatio, premultError, compositeError, depthDisagreement, standaloneDisagreement, opaqueDepthPasses, terrainHoles, travelHoles, overlapErrors, actorOcclusion, postDepthReuse, terrainAlbedo, sums, shadedSums,
       profileBytes: Array.from(pixels), pauseParity: pause.every((v, i) => v === repeated[i]), png: stage.toDataURL('image/png').split(',')[1] };
   });
   await fs.writeFile(path.join(output, 'composite.png'), Buffer.from(report.png, 'base64')); delete report.png;
@@ -131,6 +213,17 @@ try {
   assert.equal(report.standaloneDisagreement, 0, 'standalone forest retains the 0.5 alpha test');
   assert.equal(report.terrainHoles, 0, 'soft tree coverage must not punch holes through opaque ground');
   assert.equal(report.travelHoles, 0, 'travel depth stages must preserve the receiver colour');
+  assert.equal(report.opaqueDepthPasses, 1, 'opaque-only depth survives the preceding partition when no post-forest consumer exists');
+  for (const result of report.postDepthReuse) assert.equal(result.error, 0, `combined depth invalidation for ${result.consumer}`);
+  for (const result of report.actorOcclusion) assert.ok(result.checked > 0 && result.error <= 2, `post-forest actor occlusion ${JSON.stringify(result)}`);
+  for (const result of report.overlapErrors) assert.ok(result.error <= 2,
+    `hard tree depth erased rear soft coverage: ${JSON.stringify(result)}`);
+  const [gap, crown, bare] = report.terrainAlbedo;
+  for (let k = 0; k < 3; k++) {
+    assert.ok(gap[k] >= .4 * crown[k] - 1 && gap[k] <= .55 * crown[k] + 1, `understory is bright ground: ${JSON.stringify(report.terrainAlbedo)}`);
+    assert.ok(Math.abs(bare[k] - [204, 179, 102][k]) <= 1, 'forest colour must respect the original forest mask');
+    assert.ok(Math.abs(crown[k] - [51, 77, 26][k]) <= 1, 'canopy crown albedo must stay unchanged');
+  }
   assert.ok(Math.min(...report.sums) > 0, 'sub-pixel crown disappears between pixel centres');
   const variation = (Math.max(...report.sums) - Math.min(...report.sums)) / (report.sums.reduce((a, b) => a + b) / report.sums.length);
   assert.ok(variation < .1, `sub-pixel coverage varies ${variation}`);

@@ -1,150 +1,174 @@
-# Forest Phase 1: billboard edges
+# Forest Phase 1: silhouettes, coverage and understory
 
-This PR changes the billboard representation only. It follows Phase 0 (#436)
-on main `a750ba1`; the same generated 120 bpm / 96-second song, Teton tour,
-seed 315, construction seed 315, 1920×1080 resolution and six checkpoints
-are retained. Species selection still uses the existing random variant.
-Elevation mixes, placement traits, near geometry and far canopy belong to
-later phases.
+This PR follows Phase 0 (#436), main `a750ba1`. It retains the generated
+120 bpm / 96-second song, Teton tour, seed 315, construction seed 315,
+1920×1080 resolution and all six checkpoint crops. The owner moved the
+colour-only dark understory from Phase 2 step 2 into this PR on 2026-10-10.
+Species assignment, physical proportions, near geometry and far-canopy
+representation remain later work.
 
-## Rendering change
+## Rendering
 
-`crownHalfWidth` returns half-width in tree-height units. Its JS reference
-and GLSL implementation share reference species proportions, independent left/right
-branch phases, continuous drooping teeth, raggedness, crown bases and a
-thin leader. The profile is normalized to the existing placed crown width in
-this phase; Phase 2 owns the physical proportions. Lodgepole has a physical bare bole below its crown. Teeth
-and raggedness lose contrast before their own period falls below two pixels.
+The JS reference and GLSL crown profile share independent branch phases,
+continuous drooping teeth, asymmetric raggedness, crown bases and a thin
+leader. The profile remains normalized to existing placed width. Detail
+contrast fades before its period drops below two pixels. Unresolved normals
+and interior shading also converge to their mean; stable alpha alone cannot
+prevent a flashing sun/shadow flank.
 
-Unresolved crown normals and interior shading converge to their mean before
-the crown narrows below two pixels; stable alpha alone cannot prevent a
-flashing sun/shadow flank. Billboards use derivative coverage for resolved edges and exact pixel-span
-overlap for narrow crowns. Their quad expands to at least two raster pixels,
-while the fragment profile retains the tree's true dimensions. Colour uses
-premultiplied ONE / ONE_MINUS_SRC_ALPHA blending; the depth twin uses the
-same coverage function with a 0.5 cutoff. The unused standalone path retains
-an opaque 0.5 alpha test. Billboard colour is below narrative ink.
+Billboard quads expand to at least two raster pixels without changing physical
+crown dimensions. Resolved edges use derivative coverage; narrow crowns use
+exact pixel-span overlap. Colour uses premultiplied ONE / ONE_MINUS_SRC_ALPHA
+blending. Depth twins and standalone opaque rendering share a 0.5 cutoff.
+The existing `uViewportPx` supplies the footprint; mirror draws temporarily
+use their target dimensions and restore the partition dimensions.
 
-The forest uses the existing shared `uViewportPx`; terrain uniform usage is
-unchanged. Mirror draws temporarily use the mirror target dimensions, then
-restore partition dimensions.
+Opaque receivers draw first against opaque depth. Soft crown colour accumulates
+against that depth before the hard forest cut. Drawing hard depth first would
+both erase ground under fractional edges and reject rear crowns under front
+edges, exposing bright ground. Narrative ink and actor lights draw after the
+completed forest depth. Travel applies its real column masks to both depth
+stages; mirrors apply the ordering across all bands.
 
-## Pass ordering and review finding
+In `TerrainMaterial.js`, the existing forest palette supplies a dark
+understory at 45–55% of crown albedo, modulated by existing ground colour.
+Canopy coverage blends from this understory to crowns inside the existing
+forest mask. Outside that mask, ground remains unchanged. Slope, elevation,
+rock, snow, glacier, storm and narrative processing remain in place.
+No settings, uniforms, targets or instance fields are added.
 
-A fractional edge must blend over the opaque receiver behind it. Writing
-billboard depth before terrain colour instead erases that receiver wherever
-coverage is at least 0.5, leaving a translucent hole over the sky. The first
-GPU probe verified an empty partition's premultiplied Canvas copy but did not
-exercise that interaction. Whole-branch review found it; the new production
-partition probe reproduced 80 incorrectly translucent pixels over an opaque
-plane before the fix and zero afterward.
+## Acceptance protocol
 
-Render layers now separate opaque receivers, billboard colour, billboard
-depth and narrative ink. Each partition paints receivers against their own
-depth before adding billboard depth and drawing coverage colour/ink. Receiver
-depth is rebuilt per partition so combined depth cannot erase the next
-partition's ground. Mirror rendering applies the same order across all bands;
-travel applies the same column masks to both depth stages. This uses existing
-targets and geometry, but adds draw work. Measurements below must be considered
-alongside the improvement; hardware performance is still unverified.
+The owner replaced moving-frame RGB difference as a gate on 2026-10-10:
+sharper moving trees can raise that number without aliasing. Existing 48-frame
+motion captures remain records, including their original measurements and
+matching audio; they do not decide acceptance.
 
-## Evidence and decision
+The new flicker protocol fixes simulation time and camera orientation at
+40 seconds and translates the eye along camera right in 16 equal steps
+across one pixel at a 6 km reference plane (17 samples including endpoints).
+The existing crop is exactly x=94, y=144, width=512, height=512. The metre
+translation uses the actual partition width and projection matrix. Render
+history is reset identically before each sample so skyline accumulation does
+not advance with the sample index. Gusts, audio state, time and window remain
+frozen. Final-step repeat rendering must be byte-identical.
 
-Decision: retain the implementation as a **draft for review**, with visual
-acceptance unmet. Do not merge or advance to Phase 2 on the strength of the
-unit tests or isolated GPU probe. The corrected coverage is useful in isolation,
-but the full forest must satisfy the continuous-motion gate before promotion.
+Brightness is the mean Rec.709-weighted sRGB byte value in that crop. The
+gate is the mean absolute change of this brightness between adjacent steps:
+candidate must be equal to or lower than baseline. Maximum step, range and
+relative change are also reported. The comparator rejects mismatched audio,
+seeds, environment, viewport, crop, camera poses, steps, time, full-window
+state or pause parity. This tests crop brightness stability under subpixel
+translation; it does not certify every pixel or real-device playback.
 
-Fresh normal captures: `.smoke/forest-p1-closeup-baseline` and
-`.smoke/forest-p1-closeup-final`. Standard corpus:
-`.smoke/forest-p1-visual-baseline` and `.smoke/forest-p1-visual-final`.
-The first candidate directories are preserved as superseded diagnostics.
-No captures are committed. The default 640×360 corpus completes on both
-versions with matching inputs and all 31 frames present; all 31 PNGs change.
-The comparison tool leaves aesthetic judgment unreviewed. At the contrast
-track's 12s checkpoint the lake/ridge layout is preserved while some particle
-occlusion changes with the crown/depth profile. This corpus is a regression
-diagnostic, not fine-detail forest acceptance.
+The final paired comparison **passes**. All 17 samples, matching actual eye
+positions/orientation, audio, time/window, seeds, viewport, environment and
+quality agree; both final-step repeats are byte-identical. The original crop
+and approved Phase 0 substitutes are retained.
 
-The continuous comparison uses `--motion 40`: 48 consecutive full-compositor
-frames from 40.000 to 41.958 seconds at 24 fps. It begins after a full-window
-seek and therefore does not certify opening render history. Both runs preserve
-full frames, the original 512×512 forest crop, audio, per-frame poses and times,
-mean absolute RGB frame difference (0–255), and final-frame pause parity.
-
-At 20s in the full frame, the ridge has more separated, asymmetric crowns;
-the fixed 512px crop includes unchanged foreground cones, so it is limited
-evidence for billboard detail. At 40s, the fixed crop resolves individual crowns
-more clearly, but the forest face becomes more speckled and exposes more bright
-ground between trees. That is a visual concern, not an accepted naturalism
-improvement. Near cones and distant painted canopy remain later-phase work.
-The changed forest also feeds the existing skyline-derived sky echo; its
-appearance changes although that effect's implementation is untouched.
-
-The completed 48-frame motion comparison fails the requested clear-drop
-gate: baseline crop MAD is **4.551088**, candidate **5.368405** RGB levels
-out of 255, an **increase of 17.96%**. All 48 requested/actual/heard
-times, camera poses and window indices match, as do audio hashes, seeds,
-viewport and browser. Both sequences pass final-frame pause parity and have
-no runtime errors. A secondary lower-half forest diagnostic also increases,
-from 7.064386 to 8.696853; sky alone does not explain the regression. No-twinkle
-acceptance is not established. Leave this PR in draft for further Phase 1 work;
-do not compensate by changing the crop or introducing Phase 2 understory.
-
-The Phase 0 substitutions remain: 2s is the closest available view (nearest
-probed root about 780m), 68s the highest available view (561m above ground),
-and 54s is about 205m below the nominal treeline. None becomes genuine close
-or steep/treeline coverage in this phase.
-
-## Timing and scope limits
-
-These are three-sample medians of full-compositor export plus GPU completion
-and one-pixel readback, excluding PNG encoding. The runs shared the machine
-with different concurrent captures. They are raw SwiftShader observations,
-not a matched performance ratio or desktop/phone FPS evidence.
-
-| Song time | Baseline frame ms | Candidate frame ms |
+| Brightness stability, byte levels / 255 | Baseline | Candidate |
 | --- | ---: | ---: |
-| 2s | 18050.1 | 30747.9 |
-| 20s | 18587.8 | 30940.2 |
-| 40s | 18945.9 | 29739.7 |
-| 54s | 24179.6 | 30352.9 |
-| 68s | 28251.6 | 30394.7 |
-| 76s | 21398.6 | 26278.3 |
+| Mean absolute adjacent change (gate) | 0.005233981 | 0.001957796 |
+| Maximum adjacent change | 0.022740863 | 0.013398035 |
+| Full sweep brightness range | 0.034548876 | 0.031324733 |
+| Mean crop brightness | 83.736458 | 84.824199 |
 
-Window 0/1/2 placement counts are unchanged: 8,807/10,913/13,002 near trees
-and 596,503/599,603/602,807 billboards. Candidate construction times are
-1,209.4/1,301.3/1,214.6ms; baseline times are 966.5/1,058.9/998.7ms under
-different load. The instance layout stays at seven GPU floats and eight worker
-floats per tree, with the same cap and device budgets. Terrain uniform usage
-stays at 244 vectors; MSAA remains disabled. No new render targets are added.
+The gate improves by **62.6%**. Relative mean step change also decreases,
+from 0.00625% to 0.00231% of crop brightness. This is a crop-average stability
+result; owner review still determines visual acceptance. In the 40s crop the
+earlier dense bright speckling is substantially reduced; larger exposed ground
+patches remain. The narrower, separated crowns and forest-driven sky echo remain
+visible changes from Phase 0.
 
-## Checks
+Final flicker runs: `.smoke/forest-p1-flicker-baseline2` in the unchanged
+baseline checkout and `.smoke/forest-p1-flicker-candidate` in the candidate.
+The paired slider/report is `.smoke/forest-p1-flicker-comparison/index.html`.
+Original motion runs remain `.smoke/forest-p1-motion-baseline` and
+`.smoke/forest-p1-motion-filtered` from the preceding draft: moving RGB MAD
+4.551088 versus 5.368405 (+17.96%), retained as history, not a current gate.
 
-The real GPU probe covers soft edges, a moving sub-pixel crown, premultiplied
-partition copy into Canvas, standalone alpha testing, shared colour/depth cuts,
-opaque terrain under edges, consecutive partition depth reuse, travel, pause
-parity and JS/GPU profile agreement. The measured sub-pixel coverage integral
-varies by 0%; shaded radiance varies by 0.56%. Halving placed width changes
-coverage area by a factor of 0.503. Maximum JS/GPU profile error is 0.00000913.
+## Matched SwiftShader timing
 
-The unchanged forest-placement, gust and terrain-uniform tests remain part of
-the complete suite. Real GPU and phone measurements and final owner visual
-acceptance remain outstanding. CI retains six close-ups as `forest-closeups`
-and the matched continuous sequences as `forest-motion-baseline` and
-`forest-motion-candidate`, each for 14 days.
+At 40 seconds, three-sample medians include full-compositor export, GPU
+completion and one-pixel readback, excluding PNG encoding. Baseline, candidate
+with per-layer redraw, and candidate with reuse each take these samples without
+another GPU capture competing on the machine. These are software-renderer
+cost observations, not desktop or phone FPS measurements.
 
-Local behavior validation passes: 3,951 tests, six skips, zero failures; lint;
-24 Ridgeview tests; final forest and terrain shader-failure fallback checks;
-the Retro presentation suite; and the eight-checkpoint tour check, including
-pause parity and the tour toggle regression. An existing timing test intermittently failed
-under software-renderer load. Its test-only assertion now verifies that each
-frame total equals that frame's measured passes rather than comparing busy-spin
-wall-clock totals between frames. The production presentation code is unchanged.
+| Version | Median frame ms | Change from baseline |
+| --- | ---: | ---: |
+| Phase 0 baseline | 16,277.1 | — |
+| Phase 1 + understory, per-layer depth redraw | 24,076.5 | +47.9% |
+| Same candidate, safe opaque-depth reuse | 16,621.0 | +2.1% |
 
-An earlier iteration scaled the crown from tree height, prematurely narrowing
-the physical forest. Its partial 13-frame motion comparison increased crop MAD
-from 3.474 to 5.913. It was reverted: the final profile scales from placed width.
-A new GPU width regression failed with area ratio 0.917 and passed at 0.503;
-an unresolved-lighting regression failed at 17.7% variation and passed at 0.56%.
-Those original diagnostic captures remain separate from final evidence.
+The full-redraw candidate exceeds the owner's 25% threshold. Safe reuse
+reduces its frame cost by 31.0% (full redraw costs 44.9% more than reuse),
+with a byte-identical saved 40-second frame
+before and after the optimisation. This isolates the reuse benefit in the
+candidate; baseline-to-candidate also includes the changed crown shader and
+understory colour, so 47.9% cannot be attributed solely to depth redraw.
+
+Opaque depth is retained across partitions only when no visible actor light,
+visible narrative ink or active sun-shaft effect consumes the hard forest cut.
+If a consumer needs forest depth, it is rendered after crown colour and the
+opaque cache is invalidated. The next partition rebuilds opaque depth before
+its colour. Travel always rebuilds its column-masked depth. Mirrors keep their
+own ordered composition and do not borrow partition depth. No buffers or
+settings are added. The receiver-only GPU fixture changes from two depth
+prepasses to one over consecutive partitions without changing its pixels.
+
+## Regression evidence
+
+A production GPU overlap probe reproduced 83 bright pixels with maximum
+76-byte colour error before reordering. Both ordinary and travel partitions
+have zero bright pixels and zero error afterward. An earlier receiver probe
+reproduced 80 translucent holes and has zero afterward. Actor occlusion checks
+666 covered pixels with a light behind and in front of a crown: both have zero
+error. Actor lanterns, swarms and companions retain their geometry and now
+share the post-forest render layer.
+
+The controlled production terrain-albedo block gives gap RGB [27,40,12],
+crown [51,76,25], and outside-mask ground [204,178,102]. Before the understory
+change, gaps were [194,170,97]; crown and outside-mask values were unchanged.
+The GPU probe also checks premultiplied Canvas copy, standalone coverage,
+shared colour/depth cuts, true placed width, subpixel coverage and lighting,
+pause parity and JS/GPU profile agreement. Coverage integral variation is 0%;
+shaded variation is 0.56%; halving placed width gives area ratio 0.503;
+maximum JS/GPU profile error is 0.00000913.
+
+Phase 0 substitutions remain labelled: 2s is the closest available view
+(about 780 m to a probed root); 68s is the highest (561 m above ground);
+54s is about 205 m below nominal treeline. Genuine close, high and treeline
+coverage is still unavailable in this tour.
+
+The seven-float GPU and eight-float worker instance layouts, placement counts,
+35 m tour cap, device budgets, 244-vector terrain uniforms and disabled MSAA
+remain unchanged. No captures are committed. CI retains close-ups, motion
+records and the paired `forest-flicker` comparison for 14 days. Owner review
+is required before further Phase 2 work. Hardware timing remains unverified.
+
+## Final validation
+
+Local unit suite: 3,959 pass, six skips, zero failures; lint passes. Ridgeview:
+24 tests pass. GPU coverage, overlap, receivers, actor occlusion, understory
+and cache-invalidating consumer cases pass. All six refreshed close-ups have
+matching crops, poses, audio, seeds, population, full-window state and quality,
+with pause parity and no errors. The standard 31-frame corpus completes with
+matching inputs; all 31 images change and aesthetic judgment remains unreviewed.
+Forest and terrain compiler-rejection fallback tests pass, as do Retro
+presentation/export/recovery, eight Teton checkpoints with pause parity, and
+the tour toggle regression.
+
+Final normal views: `.smoke/forest-p1-closeup-understory`; standard corpus:
+`.smoke/forest-p1-visual-understory`; comparison:
+`.smoke/forest-p1-compare-understory`. Six-view timing samples shared the
+machine with other regression captures and are not used in the matched timing
+table above. Earlier candidates and original motion records are preserved.
+
+Fresh whole-branch review found no Critical or Important issues. An optional
+additional comparator check could independently reconstruct camera-right eye
+displacements from the report; it is deferred because the capture already
+computes them from the actual projection matrix, and paired actual poses are
+matched exactly. The endpoint displacement is 2.2871156737 m at the chosen
+6 km reference plane, corresponding to one 2,112-pixel partition raster pixel.
+The visible output remains 1920×1080 and the crop is unchanged.
