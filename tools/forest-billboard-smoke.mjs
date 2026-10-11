@@ -18,7 +18,7 @@ try {
   report = await page.evaluate(async () => {
     const T = await import('/src/vendor/range/three-range.module.js');
     const { createForest, CROWN_GLSL } = await import('/src/world/alpine/ForestGL.js');
-    const { sceneUniforms, SCENE_FRAG } = await import('/src/world/alpine/TerrainMaterial.js');
+    const { sceneUniforms, FAR_FOREST_GLSL } = await import('/src/world/alpine/TerrainMaterial.js');
     const { RangeScene } = await import('/src/world/alpine/RangeScene.js');
     const renderer = new T.WebGLRenderer({ alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
     renderer.setSize(256, 256); renderer.autoClear = false; renderer.outputColorSpace = T.LinearSRGBColorSpace;
@@ -223,17 +223,16 @@ try {
     }
     u.uNarrativeInk.value = 0;
     colour.remove(light); light.material.dispose(); p.actors = null;
-    // Execute the production forest-albedo block with controlled canopy and
-    // mask inputs. Full forest gaps should be 40–55% of crown albedo; outside
-    // the forest mask the original meadow/soil colour must remain intact.
-    const forestBlock = SCENE_FRAG.slice(SCENE_FRAG.indexOf('vec3 forestCol ='), SCENE_FRAG.indexOf('albedo = mix(albedo, rockCol'));
+    // Isolate the shared production floor colour helper. The complete far
+    // terrain, rock blend and ring handoff are tested by far-forest-smoke.
     const terrainMat = new T.ShaderMaterial({ glslVersion: T.GLSL3, depthTest: false, depthWrite: false,
       vertexShader: 'void main(){ gl_Position = vec4(position.xy / 100., 0., 1.); }',
-      fragmentShader: `precision highp float; out vec4 outColor; void main(){
+      fragmentShader: `precision highp float; out vec4 outColor; ${FAR_FOREST_GLSL} void main(){
         vec3 pForestNear=vec3(.2,.3,.1),pForestFar=pForestNear,ground=vec3(.8,.7,.4),albedo;
         float dist=6000., forest=gl_FragCoord.x<160.?1.:gl_FragCoord.x<224.?.7:0.;
         vec4 cn=vec4(0.,0.,gl_FragCoord.x>=80.&&gl_FragCoord.x<160.?1.:0.,.5);
-        float crowns=cn.b*forest; ${forestBlock} outColor=vec4(albedo,1.); }` });
+        albedo=forest>0.?mix(forestUnderstory(pForestNear,ground),pForestNear,cn.b):ground;
+        outColor=vec4(albedo,1.); }` });
     const terrainScene = new T.Scene(); terrainScene.add(new T.Mesh(quad, terrainMat));
     renderer.setRenderTarget(target); renderer.clear(); renderer.render(terrainScene, camera);
     renderer.readRenderTargetPixels(target, 0, 0, 256, 256, pixels);
