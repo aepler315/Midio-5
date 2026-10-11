@@ -968,10 +968,18 @@ export class RangeScene {
 
   /** Per-frame uniforms: light from where the celestial is drawn, sky and
    *  air colours from the frame, the shared deformation. */
+  _setFarForest(p, frame) {
+    const drawn = !p.activeWindow?.coarse && (frame.narrative?.materials ?? 1) > .01
+      && Object.values(p.forest?.counts || {}).some(count => count > 0);
+    p.uniforms.uFarForest.value.set(drawn ? 6500 : 0, drawn ? 7800 : 0,
+      p.rules?.treeScale ?? RULE_DEFAULTS.treeScale, p.view.tour ? 35 : 1e9);
+  }
+
   _setUniforms(p, frame) {
     const THREE = this.THREE;
     const u = p.uniforms;
     const n = frame.narrative;
+    this._setFarForest(p, frame);
     u.uNarrative.value.set(n?.relief ?? 1, n?.atmosphere ?? 1, n?.materials ?? 1, n?.features ?? 1);
     u.uNarrativeInk.value = n ? (1 - n.materials) * (1 - n.skyDark) : 0;
     applyGlacierUniforms(u, p.view.glacier, frame.glacier);

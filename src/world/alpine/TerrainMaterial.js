@@ -16,6 +16,57 @@ import { STORM_GLSL } from './RangeStorm.js';
 import { MIST_GLSL, MIST_SAMPLES } from './RangeAtmosphere.js';
 import { GLACIER_GLSL } from './GlacierField.js';
 
+/** Poisson cover of vertical crowns; vectors are unit world directions. */
+export function expectedForestCover({ forest, radius, crownHeight, normal, toEye }) {
+  const elevation = Math.asin(Math.max(0, Math.min(1, toEye[1])));
+  const silhouette = Math.PI * radius * radius * Math.sin(elevation) + radius * crownHeight * Math.cos(elevation);
+  const incidence = Math.abs(normal.reduce((sum, x, i) => sum + x * toEye[i], 0));
+  return 1 - Math.exp(-Math.max(0, forest) / 169 * Math.max(0, normal[1]) * silhouette / Math.max(incidence, .05));
+}
+
+export function meanForestTraits({ below, slopeDeg, scale = RULE_DEFAULTS.treeScale, cap = Infinity }) {
+  const vigor = Math.min(1, Math.max(.35, below / 400)) * (1 - .3 * Math.max(0, slopeDeg - 25) / 25);
+  const weights = below > 900 ? [.5, .2, 0, .3] : below > 300 ? [.2, .45, .35, 0] : [0, .3, .7, 0];
+  const sizes = [[14, 26, .28, .49], [18, 32, .36, .08], [12, 24, .25, .015], [18, 30, .40, .08]];
+  const clippedMean = (a, b) => b <= cap ? (a + b) / 2 : a >= cap ? cap : ((cap * cap - a * a) / 2 + cap * (b - cap)) / (b - a);
+  let height = 0, radius = 0, crownHeight = 0;
+  sizes.forEach(([lo, hi, ratio, base], i) => {
+    const h = vigor < .55 ? clippedMean(2 * scale, 6 * scale) : clippedMean(lo * vigor * scale, hi * vigor * scale);
+    height += weights[i] * h;
+    radius += weights[i] * h * (vigor < .55 ? .85 : ratio) * .5;
+    crownHeight += weights[i] * h * (1 - base);
+  });
+  return { height, radius, crownHeight };
+}
+
+export const FAR_FOREST_GLSL = /* glsl */`
+  float clippedTreeMean(float a, float b, float cap) {
+    return b <= cap ? .5 * (a + b) : a >= cap ? cap : (.5 * (cap * cap - a * a) + cap * (b - cap)) / (b - a);
+  }
+  vec2 meanForestCrown(float below, float slope, float scale, float cap) {
+    float vigor = min(1.0, max(.35, below / 400.0)) * (1.0 - .3 * max(0.0, slope - 25.0) / 25.0);
+    vec4 weights = below > 900.0 ? vec4(.5,.2,0.,.3) : below > 300.0 ? vec4(.2,.45,.35,0.) : vec4(0.,.3,.7,0.);
+    vec4 heights = vec4(clippedTreeMean(14. * vigor * scale, 26. * vigor * scale, cap),
+      clippedTreeMean(18. * vigor * scale, 32. * vigor * scale, cap),
+      clippedTreeMean(12. * vigor * scale, 24. * vigor * scale, cap),
+      clippedTreeMean(18. * vigor * scale, 30. * vigor * scale, cap));
+    vec4 ratio = vec4(.28,.36,.25,.40);
+    if (vigor < .55) { heights = vec4(clippedTreeMean(2. * scale, 6. * scale, cap)); ratio = vec4(.85); }
+    return vec2(.5 * dot(weights * heights, ratio), dot(weights * heights, vec4(.51,.92,.985,.92)));
+  }
+  float expectedForestCover(float forest, vec2 crown, vec3 n, vec3 w) {
+    float e = asin(clamp(w.y, 0.0, 1.0));
+    float S = 3.14159265 * crown.x * crown.x * sin(e) + crown.x * crown.y * cos(e);
+    return 1.0 - exp(-forest / 169.0 * max(n.y, 0.0) * S / max(abs(dot(w,n)), .05));
+  }
+  float farForestMix(float dist, vec2 ring) {
+    return ring.y > ring.x ? smoothstep(ring.x, ring.y, dist) : 1.0;
+  }
+  vec3 forestUnderstory(vec3 crown, vec3 ground) {
+    return crown * (.45 + .1 * clamp(ground, vec3(0.0), vec3(1.0)));
+  }
+`;
+
 export const DEFORM_GLSL = /* glsl */`
   ${GLACIER_GLSL}
   uniform vec2 uHeightRange;
@@ -113,6 +164,7 @@ export const SCENE_FRAG = /* glsl */`
   uniform float rSnowline; uniform float rSnowFull; uniform float rSnowMaxSlope; uniform float rTreeline;
   uniform float rForestMaxSlope; uniform float rForestDensity; uniform float rMoss; uniform float rStrata;
   uniform float rForestFloor;
+  uniform vec4 uFarForest; // camera handoff start/end, tree scale, height cap
   uniform float rWaterSkyMix; uniform float rWaterGlintGain;
   uniform float uTime;
   // Lake mirror (WaterMirror.js): the ground seen from the camera reflected
@@ -148,6 +200,7 @@ export const SCENE_FRAG = /* glsl */`
   vec3 tonemap(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
   ${MIST_GLSL}
   ${STORM_GLSL}
+  ${FAR_FOREST_GLSL}
   float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
   // Smooth value noise: a per-cell hash alone steps at every cell edge,
   // which a threshold (snow line, tree line) turns into a visible grid.
@@ -225,6 +278,8 @@ export const SCENE_FRAG = /* glsl */`
     vec3 albedo;
     vec3 nShade = n;
     float rough = 0.85;
+    float farCrownWeight = 0.0;
+    vec3 farCrownNormal = vec3(0.0, 1.0, 0.0);
     if (uHasMaterial < 0.5) {
       albedo = mix(vec3(0.34), vec3(0.24), clamp(curv * 3.0, 0.0, 1.0));
       if (water) albedo = vec3(0.10, 0.13, 0.16);
@@ -266,11 +321,6 @@ export const SCENE_FRAG = /* glsl */`
       float snowLine = rSnowline + (breakup - 0.5) * 260.0 - curv * 180.0;
       float snow = smoothstep(snowLine, max(snowLine + 1.0, snowLine + (rSnowFull - rSnowline)), h);
       snow *= 1.0 - smoothstep(rSnowMaxSlope - 10.0, rSnowMaxSlope + 6.0, slopeDeg - max(curv, 0.0) * 25.0);
-      // Canopy: the third, farthest forest scale (instanced trees nearer).
-      // Two rotated canopy samples at unrelated scales hide the tile grid.
-      vec4 cn = mix(texture(tCanopy, vWorld.xz / sCanopy), texture(tCanopy, mat2(0.8, -0.6, 0.6, 0.8) * vWorld.xz / (sCanopy * 1.73)), 0.5);
-      cn.b = smoothstep(0.35, 0.75, cn.b);
-      float crowns = cn.b * forest;
       // Ground between: meadow on gentle open slopes, soil/scree steeper,
       // moss along wet drainage.
       vec3 ground = mix(pMeadow, pSoil, smoothstep(18.0, 34.0, slopeDeg));
@@ -284,18 +334,31 @@ export const SCENE_FRAG = /* glsl */`
       rockCol *= 1.0 - 0.45 * smoothstep(0.25, 0.6, flowN) * smoothstep(35.0, 55.0, slopeDeg);
       // Rib shadows from the stretched detail height.
       rockCol *= 0.7 + 0.6 * macro.h;
-      vec3 forestCol = mix(pForestNear, pForestFar, smoothstep(1500.0, 12000.0, dist));
-      forestCol *= 0.65 + 0.7 * cn.a;
+      vec3 forestRay = normalize(cameraPosition - vRenderedWorld);
+      float forestDist = length(cameraPosition - vRenderedWorld);
+      vec3 forestCol = mix(pForestNear, pForestFar, smoothstep(1500.0, 12000.0, forestDist));
       #ifdef FOREST_DEBUG
         forestCol = vec3(0.0, 1.0, 0.0);
       #endif
       // Forest gaps are shaded understory, with a restrained ground tint.
       // Keep the existing forest mask: open slopes, treeline and ice stay open.
-      vec3 understory = forestCol * (.45 + .1 * clamp(ground, vec3(0.0), vec3(1.0)));
-      // Density and habitat fades leave a ground fraction even inside a stand.
-      vec3 gapGround = mix(ground, understory, forest * (1.0 - cn.b));
-      albedo = mix(gapGround, mix(understory, forestCol, cn.b), forest);
-      albedo = mix(albedo, rockCol, rockMask * (1.0 - crowns * 0.6));
+      vec3 understory = forestUnderstory(forestCol, ground);
+      // cameraPosition is supplied by Three for the actual draw camera,
+      // including the lake reflection. The habitat mask remains unchanged.
+      vec2 meanCrown = meanForestCrown(treeLine - h, slopeDeg, uFarForest.z, uFarForest.w);
+      float cover = expectedForestCover(forest, meanCrown, n, forestRay)
+        * farForestMix(forestDist, uFarForest.xy);
+      float habitat = rForestDensity > 0.0 ? clamp(forest / rForestDensity, 0.0, 1.0) : 0.0;
+      // Soil and rock share the shaded floor: rock cannot overwrite it later.
+      vec3 openGround = mix(ground, rockCol, rockMask);
+      // Average the profile's base occlusion and tip lift from shadeTree.
+      vec3 crownLit = forestCol * .78;
+      albedo = mix(openGround, mix(understory, crownLit, cover), habitat);
+      float crowns = cover * habitat;
+      farCrownWeight = water ? 0.0 : crowns * (1.0 - snow) * (1.0 - ice.y);
+      vec3 towardEyeHorizontal = vec3(forestRay.x, 0.0, forestRay.z);
+      towardEyeHorizontal /= max(length(towardEyeHorizontal), .00001);
+      farCrownNormal = normalize(towardEyeHorizontal * .6 + vec3(0.0, .5, 0.0));
       // Two snow scales at unrelated sizes and angles: a single 60 m tile
       // repeats visibly as a grid across a wide snowy flat.
       Tri sn = triplanar(tSnow, vWorld, n, sSnow, 0.7);
@@ -306,10 +369,10 @@ export const SCENE_FRAG = /* glsl */`
       albedo = mix(albedo, snowCol, snow);
       // Detail normal: rock gets the full detail, forest the crowns, snow
       // its own ripples.
-      vec3 cdn = vec3(cn.r * 2.0 - 1.0, 0.0, cn.g * 2.0 - 1.0) * 0.8;
-      vec3 detail = mix(dn * mix(0.15, 1.0, rockMask), cdn, crowns);
+      vec3 detail = dn * mix(0.15, 1.0, rockMask) * (1.0 - crowns);
       detail = mix(detail, sn.dn * 0.4, snow);
       nShade = normalize(n + detail);
+      nShade = normalize(mix(nShade, farCrownNormal, farCrownWeight));
       rough = mix(mix(0.9, macro.b, rockMask), 0.6, snow);
       if (water) {
         albedo = pWaterDeep;
@@ -348,7 +411,7 @@ export const SCENE_FRAG = /* glsl */`
     if (!water) { albedo *= 1.0 - uStorm.w * .18; rough *= 1.0 - uStorm.w * .4; }
     // Light: the celestial as a soft wrap-diffuse key, sky hemisphere fill,
     // occlusion from curvature and drainage (gullies sit in shade).
-    float wrap = 0.18;
+    float wrap = mix(0.18, 0.3, farCrownWeight);
     float key = max((dot(nShade, uLightDir) + wrap) / (1.0 + wrap), 0.0);
     // The opening relief shares the physical key. A dormant direction
     // must not change even its neutral surface shading during a gap.
@@ -544,6 +607,7 @@ export function sceneUniforms(THREE, base) {
     ...gustUniforms(),
     uWaterGust: { value: Array.from({ length: GUST_FRONTS }, () => new THREE.Vector3(GUST_IDLE_SEC, 0, 1)) },
     uForestKeep: { value: 1 },
+    uFarForest: { value: new THREE.Vector4(0, 0, RULE_DEFAULTS.treeScale, 1e9) },
     uExposure: { value: 2.0 },
     uNarrative: { value: new THREE.Vector4(1, 1, 1, 1) },
     uNarrativeInk: { value: 0 },
