@@ -152,9 +152,15 @@ export async function openSong(browser, { url, wav, width, height, params = {}, 
 }
 
 /** Draw one export frame at `timeMs` and return its PNG and Range state. */
-export async function captureFrame(page, timeMs, { hook = null } = {}) {
-  const frame = await page.evaluate(async ({ timeMs: t, hook: h }) => {
+export async function captureFrame(page, timeMs, { hook = null, finishGpu = false } = {}) {
+  const frame = await page.evaluate(async ({ timeMs: t, hook: h, finishGpu: finish }) => {
     const smw = window.__SMW;
+    // WebGL commands cross a process boundary. One-pixel readback forces
+    // completion; finish() alone can measure only queued submission.
+    const syncGpu = () => {
+      const gl = finish && smw.sim.biomes.rangePresentation?.scene?.renderer.getContext();
+      if (gl) { gl.finish(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+    };
     if (h === 'no-far') {
       const pres = smw.sim.biomes.rangePresentation;
       if (pres) { const orig = pres.drawPartition; pres.drawPartition = function (ctx, pass, stage) { return pass === 'far' ? false : orig.call(this, ctx, pass, stage); }; }
@@ -165,11 +171,13 @@ export async function captureFrame(page, timeMs, { hook = null } = {}) {
         fromHeightMul: 1, toHeightMul: 1, fromSnowLine01: 1, toSnowLine01: 1 };
     } } : {};
     let clock = smw.renderExportFrame(t, options);
+    syncGpu();
     let drawMs = performance.now() - t0;
     // A view prepared on demand: redraw the same instant once it is ready.
     if (await smw.rangeSettle?.()) {
       const t1 = performance.now();
       clock = smw.renderExportFrame(t, options);
+      syncGpu();
       drawMs = performance.now() - t1;
     }
     const canvas = document.querySelector('#stage');
@@ -178,7 +186,7 @@ export async function captureFrame(page, timeMs, { hook = null } = {}) {
       range: smw.rangeState, quality: smw.perfLevel, generation: smw.generation, seed: smw.songSeed,
       world: smw.sim.biomes.world.kind,
     };
-  }, { timeMs, hook });
+  }, { timeMs, hook, finishGpu });
   assert.ok(Math.abs(frame.clock.timeMs - timeMs) <= 17, `export clock did not reach ${timeMs}: ${frame.clock.timeMs}; reset before a backward sequence`);
   frame.identity = await loadedIdentity(page);
   return frame;

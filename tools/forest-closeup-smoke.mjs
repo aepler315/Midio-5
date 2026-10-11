@@ -1,0 +1,247 @@
+// Phase 0 forest evidence; times are seconds. Evidence stays in .smoke/.
+// node tools/forest-closeup-smoke.mjs http://127.0.0.1:8092 .smoke/forest --times 0,8,16
+// --sample surveys poseAt every 2 s; --debug enables representation tints.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
+import { openSong, captureFrame } from './range-scene-smoke.mjs';
+import { FOREST_CHECKPOINTS } from './lib/forest-checkpoints.mjs';
+import { fullForestWindow, resetForestSkyline } from './lib/forest-window.mjs';
+import { seedBrowserConstruction } from './lib/landscape-browser.mjs';
+export { fullForestWindow } from './lib/forest-window.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const hash = b => createHash('sha256').update(b).digest('hex');
+export function parseForestArgs(argv) {
+  const [url, output, ...flags] = argv;
+  assert.ok(url && output, 'URL and new output directory are required');
+  const out = { url: new URL(url).href, output: path.resolve(output), debug: false, sample: false, noIsolation: false };
+  for (let i = 0; i < flags.length; i++) {
+    if (flags[i] === '--times') {
+      const values = flags[++i]?.split(',');
+      assert.ok(values?.length && values.every(v => v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 96), '--times requires comma-separated seconds in [0,96)');
+      out.timesMs = [...new Set(values.map(v => Number(v) * 1000))].sort((a, b) => a - b);
+    } else if (flags[i] === '--debug') out.debug = true;
+    else if (flags[i] === '--sample') out.sample = true;
+    else if (flags[i] === '--no-isolation') out.noIsolation = true;
+    else throw new Error(`unknown flag ${flags[i]}`);
+  }
+  assert.ok(out.timesMs || out.sample, '--times is required unless surveying with --sample');
+  return out;
+}
+export function cropRect(width, height, center = [width / 2, height / 2]) {
+  return { x: Math.max(0, Math.min(width - 512, Math.round(center[0] - 256))),
+    y: Math.max(0, Math.min(height - 512, Math.round(center[1] - 256))), width: 512, height: 512 };
+}
+
+async function readyFrame(page, timeMs) {
+  await captureFrame(page, timeMs, { finishGpu: true });
+  await page.evaluate(async ({ timeMs: t, waitWindow, resetSkyline }) => {
+    const scene = window.__SMW.sim.biomes.rangePresentation.scene;
+    const p = [...scene.prepared.values()].find(p => p.windowCache);
+    if (!p) throw new Error('Teton window cache unavailable');
+    const heardMs = window.__SMW.sim.heardTimeMs ?? t;
+    // The dev server exposes public sources only, not tools/. This helper
+    // is our own browser-safe code; no external input is evaluated.
+    const wait = new Function(`return (${waitWindow})`)();
+    const w = await wait(p.windowCache, heardMs);
+    scene._swapTourWindow(p, w);
+    const reset = new Function(`return (${resetSkyline})`)();
+    reset(window.__SMW.sim.biomes);
+  }, { timeMs, waitWindow: fullForestWindow.toString(), resetSkyline: resetForestSkyline.toString() });
+  const frame = await captureFrame(page, timeMs, { finishGpu: true });
+  assert.equal(frame.range.active, true, JSON.stringify(frame.range.failures));
+  const state = await page.evaluate(t => {
+    const pres = window.__SMW.sim.biomes.rangePresentation;
+    const p = [...pres.scene.prepared.values()].find(p => p.windowCache);
+    const heardMs = window.__SMW.sim.heardTimeMs ?? t;
+    const camera = pres.scene.camera;
+    return { heardMs, pose: pres.tour.poseAt(heardMs),
+      compositorCamera: Object.fromEntries(['_shakeSeed', 'shakeX', 'shakeY', 'ambientX', 'ambientY', 'roll', 'zoom'].map(key => [key, window.__SMW.sim.camera[key]])),
+      renderedCamera: { eyeM: camera.position.toArray(), forward: camera.getWorldDirection(new pres.scene.THREE.Vector3()).toArray(), fovYDeg: camera.fov, aspect: camera.aspect },
+      trees: p.stats.trees, windowIndex: p.windowIndex, coarse: p.activeWindow.coarse,
+      detail: p.activeWindow.detail,
+      shaderInputs: Object.fromEntries(Object.entries(p.uniforms).flatMap(([key, { value }]) => {
+        if (typeof value === 'number') return [[key, value]];
+        if (value?.toArray && !value.isTexture) return [[key, value.toArray()]];
+        if (Array.isArray(value) || ArrayBuffer.isView(value)) return [[key, Array.from(value)]];
+        return [];
+      })),
+      skyline: window.__SMW.sim.biomes._skyline && { ...window.__SMW.sim.biomes._skyline,
+        ys: Array.from(window.__SMW.sim.biomes._skyline.ys) },
+    };
+  }, timeMs);
+  assert.equal(state.coarse, false);
+  assert.equal(state.windowIndex, Math.floor(state.heardMs / 8000), 'a held neighbouring window is not this baseline');
+  return { frame, state };
+}
+
+// Survey roots and actual terrain ray intersections, not an assumed itinerary.
+// Striding roots keeps this developer-only probe small; visibility is checked
+// against the DEM. The saved images remain the final choice of framing.
+async function survey(page) {
+  return page.evaluate(async () => {
+    const { terrainHeightAt } = await import('/src/world/alpine/TerrainMesh.js');
+    const { RULE_DEFAULTS } = await import('/src/world/alpine/MaterialPackage.js');
+    const pres = window.__SMW.sim.biomes.rangePresentation, scene = pres.scene;
+    const p = [...scene.prepared.values()].find(p => p.windowCache), T = scene.THREE;
+    const camera = new T.PerspectiveCamera(40, 16 / 9, 1, 150000), point = new T.Vector3();
+    const samples = []; let raw, index = -1;
+    for (let timeMs = 0; timeMs < pres.tour.durationMs; timeMs += 2000) {
+      const next = Math.floor(timeMs / 8000);
+      if (next !== index) { raw = await p.windowWorker.build(next, p.windowOptions); index = next; }
+      const pose = pres.tour.poseAt(timeMs), eye = pose.eyeM;
+      camera.position.fromArray(eye); camera.fov = pose.fovYDeg;
+      camera.lookAt(...pose.targetM); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+      const visible = (x, y, z) => {
+        const d = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
+        for (let s = 40; s < d - 35; s += Math.max(40, d / 80)) {
+          const u = s / d, h = terrainHeightAt(p.data, eye[0] + (x - eye[0]) * u, eye[2] + (z - eye[2]) * u);
+          if (h > eye[1] + (y - eye[1]) * u + 4) return false;
+        }
+        return true;
+      };
+      const bins = [0, 0, 0, 0], targets = [null, null, null, null];
+      let nearest = null, treeline = null;
+      for (const data of [raw.placed.mesh, raw.placed.billboard]) for (let o = 0; o < data.length; o += data === raw.placed.mesh ? 8 : 8 * 16) {
+        const x = data[o], y = data[o + 1] + data[o + 3] * .65, z = data[o + 2];
+        point.set(x, y, z).project(camera);
+        if (Math.abs(point.x) > .85 || Math.abs(point.y) > .85 || point.z < -1 || point.z > 1) continue;
+        const d = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
+        const bin = d < 300 ? 0 : d >= 1000 && d <= 3000 ? 1 : d >= 4000 && d <= 8000 ? 2 : d >= 6000 && d <= 14000 ? 3 : -1;
+        const pixel = [(point.x + 1) * 960, (1 - point.y) * 540];
+        if (bin >= 0 && (!targets[bin] || bins[bin] < 5) && visible(x, y, z)) {
+          bins[bin]++; targets[bin] ??= { distanceM: d, rootM: [x, data[o + 1], z], pixel };
+        }
+        if ((!nearest || d < nearest.distanceM) && visible(x, y, z)) nearest = { distanceM: d, rootM: [x, data[o + 1], z], pixel };
+        const below = p.rules.treelineM - data[o + 1];
+        if (Math.abs(below) < 150 && (!treeline || Math.abs(below) < Math.abs(treeline.belowM)) && visible(x, y, z)) treeline = { belowM: below, distanceM: d, pixel };
+      }
+      const faces = [];
+      for (const sx of [-.9, -.6, -.3, 0, .3, .6, .9]) for (const sy of [-.9, -.6, -.3, 0, .3, .6, .9]) {
+        const ray = new T.Vector3(sx, sy, .5).unproject(camera).sub(camera.position).normalize();
+        for (let d = 40; d < 30000; d += 40) {
+          const x = eye[0] + ray.x * d, z = eye[2] + ray.z * d, h = terrainHeightAt(p.data, x, z);
+          if (!(h >= eye[1] + ray.y * d)) continue;
+          const cs = p.data.grid.cellSizeM;
+          const slope = Math.atan(Math.hypot(terrainHeightAt(p.data, x + cs, z) - terrainHeightAt(p.data, x - cs, z), terrainHeightAt(p.data, x, z + cs) - terrainHeightAt(p.data, x, z - cs)) / (2 * cs)) * 180 / Math.PI;
+          if (h < p.rules.treelineM && h > (p.rules.forestFloorM ?? RULE_DEFAULTS.forestFloorM) && slope < p.rules.forestMaxSlopeDeg) faces.push({ distanceM: d, rootM: [x, h, z], belowM: p.rules.treelineM - h, pixel: [(sx + 1) * 960, (1 - sy) * 540] });
+          break;
+        }
+      }
+      const ground = terrainHeightAt(p.data, eye[0], eye[2]);
+      samples.push({ timeMs, pose, aboveGroundM: eye[1] - ground,
+        pitchDeg: Math.atan2(pose.targetM[1] - eye[1], Math.hypot(pose.targetM[0] - eye[0], pose.targetM[2] - eye[2])) * 180 / Math.PI,
+        nearest, treeline, bins, targets, faces });
+    }
+    return samples;
+  });
+}
+
+// Seed the compositor camera's construction as well as the song input.
+export function forestBrowser(browser, { noIsolation = false } = {}) {
+  return { async newContext(options) {
+    const context = await browser.newContext(options);
+    await context.addInitScript(seedBrowserConstruction, 315);
+    if (noIsolation) await context.route('**/*', async route => {
+      const response = await route.fetch(), headers = response.headers();
+      delete headers['cross-origin-opener-policy']; delete headers['cross-origin-embedder-policy'];
+      await route.fulfill({ response, headers });
+    });
+    return context;
+  } };
+}
+
+export async function runForestSmoke(args) {
+  // Never overwrite an earlier baseline, even after a failed run.
+  await fs.mkdir(path.dirname(args.output), { recursive: true });
+  await fs.mkdir(args.output);
+  const wav = path.join(args.output, 'forest-120-96.wav');
+  execFileSync(process.execPath, [path.join(root, 'tools/gen-test-wav.mjs'), wav, '120', '96']);
+  const report = { song: 'forest-120-96', bpm: 120, seconds: 96, width: 1920, height: 1080,
+    constructionSeed: 315, params: { rangeTour: 'tetons', seed: '315', ...(args.debug ? { forestDebug: '1' } : {}) },
+    timesMs: args.timesMs, audioSha256: hash(await fs.readFile(wav)),
+    commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+    dirty: !!execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(),
+    timingNote: 'SwiftShader relative cost only. Window: worker round trip including terrain, placement and transfer; frame: renderExportFrame + gl.finish + one-pixel readback, excludes PNG encoding.',
+    windows: [], frames: [], errors: [] };
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined,
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+    report.browser = browser.version();
+    const s = await openSong(forestBrowser(browser, args), { url: args.url, wav, width: 1920, height: 1080, params: report.params });
+    report.errors = s.errors;
+    report.environment = await s.page.evaluate(() => {
+      const scene = window.__SMW.sim.biomes.rangePresentation.scene, gl = scene.renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const p = [...scene.prepared.values()].find(p => p.windowCache);
+      return { renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+        vendor: ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR), crossOriginIsolated,
+        deviceMemoryGB: navigator.deviceMemory ?? null, budgetBytes: scene.residency?.budgetBytes,
+        sharedTerrain: typeof SharedArrayBuffer !== 'undefined' && [...p.data.tiles.values()][0].heightsM.buffer instanceof SharedArrayBuffer };
+    });
+    assert.match(report.environment.renderer, /SwiftShader/i);
+    if (args.noIsolation) assert.equal(report.environment.crossOriginIsolated, false);
+    if (args.sample) {
+      report.samples = await survey(s.page);
+      await fs.writeFile(path.join(args.output, 'survey.json'), JSON.stringify(report.samples, null, 2) + '\n');
+      console.log(`Surveyed ${report.samples.length} tour poses at 2 s intervals`);
+      if (!args.timesMs) { await s.context.close(); return; }
+    }
+    for (const index of [0, 1, 2]) {
+      const build = await s.page.evaluate(async index => {
+        const scene = window.__SMW.sim.biomes.rangePresentation.scene;
+        const p = [...scene.prepared.values()].find(p => p.windowCache);
+        const t0 = performance.now(), raw = await p.windowWorker.build(index, p.windowOptions);
+        const buildMs = performance.now() - t0;
+        p.windowCache.current = index; p.windowCache.prune();
+        const w = await p.windowCache.request(index, { replace: p.windowCache.resident.get(index)?.coarse === true });
+        if (!w || w.coarse) throw new Error(`Full measurement window ${index} unavailable`);
+        scene._swapTourWindow(p, w);
+        return { index, buildMs, rawTrees: { mesh: raw.placed.mesh.length / 8, billboard: raw.placed.billboard.length / 8 }, trees: p.stats.trees };
+      }, index);
+      assert.deepEqual(build.trees, build.rawTrees);
+      report.windows.push(build);
+      console.log(`Window ${index}: ${build.trees.mesh} mesh, ${build.trees.billboard} billboards; ${build.buildMs.toFixed(1)} ms build`);
+    }
+    await s.page.evaluate(() => { window.__resetLandscapeRandom(); window.__SMW.beginBulkExport(window.__SMW.exportSize); });
+    for (const timeMs of args.timesMs || []) {
+      const { frame, state } = await readyFrame(s.page, timeMs);
+      const again = await captureFrame(s.page, timeMs, { finishGpu: true });
+      assert.equal(frame.png, again.png, `pause parity at ${timeMs}`);
+      const timingMs = [];
+      if (!args.debug) {
+        const third = await captureFrame(s.page, timeMs, { finishGpu: true });
+        assert.equal(frame.png, third.png, `third pause parity at ${timeMs}`);
+        timingMs.push(frame.drawMs, again.drawMs, third.drawMs);
+      }
+      const checkpoint = FOREST_CHECKPOINTS.find(c => c.timeMs === timeMs);
+      const filename = `frame-${timeMs}.png`, crop = cropRect(1920, 1080, checkpoint?.center);
+      const cropPng = await s.page.evaluate(rect => {
+        const c = document.createElement('canvas'); c.width = rect.width; c.height = rect.height;
+        c.getContext('2d').drawImage(document.querySelector('#stage'), rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
+        return c.toDataURL('image/png').split(',')[1];
+      }, crop);
+      const png = Buffer.from(frame.png, 'base64');
+      await fs.writeFile(path.join(args.output, filename), png);
+      await fs.writeFile(path.join(args.output, `crop-${timeMs}.png`), Buffer.from(cropPng, 'base64'));
+      report.frames.push({ timeMs, actualMs: frame.clock.timeMs, quality: frame.quality, filename, crop, checkpoint, ...state, pauseParity: true,
+        timingMs, medianFrameMs: timingMs.length ? [...timingMs].sort((a, b) => a - b)[1] : null, pngSha256: hash(png), identity: frame.identity });
+      console.log(`${timeMs / 1000}s: full window ${state.windowIndex}; ${timingMs.length ? `median ${report.frames.at(-1).medianFrameMs.toFixed(1)} ms` : 'debug, untimed'}`);
+    }
+    assert.deepEqual(s.errors, []);
+    await s.context.close();
+  } catch (error) { report.failure = error.stack; throw error; }
+  finally {
+    await browser?.close();
+    await fs.writeFile(path.join(args.output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+    await fs.writeFile(path.join(args.output, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Forest Phase 0</title><style>body{background:#171b20;color:#e2e8ef;font:16px system-ui;margin:24px}img{max-width:100%}article{margin:32px 0}a{color:#9dcaff}</style><h1>Forest Phase 0 · 120 bpm / 96 s</h1><p>Seed 315 · Teton tour · 1920×1080 · debug ${args.debug ? 'on' : 'off'}</p><audio controls src="forest-120-96.wav"></audio><p><a href="report.json">Poses, tree counts, timing and provenance</a></p>${report.frames.map(f => `<article><h2>${f.timeMs / 1000}s · window ${f.windowIndex}</h2><p>${f.trees.mesh} meshes / ${f.trees.billboard} billboards · ${f.medianFrameMs == null ? 'Debug (untimed)' : `${f.medianFrameMs.toFixed(1)} ms SwiftShader`}</p><a href="${f.filename}"><img src="${f.filename}"></a><img src="crop-${f.timeMs}.png"></article>`).join('')}`);
+  }
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  await runForestSmoke(parseForestArgs(process.argv.slice(2)));
+}

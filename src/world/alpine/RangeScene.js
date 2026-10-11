@@ -89,6 +89,8 @@ export class RangeScene {
   constructor({ THREE, residency, budget = 'desktop', canvas = null, contextAttributes = {}, diag = null }) {
     this.THREE = THREE;
     this.diag = diag;
+    // Developer-only representation probe; normal shaders compile it out.
+    this.forestDebug = new URLSearchParams(globalThis.location?.search || '').get('forestDebug') === '1';
     this.residency = residency;
     this.budget = budget;
     this.canvas = canvas || document.createElement('canvas');
@@ -421,7 +423,7 @@ export class RangeScene {
       protect: [p.gpuKey, p.cpuKey, p.workerKey, p.activeWindow?.key, p.windowCache.resident.get(p.windowIndex + 1)?.key].filter(Boolean) });
     if (this.residency && !reservation) throw new RangeAssetError('budget', `No room for tour window ${index}`);
     p.lastWindowBytes = bytes;
-    const geos = createBandGeometries(this.THREE, p.data, { built: raw.built }), forest = createForest(this.THREE, raw.placed, p.uniforms);
+    const geos = createBandGeometries(this.THREE, p.data, { built: raw.built }), forest = createForest(this.THREE, raw.placed, p.uniforms, { forestDebug: this.forestDebug });
     const window = this._tourWindowResource(p, index, geos, forest, key);
     window.detail = raw.plan;
     if (reservation && !this.residency.commit(reservation, window, w => w.destroy())) throw new RangeAssetError('stale', 'Tour window cancelled');
@@ -473,7 +475,7 @@ export class RangeScene {
       if (this.residency && !reservation) return;
       const built = buildTerrainGeometry(p.data, { strides: plan.strides });
       const geos = createBandGeometries(this.THREE, p.data, { built });
-      const forest = createForest(this.THREE, { mesh: new Float32Array(), billboard: new Float32Array(), stride: 8, count: 0 }, p.uniforms);
+      const forest = createForest(this.THREE, { mesh: new Float32Array(), billboard: new Float32Array(), stride: 8, count: 0 }, p.uniforms, { forestDebug: this.forestDebug });
       window = this._tourWindowResource(p, index, geos, forest, key, true);
       if (reservation && !this.residency.commit(reservation, window, w => w.destroy())) return;
       p.windowCache.resident.set(index, window);
@@ -601,7 +603,7 @@ export class RangeScene {
         const base = terrainUniforms(THREE, cpu.data, surface);
         const uniforms = sceneUniforms(THREE, base);
         applyMaterial(uniforms, mat.pack, mat.textures, view.materialRules || {});
-        material = createSceneMaterial(THREE, uniforms);
+        material = createSceneMaterial(THREE, uniforms, { forestDebug: this.forestDebug });
         featureMaterial = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms,
           vertexShader: SCENE_VERT, fragmentShader: FEATURE_FRAG, transparent: true,
           depthTest: true, depthWrite: false, depthFunc: THREE.LessEqualDepth });
@@ -650,7 +652,7 @@ export class RangeScene {
         }
         material.depthFunc = THREE.LessEqualDepth;
         material.depthWrite = false;
-        forest = createForest(THREE, placed, uniforms);
+        forest = createForest(THREE, placed, uniforms, { forestDebug: this.forestDebug });
         if (resolveRangeComposition(view)?.foreground === 'ledge') stageGL = new RockStageGL(THREE, { textures: mat.textures, palette: mat.pack.manifest.palette, rules });
         for (const band of BANDS) for (const m of forest.byBand[band]) scenes[band].add(m);
         for (const d of forest.depth) depthScene.add(d);
