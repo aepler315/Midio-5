@@ -54,8 +54,10 @@ try {
       const headers = request.headers();
       if (headers['x-plex-token'] || headers.authorization || /fixture-private-token|X-Plex-Token/i.test(request.url())) privateCredentialsExposed = true;
     });
+    // Pin the integration workload; high-resolution render acceptance belongs
+    // to the separate pixel/visual jobs, not this short audio fixture.
     await context.addInitScript(blocked => {
-      try { localStorage.setItem('smw:noLyrics', '1'); } catch { /* exercised by blocked storage case */ }
+      try { localStorage.setItem('smw:noLyrics', '1'); localStorage.setItem('smw:stageRes', '360'); } catch { /* exercised by blocked storage case */ }
       if (blocked) {
         Object.defineProperty(window, 'indexedDB', { get: () => { throw new Error('Storage disabled'); } });
       }
@@ -86,15 +88,42 @@ try {
     await page.locator('.plexItem[data-rating-key="30"]').waitFor();
   };
   const pick = async id => { await page.locator(`.plexItem[data-rating-key="${id}"]`).click(); };
-  const waitPlaying = async ({ id = null, title = null, freeze = false } = {}) => {
-    await page.waitForFunction(({ id, title, freeze }) => {
+  const waitPlaying = async ({ id = null, title = null, freeze = true } = {}) => {
+    const result = await page.waitForFunction(({ id, title, freeze }) => {
       const s = window.__SMW;
-      const ready = !!s?.sim && s.audioEngine?.playing && s.audioEngine?.sourceNode?.buffer
+      const ready = !!s?.sim && s.audioEngine?.playing && s.audioEngine?.sourceNode?.buffer && s.audioEngine.ctx.state === 'running'
         && (id == null ? !s.sourceTrack : s.sourceTrack?.id.endsWith(':' + id))
         && (!title || s.trackIdentity?.title === title);
-      if (ready && freeze) s.audioEngine.ctx.suspend();
-      return ready;
+      if (!ready) return false;
+      const started = { ctxState: s.audioEngine.ctx.state, mutedTimeline: s.muteTimelineSynth };
+      // Hold the short fixture while browser RPCs or shader preparation run.
+      // Use application pause so its render loop also stops between assertions.
+      if (freeze) document.getElementById('pauseBtn').click();
+      return started;
     }, { id, title, freeze }, { timeout: 120000 });
+    const started = await result.jsonValue();
+    if (freeze) await page.waitForFunction(() => window.__SMW.audioEngine.ctx.state === 'suspended' && document.getElementById('pauseBtn').getAttribute('aria-pressed') === 'true');
+    return started;
+  };
+  const advancePlayback = async ({ freeze = true } = {}) => {
+    const token = String(Date.now());
+    const result = await page.waitForFunction(({ token, freeze }) => {
+      const s = window.__SMW, engine = s.audioEngine;
+      const probe = window.__plexClockProbe;
+      if (probe?.token !== token) {
+        window.__plexClockProbe = { token, before: engine.nowMs, buffer: engine.sourceNode?.buffer };
+        if (document.getElementById('pauseBtn').getAttribute('aria-pressed') === 'true') document.getElementById('pauseBtn').click();
+        return false;
+      }
+      if (engine.ctx.state !== 'running' || engine.nowMs <= probe.before + 250) return false;
+      const advanced = { before: probe.before, after: engine.nowMs, sameBuffer: !!probe.buffer && engine.sourceNode?.buffer === probe.buffer, ctxState: engine.ctx.state, world: s.sim.biomes.world.kind };
+      if (freeze) document.getElementById('pauseBtn').click();
+      return advanced;
+    }, { token, freeze }, { timeout: 120000 });
+    const advanced = await result.jsonValue();
+    (report.clockProbes ??= []).push(advanced);
+    assert.ok(advanced.sameBuffer && advanced.ctxState === 'running', 'clock advances on the active decoded recording');
+    return advanced;
   };
   const bufferKey = () => page.evaluate(() => {
     const s = window.__SMW;
@@ -193,11 +222,10 @@ try {
     await page.locator('.plexPanel .plexButton').filter({ hasText: 'Cancel load' }).click(); held.release();
     check('download cancellation is recoverable', await page.locator('.plexDownload').textContent() === 'Load cancelled.');
     await page.locator('.plexItem[data-rating-key="31"]').focus(); await page.keyboard.press('Enter');
-    await waitPlaying({ id: '31' });
-    check('keyboard track activation unlocks and plays original recording', await page.evaluate(() => window.__SMW.audioEngine.ctx.state === 'running' && window.__SMW.muteTimelineSynth));
-    const clock = await page.evaluate(() => window.__SMW.audioEngine.nowMs);
-    await page.waitForFunction(t => window.__SMW.audioEngine.nowMs > t + 250, clock);
-    check('decoded recording audio clock advances in normal Alpine playback', await page.evaluate(() => window.__SMW.sim.biomes.world.kind === 'alpine'));
+    const started = await waitPlaying({ id: '31' });
+    check('keyboard track activation unlocks and plays original recording', started.ctxState === 'running' && started.mutedTimeline);
+    const advanced = await advancePlayback();
+    check('decoded recording audio clock advances in normal Alpine playback', advanced.world === 'alpine');
   }
   if (!selected || selected === 'selection') {
     for (const pair of [['plex','local'], ['url','plex'], ['plex','url'], ['plex','plex']]) {
@@ -275,12 +303,20 @@ try {
     check('generated public config and blocked IndexedDB still play', !!plexState.source);
     // Adapter loss after complete download must not stop the independent recording.
     await close(adapter); adapter = null;
-    const before = await page.evaluate(() => window.__SMW.audioEngine.nowMs);
-    await page.waitForFunction(t => window.__SMW.audioEngine.nowMs > t + 200, before);
+    await advancePlayback();
     check('adapter disconnection after download leaves playback advancing');
-    await page.locator('#stage').click({ position: { x: 300, y: 250 } }); await page.locator('#pauseBtn').click();
+    await page.waitForFunction(() => window.__SMW.audioEngine.ctx.state === 'suspended' && document.getElementById('pauseBtn').getAttribute('aria-pressed') === 'true');
+    await page.locator('#pauseBtn').focus();
+    const resumeProof = page.waitForFunction(() => {
+      const engine = window.__SMW.audioEngine, button = document.getElementById('pauseBtn');
+      if (engine.ctx.state !== 'running' || !engine.sourceNode?.buffer || button.getAttribute('aria-pressed') !== 'false') return false;
+      button.click();
+      return true;
+    });
+    await page.keyboard.press('Enter');
+    const resumed = await resumeProof;
+    assert.equal(await resumed.jsonValue(), true, 'native resume restores the decoded recording');
     await page.waitForFunction(() => window.__SMW.audioEngine.ctx.state === 'suspended');
-    await page.locator('#pauseBtn').click(); await page.waitForFunction(() => window.__SMW.audioEngine.ctx.state === 'running');
     const seeked = await page.evaluate(async () => {
       const { VISUAL_LEAD_MS } = await import('/src/core/ChoreoClock.js');
       const engine = window.__SMW.audioEngine, buffer = engine.sourceNode.buffer;
@@ -293,11 +329,10 @@ try {
     });
     report.seek = seeked;
     check('Plex pause resume and seek use normal playback', seeked.offset === 4 && Math.abs(seeked.timeMs - 4000 - seeked.leadMs) < 17 && seeked.sameBuffer && seeked.id.endsWith(':31'));
-    await page.evaluate(() => window.__SMW.seek(window.__SMW.durationMs - 10));
+    await page.evaluate(() => { window.__SMW.seek(window.__SMW.durationMs - 10); document.getElementById('pauseBtn').click(); });
     await page.locator('#completePanel:not(.hidden)').waitFor();
     await page.locator('#replaySameSeedBtn').click({ timeout: 120000, noWaitAfter: true }); await waitPlaying({ id: '31', freeze: true });
     check('Plex replay retains original recording and selected source', (await bufferKey()).key === plexState.key);
-    await page.evaluate(() => window.__SMW.audioEngine.ctx.resume());
     const exported = await page.evaluate(async () => {
       await window.__SMW.rangeReady({ timeoutMs: 120000 });
       window.__SMW.beginBulkExport({ width: 320, height: 180 });
