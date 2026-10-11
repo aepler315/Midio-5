@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as cache from '../src/audio/AnalysisCache.js';
+import { createAudioSelection } from '../src/audio/AudioSelection.js';
+import { normalizeSourceMetadata, mergeSourceIdentity } from '../src/audio/SourceMetadata.js';
+import { resolveIdentity } from '../src/lyrics/SongIdentity.js';
 import { fingerprintBuffer } from '../src/audio/SongFingerprint.js';
 import { GrooveFingerprint } from '../src/sim/GrooveFingerprint.js';
 import { ensureRidgeMusicSession, upgradeRidgeMusicSession } from '../src/world/RidgeMotionHistory.js';
@@ -16,7 +19,7 @@ import {
 // Execute the real upload orchestrator with browser/audio boundaries replaced.
 // Analysis/cache identity remain real; no browser is needed to test ownership.
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-const loadSource = main.slice(main.indexOf('async function loadAudioFiles('), main.indexOf('\nfunction handleFile('));
+const loadSource = main.slice(main.indexOf('async function resolveLyricsForAudio('), main.indexOf('\nfunction handleFile('));
 const element = () => ({ classList: { add() {}, remove() {} }, textContent: '' });
 function recording(hz = 440) {
   const samples = Float32Array.from({ length: 16000 }, (_, i) => Math.sin(i * hz * Math.PI / 4000) * (0.4 + 0.1 * Math.sin(i / 100)));
@@ -33,7 +36,8 @@ function harness() {
     readBulkExportFromUrl: () => null, rangeListening: false, fullAnalysisPending: null, adoptFullAnalysisLive() {},
     AUDIO_LOAD_LIMITS, accumulateDecodedAudioBytes, accumulateDecodedByteLength, decodedAudioByteLength,
     accumulateEncodedAudioBytes, audioAbortError, validateAudioFiles, validateDecodedAudioBuffer, validateDecodedByteLength,
-    AbortController,
+    AbortController, audioSelections: createAudioSelection(), normalizeSourceMetadata, mergeSourceIdentity, resolveIdentity,
+    cancelUrlLoad() {}, buildLyricSections: () => null,
     loadGen: 0, groove: new GrooveFingerprint(), lyricsDisabled: true,
     console, bootAudio: async () => {}, showProgress() {},
     showErrorBanner: (error) => errors.push(error),
@@ -50,14 +54,14 @@ function harness() {
     generateCustomBiomeFromMidi: () => ({}), rememberCustomBiome() {}, paramBus: {},
     muteTimelineSynth: false, lastSongName: '', lastAudioBuffer: null,
     fontRecommender: null, DEV_MODE: false, offerWorldsThenStart() {},
+    packBundle: () => ({}), putBundle: async () => {},
     // A load started from the music library reports the decoded duration
     // back to it -- the one fact a folder scan cannot know.
-    playingFromLibrary: null,
     musicLibrary: { played: [], async notePlayed(track, seconds) { this.played.push([track, seconds]); } },
   });
   vm.runInContext(loadSource, context);
-  const load = async (names = ['mix.wav']) => {
-    await context.loadAudioFiles(names.map((name) => ({ name, arrayBuffer: async () => encoded })));
+  const load = async (names = ['mix.wav'], options = {}) => {
+    await context.loadAudioFiles(names.map((name) => ({ name, arrayBuffer: async () => encoded })), options);
     assert.deepEqual(errors, []);
     return keys.at(-1);
   };
@@ -75,12 +79,12 @@ test('accepting an upload stops the old performance before audio initialization 
 test('a library play reports its decoded duration back, exactly once', async () => {
   const { context, load } = harness();
   const track = { key: 'root\u0000a.wav', path: 'a.wav' };
-  context.playingFromLibrary = track;
-  await load();
+  const selection = context.beginAudioSelection('library');
+  await load(['a.wav'], { selection, localTrack: track });
   assert.deepEqual(context.musicLibrary.played, [[track, 2]]);
   // The claim is consumed, so a later drop that did not come from the
   // library cannot be credited to the last track played from it.
-  assert.equal(context.playingFromLibrary, null);
+  assert.equal(context.audioSelections.isCurrent(selection), true);
   await load();
   assert.equal(context.musicLibrary.played.length, 1);
 });
@@ -251,4 +255,67 @@ test('actual background analysis captures the provisional history before adoptio
   assert.ok(Math.abs(retained.sample(5250).bands[0] - .55) < .001);
   fullCurves.bands.forEach(b => b.fill(0)); openingCurves.bands.forEach(b => b.fill(0));
   assert.ok(Math.abs(retained.sample(5250).bands[0] - .55) < .001, 'both histories are immutable after live data replacement');
+});
+
+test('Plex identity is applied with lyrics disabled and does not credit a stale local-library track', async () => {
+  const { context, load } = harness();
+  const selected = { provider: 'plex', id: 'plex:server:30', revision: 'rev1', title: 'Plex title', artist: 'Plex artist', album: 'Plex album', durationMs: 99000, artworkUrl: null };
+  let offered;
+  context.offerWorldsThenStart = data => { offered = data; };
+  // Simulate a cache bundle made from the same PCM under a previous source.
+  context.unpackBundle = () => ({ fromBundle: true, sourceTrack: { provider: 'plex', id: 'plex:server:99' }, lyricIdentity: { title: 'Older title' }, songIdentity: { seed: 315, songProfile: { genre: 'original' } } });
+  const selection = context.beginAudioSelection('plex');
+  await load(['plex-30.wav'], { selection, sourceMetadata: selected, localTrack: { key: 'stale-local' } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(offered.sourceTrack.id, 'plex:server:30');
+  assert.equal(offered.lyricIdentity.title, 'Plex title');
+  assert.equal(offered.lyricIdentity.durationSec, 2);
+  assert.equal(offered.songIdentity.seed, 315);
+  assert.deepEqual(context.musicLibrary.played, []);
+});
+
+test('fresh source metadata wins full-analysis adoption from a previous source cache', async () => {
+  const { context, load } = harness();
+  const buffer = recording(); buffer.duration = 120;
+  context.audioEngine.decodeFile = async () => buffer;
+  context.rangeListening = true;
+  context.sliceAudioBuffer = () => ({ ...buffer, duration: 15 });
+  context.setTimeout = fn => fn(); context.getBundle = async () => null;
+  let finish, offered;
+  const full = new Promise(resolve => { finish = resolve; });
+  context.audioToTimeline = async b => b.duration === 15 ? { durationMs: 15000, timeline: [], barGrid: [] } : full;
+  context.offerWorldsThenStart = data => { offered = data; };
+  await load(['plex-30.wav'], { sourceMetadata: { provider: 'plex', id: 'plex:server:30', revision: 'replaced-file', title: 'Current title' } });
+  finish({ durationMs: 120000, timeline: [], barGrid: [], sourceTrack: { id: 'old' }, lyricIdentity: { title: 'Old cache title' } });
+  await context.fullAnalysisPending;
+  assert.equal(offered.sourceTrack.id, 'plex:server:30');
+  assert.equal(offered.lyricIdentity.title, 'Current title');
+  assert.equal(offered.lyricIdentity.durationSec, 120);
+});
+
+test('a decode failure does not report a prepared recording', async () => {
+  const { context } = harness();
+  context.audioEngine.decodeFile = async () => { throw new Error('Unsupported codec'); };
+  assert.equal(await context.loadAudioFiles([{ name: 'bad.flac', arrayBuffer: async () => new ArrayBuffer(10) }]), false);
+});
+
+test('a failed pending remote choice leaves the current opening analysis able to finish', async () => {
+  const { context, load } = harness();
+  const buffer = recording(); buffer.duration = 120;
+  context.audioEngine.decodeFile = async () => buffer;
+  context.rangeListening = true;
+  context.sliceAudioBuffer = () => ({ ...buffer, duration: 15 });
+  context.setTimeout = fn => fn(); context.getBundle = async () => null;
+  let finish, offered;
+  const full = new Promise(resolve => { finish = resolve; });
+  context.audioToTimeline = async b => b.duration === 15 ? { durationMs: 15000, timeline: [], barGrid: [] } : full;
+  context.offerWorldsThenStart = data => { offered = data; context.running = true; context.lastTimelineData = data; };
+  await load();
+  const pending = context.fullAnalysisPending;
+  const remote = context.beginAudioSelection('plex');
+  context.audioSelections.cancel(remote);
+  finish({ durationMs: 120000, timeline: [], barGrid: [] });
+  await pending;
+  assert.equal(offered.opening, undefined);
+  assert.equal(context.fullAnalysisPending, null);
 });

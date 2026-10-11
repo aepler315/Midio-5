@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { writePlexPublicConfig } from './write-plex-public-config.mjs';
 
 const REQUIRED = ['index.html', 'CNAME', 'src/main.js', 'soundfonts'];
 
@@ -127,6 +128,9 @@ export async function stageSite(sourceDir, outputDir) {
     fs.cp(path.join(source, 'soundfonts'), path.join(output, 'soundfonts'), { recursive: true }),
     fs.writeFile(path.join(output, '.nojekyll'), ''),
   ]);
+  await writePlexPublicConfig(path.join(output, 'src/config/plex.json'), {
+    apiBase: process.env.MIDIO_PLEX_PUBLIC_API_BASE || '',
+  });
   await verifyRangeRuntime(source, output);
   return output;
 }
