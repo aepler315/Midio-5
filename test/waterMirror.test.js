@@ -19,7 +19,7 @@ const ndc = (cam, p) => new THREE.Vector3(...p).project(cam);
 
 test('successive mirror frames never sample the texture being rendered', () => {
   const uniforms = sceneUniforms(THREE, {});
-  const mirror = { target: { texture: new THREE.Texture() }, matrix: new THREE.Matrix4(), frame: -1 };
+  const mirror = { target: { texture: new THREE.Texture(), width: 320, height: 180 }, matrix: new THREE.Matrix4(), frame: -1 };
   const p = { uniforms, mirrorLevelM: 2055, depthScene: {}, scenes: { far: {}, mid: {}, near: {} } };
   let target, draws = 0;
   const scene = Object.assign(Object.create(RangeScene.prototype), {
@@ -79,4 +79,20 @@ test('only views with visible water at their level mirror', () => {
   assert.equal(mirrorLevelFor(data([tile(true, 500, 1900)]), 2055), null, 'water at another level');
   assert.equal(mirrorLevelFor(data([tile(true, 500, 2055)]), null), null);
   assert.deepEqual(mirrorSize(1280, 720), { width: 640, height: 360 });
+});
+
+test('forest pixel footprint uses the mirror target during both passes then restores the partition size', () => {
+  const uniforms = sceneUniforms(THREE, {});
+  const mirror = { target: { texture: new THREE.Texture(), width: 320, height: 180 }, matrix: new THREE.Matrix4(), frame: -1 };
+  const p = { uniforms, mirrorLevelM: 2055, depthScene: {}, scenes: { far: {}, mid: {}, near: {} }, forest: { counts: { billboard: 1 } } };
+  const footprints = [], layers = [];
+  const scene = Object.assign(Object.create(RangeScene.prototype), {
+    THREE, camera: camera(), mirrorCamera: new THREE.PerspectiveCamera(), size: { width: 640, height: 360 }, stats: {},
+    _ensureMirror: () => mirror,
+    renderer: { setRenderTarget() {}, setClearColor() {}, clear() {}, render(_scene, camera) { footprints.push(uniforms.uViewportPx.value.toArray()); layers.push(camera.layers.mask); } },
+  });
+  scene._prepareMirror(p, { qualityLevel: 0, frameId: 1 }, 'A', 'view');
+  assert.deepEqual(footprints, Array.from({ length: 8 }, () => [320, 180]));
+  assert.deepEqual(layers, [1, 1, 1, 1, 4, 10, 10, 10], 'paint receivers before coverage depth, then colour and ink');
+  assert.deepEqual(uniforms.uViewportPx.value.toArray(), [640, 360]);
 });

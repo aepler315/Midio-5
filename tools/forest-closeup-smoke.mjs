@@ -1,6 +1,7 @@
-// Phase 0 forest evidence; times are seconds. Evidence stays in .smoke/.
+// Forest evidence; times are seconds. Evidence stays in .smoke/.
 // node tools/forest-closeup-smoke.mjs http://127.0.0.1:8092 .smoke/forest --times 0,8,16
 // --sample surveys poseAt every 2 s; --debug enables representation tints.
+// --motion 40 draws consecutive frames for two seconds at 24 fps.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -26,11 +27,20 @@ export function parseForestArgs(argv) {
       assert.ok(values?.length && values.every(v => v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 96), '--times requires comma-separated seconds in [0,96)');
       out.timesMs = [...new Set(values.map(v => Number(v) * 1000))].sort((a, b) => a - b);
     } else if (flags[i] === '--debug') out.debug = true;
+    else if (flags[i] === '--motion') {
+      const value = flags[++i];
+      assert.ok(value?.trim() && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 94, '--motion requires seconds in [0,94]');
+      out.motionStartMs = Number(value) * 1000;
+    }
     else if (flags[i] === '--sample') out.sample = true;
     else if (flags[i] === '--no-isolation') out.noIsolation = true;
     else throw new Error(`unknown flag ${flags[i]}`);
   }
-  assert.ok(out.timesMs || out.sample, '--times is required unless surveying with --sample');
+  if (out.motionStartMs != null) {
+    out.timesMs ??= [out.motionStartMs];
+    assert.deepEqual(out.timesMs, [out.motionStartMs], '--motion requires its start as the only checkpoint');
+  }
+  assert.ok(out.timesMs || out.sample, '--times or --motion is required unless surveying with --sample');
   return out;
 }
 export function cropRect(width, height, center = [width / 2, height / 2]) {
@@ -233,13 +243,54 @@ export async function runForestSmoke(args) {
         timingMs, medianFrameMs: timingMs.length ? [...timingMs].sort((a, b) => a - b)[1] : null, pngSha256: hash(png), identity: frame.identity });
       console.log(`${timeMs / 1000}s: full window ${state.windowIndex}; ${timingMs.length ? `median ${report.frames.at(-1).medianFrameMs.toFixed(1)} ms` : 'debug, untimed'}`);
     }
+    if (args.motionStartMs != null) {
+      const motion = report.motion = { startMs: args.motionStartMs, durationMs: 2000, fps: 24, frames: [],
+        classification: 'Consecutive full-compositor fixed-step export draws after a full-window seek; opening history is not sampled.' };
+      const dir = path.join(args.output, 'motion'); await fs.mkdir(dir);
+      const rect = report.frames[0].crop;
+      for (let index = 0; index < 48; index++) {
+        const timeMs = args.motionStartMs + index * 1000 / 24;
+        const frame = await captureFrame(s.page, timeMs);
+        assert.equal(frame.range.active, true, JSON.stringify(frame.range.failures));
+        const detail = await s.page.evaluate(rect => {
+          const stage = document.querySelector('#stage'), crop = document.createElement('canvas'); crop.width = crop.height = 512;
+          const ctx = crop.getContext('2d'); ctx.drawImage(stage, rect.x, rect.y, 512, 512, 0, 0, 512, 512);
+          const data = ctx.getImageData(0, 0, 512, 512).data, previous = window.__forestPreviousCrop;
+          let sum = 0;
+          if (previous) for (let i = 0; i < data.length; i++) if (i % 4 !== 3) sum += Math.abs(data[i] - previous[i]);
+          window.__forestPreviousCrop = new Uint8ClampedArray(data);
+          const pres = window.__SMW.sim.biomes.rangePresentation;
+          const p = [...pres.scene.prepared.values()].find(p => p.windowCache);
+          return { madRGB: previous ? sum / (512 * 512 * 3) : null, cropPng: crop.toDataURL('image/png').split(',')[1],
+            heardMs: window.__SMW.sim.heardTimeMs, pose: pres.tour.poseAt(window.__SMW.sim.heardTimeMs), windowIndex: p.windowIndex, coarse: p.activeWindow.coarse };
+        }, rect);
+        assert.equal(detail.coarse, false);
+        assert.equal(detail.windowIndex, Math.floor(detail.heardMs / 8000), 'motion stays in its own full window');
+        const filename = `f${String(index).padStart(3, '0')}.png`;
+        await fs.writeFile(path.join(dir, filename), Buffer.from(frame.png, 'base64'));
+        await fs.writeFile(path.join(dir, `crop-${filename}`), Buffer.from(detail.cropPng, 'base64')); delete detail.cropPng;
+        motion.frames.push({ index, timeMs, actualMs: frame.clock.timeMs, filename: `motion/${filename}`, ...detail });
+        if (index % 12 === 0) console.log(`motion ${index + 1}/48 at ${(timeMs / 1000).toFixed(3)}s`);
+        if (index === 47) {
+          const repeated = await captureFrame(s.page, timeMs);
+          assert.equal(frame.png, repeated.png, 'motion final-frame pause parity'); motion.pauseParity = true;
+        }
+      }
+      motion.meanAbsoluteFrameDifference = motion.frames.slice(1).reduce((sum, f) => sum + f.madRGB, 0) / 47;
+      try {
+        execFileSync('ffmpeg', ['-loglevel', 'error', '-framerate', '24', '-i', path.join(dir, 'f%03d.png'),
+          '-ss', String(args.motionStartMs / 1000), '-i', wav, '-t', '2', '-c:v', 'libx264', '-threads', '2', '-pix_fmt', 'yuv420p', '-crf', '18', '-c:a', 'aac', path.join(args.output, 'motion.mp4')]);
+        motion.video = 'motion.mp4';
+      } catch (error) { if (error.code !== 'ENOENT') throw error; motion.encoder = 'ffmpeg unavailable; ordered PNGs retained'; }
+      console.log(`motion MAD RGB ${motion.meanAbsoluteFrameDifference.toFixed(4)} / 255`);
+    }
     assert.deepEqual(s.errors, []);
     await s.context.close();
   } catch (error) { report.failure = error.stack; throw error; }
   finally {
     await browser?.close();
     await fs.writeFile(path.join(args.output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-    await fs.writeFile(path.join(args.output, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Forest Phase 0</title><style>body{background:#171b20;color:#e2e8ef;font:16px system-ui;margin:24px}img{max-width:100%}article{margin:32px 0}a{color:#9dcaff}</style><h1>Forest Phase 0 · 120 bpm / 96 s</h1><p>Seed 315 · Teton tour · 1920×1080 · debug ${args.debug ? 'on' : 'off'}</p><audio controls src="forest-120-96.wav"></audio><p><a href="report.json">Poses, tree counts, timing and provenance</a></p>${report.frames.map(f => `<article><h2>${f.timeMs / 1000}s · window ${f.windowIndex}</h2><p>${f.trees.mesh} meshes / ${f.trees.billboard} billboards · ${f.medianFrameMs == null ? 'Debug (untimed)' : `${f.medianFrameMs.toFixed(1)} ms SwiftShader`}</p><a href="${f.filename}"><img src="${f.filename}"></a><img src="crop-${f.timeMs}.png"></article>`).join('')}`);
+    await fs.writeFile(path.join(args.output, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Forest evidence</title><style>body{background:#171b20;color:#e2e8ef;font:16px system-ui;margin:24px}img,video{max-width:100%}article{margin:32px 0}a{color:#9dcaff}</style><h1>Forest · 120 bpm / 96 s</h1><p>Seed 315 · Teton tour · 1920×1080 · debug ${args.debug ? 'on' : 'off'}</p><audio controls src="forest-120-96.wav"></audio><p><a href="report.json">Poses, tree counts, timing and provenance</a></p>${report.motion?.video ? `<video controls src="motion.mp4"></video><p>Consecutive ${report.motion.fps} fps frames; crop mean absolute RGB difference ${report.motion.meanAbsoluteFrameDifference.toFixed(4)} / 255.</p>` : ''}${report.frames.map(f => `<article><h2>${f.timeMs / 1000}s · window ${f.windowIndex}</h2><p>${f.trees.mesh} meshes / ${f.trees.billboard} billboards · ${f.medianFrameMs == null ? 'Debug (untimed)' : `${f.medianFrameMs.toFixed(1)} ms SwiftShader`}</p><a href="${f.filename}"><img src="${f.filename}"></a><img src="crop-${f.timeMs}.png"></article>`).join('')}`);
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
