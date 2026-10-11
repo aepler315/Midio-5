@@ -29,6 +29,32 @@ export function hash2(ix, iz, salt = 0) {
 }
 const u01 = (h) => h / 4294967296;
 
+// Species: lodgepole, Engelmann spruce, subalpine fir, Douglas fir.
+const SPECIES_SIZE = [[14, 26, .24, .32], [18, 32, .32, .40], [12, 24, .22, .28], [18, 30, .36, .44]];
+
+function treeEdge(x, z, seed, treeline) {
+  return treeline + (u01(hash2(Math.floor(x / 90), Math.floor(z / 90), seed + 9)) - .5) * 220;
+}
+
+/** Stable cell traits; eligibility and rail/ring selection remain placement's job.
+ *  Keep these hashes and the elevation rules in sync with the Phase 5 GLSL twin. */
+export function treeTraits(ix, iz, seed, yRoot, slopeDeg, rules, view) {
+  const h1 = hash2(ix, iz, seed + 1), h2 = hash2(ix, iz, seed + 2), h3 = hash2(ix, iz, seed + 3);
+  const x = (ix + .15 + .7 * u01(h1)) * LATTICE_M, z = (iz + .15 + .7 * u01(h2)) * LATTICE_M;
+  const below = treeEdge(x, z, seed, rules.treelineM) - yRoot;
+  const pick = u01(hash2(ix, iz, seed + 5));
+  const species = below > 900 ? (pick < .5 ? 0 : pick < .8 ? 3 : 1)
+    : below > 300 ? (pick < .45 ? 1 : pick < .8 ? 2 : 0) : (pick < .7 ? 2 : 1);
+  const vigor = Math.min(1, Math.max(.35, below / 400)) * (1 - .3 * Math.max(0, slopeDeg - 25) / 25);
+  const scale = rules.treeScale ?? RULE_DEFAULTS.treeScale;
+  const [lo, hi, narrow, wide] = SPECIES_SIZE[species];
+  // Low-vigor stems form mats; scale applies once to both upright and mat trees.
+  const authoredHeight = (vigor < .55 ? 2 + 4 * u01(h3) : (lo + (hi - lo) * u01(h3)) * vigor) * scale;
+  const height = view.tour ? Math.min(35, authoredHeight) : authoredHeight;
+  const ratio = vigor < .55 ? .7 + .3 * u01((h1 ^ h2) >>> 0) : narrow + (wide - narrow) * u01((h1 ^ h2) >>> 0);
+  return { x, z, height, width: height * ratio, species, id: u01(hash2(ix, iz, seed + 4)) };
+}
+
 /** Fraction of trees kept at a PerfGovernor rung (stable subset). */
 export function forestKeepFraction(quality = 0) {
   return [1, 1, 0.85, 0.7, 0.55, 0.4, 0.3][Math.max(0, Math.min(6, quality | 0))];
@@ -145,7 +171,7 @@ function* placeForestSteps(data, view, rules, { seed = 0, rings = FOREST_RINGS, 
   const distanceToRail = forestRail(view);
   const b = bands || data.manifest.bands || { nearM: 1800, midM: 7000 };
   const treeline = rules.treelineM, maxSlope = rules.forestMaxSlopeDeg, density = rules.forestDensity;
-  const floor = rules.forestFloorM ?? RULE_DEFAULTS.forestFloorM, scale = rules.treeScale ?? RULE_DEFAULTS.treeScale;
+  const floor = rules.forestFloorM ?? RULE_DEFAULTS.forestFloorM;
   // Typed chunks, not growing JS arrays: a 300k-tree view would otherwise
   // reallocate and copy millions of elements in single long pauses.
   const mesh = new FloatChunks(), board = new FloatChunks();
@@ -167,7 +193,7 @@ function* placeForestSteps(data, view, rules, { seed = 0, rings = FOREST_RINGS, 
         const y = terrainHeightAt(data, x, z);
         if (!Number.isFinite(y)) continue;
         // Treeline with a stand-scale breakup, as the shader does.
-        const edge = treeline + (u01(hash2(Math.floor(x / 90), Math.floor(z / 90), seed + 9)) - 0.5) * 220;
+        const edge = treeEdge(x, z, seed, treeline);
         if (y > edge) continue;
         // Lower forest limit (dry valley floors), with the same breakup.
         const breakup = u01(hash2(Math.floor(x / 90), Math.floor(z / 90), seed + 10)) - 0.5;
@@ -177,13 +203,9 @@ function* placeForestSteps(data, view, rules, { seed = 0, rings = FOREST_RINGS, 
         if (isWater(data, x, z)) continue;
         const d = distanceToRail([x, y, z]);
         if (d > rings.billboardM) continue;
-        // Height tapers toward the treeline and on steep ground.
-        const vigor = Math.min(1, Math.max(0.35, (edge - y) / 400)) * (1 - 0.3 * Math.max(0, slope - 25) / 25);
-        const authoredHeight = (18 + 30 * u01(h3)) * vigor * scale;
-        const height = view.tour ? Math.min(35, authoredHeight) : authoredHeight;
-        const width = height * (0.42 + 0.16 * u01(h1 ^ h2));
+        const traits = treeTraits(ix, iz, seed, y, slope, rules, view);
         const band = d < b.nearM ? 2 : d < b.midM ? 1 : 0;
-        const rec = [x, y, z, height, width, (h2 >>> 8) % 4, u01(hash2(ix, iz, seed + 4)), band];
+        const rec = [traits.x, y, traits.z, traits.height, traits.width, traits.species, traits.id, band];
         (d < rings.meshM ? mesh : board).push(...rec);
       }
       // One lattice row per step: a 64-cell tile holds ~100 rows of ~100
