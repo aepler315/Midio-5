@@ -350,7 +350,7 @@ export class RangeScene {
       r.setRenderTarget(m.target);
       r.setClearColor(0x000000, 0);
       r.clear(true, true, false);
-      const softForest = p.forest?.counts.billboard > 0;
+      const softForest = Object.values(p.forest?.counts || {}).some(n => n > 0);
       this.mirrorCamera.layers.set(0);
       if (!softForest) this.mirrorCamera.layers.enable(3);
       r.render(p.depthScene, this.mirrorCamera);
@@ -1241,7 +1241,7 @@ export class RangeScene {
     this._setCamera(p.view, frame, p);
     this._setUniforms(p, frame);
     this._prepareMirror(p, frame, side, viewId);
-    const softForest = p.forest?.counts.billboard > 0;
+    const softForest = Object.values(p.forest?.counts || {}).some(n => n > 0);
     this.camera.layers.set(0);
     if (!softForest) this.camera.layers.enable(3);
     const source = pass === 'far' && rangeQuality(frame.qualityLevel).sunShafts ? shaftSource(frame) : null;

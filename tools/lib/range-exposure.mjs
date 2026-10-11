@@ -221,9 +221,10 @@ function rasterTrees(buf, { data, stride }) {
 /** The view's trees exactly as RangeScene places them (full quality). */
 export function viewTrees(data, view, rules) {
   const placed = placeForest(data, view, rules, { seed: hashSeed(view.id) });
-  const all = new Float32Array(placed.mesh.length + placed.billboard.length);
-  all.set(placed.mesh, 0);
-  all.set(placed.billboard, placed.mesh.length);
+  const all = new Float32Array(placed.meshDetail.length + placed.mesh.length + placed.billboard.length);
+  all.set(placed.meshDetail, 0);
+  all.set(placed.mesh, placed.meshDetail.length);
+  all.set(placed.billboard, placed.meshDetail.length + placed.mesh.length);
   return { data: all, stride: placed.stride };
 }
 

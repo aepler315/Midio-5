@@ -27,7 +27,26 @@ const view = { id: 'forest-test', camera: { eyeStartM: [-200, 1400, 2600], eyeEn
 const baked = await bakeTerrain(grid, view);
 const data = decodeTerrain(baked.manifest, new Uint8Array(zlib.gunzipSync(baked.payload)));
 const rules = { treelineM: 1200, forestMaxSlopeDeg: 40, forestDensity: 0.9 };
-const all = (p) => { const out = []; for (const arr of [p.mesh, p.billboard]) for (let i = 0; i < arr.length; i += p.stride) out.push(arr.subarray(i, i + p.stride)); return out; };
+const all = (p) => { const out = []; for (const arr of [p.meshDetail || [], p.mesh, p.billboard]) for (let i = 0; i < arr.length; i += p.stride) out.push(arr.subarray(i, i + p.stride)); return out; };
+
+test('detail rail ring splits near instances without altering any tree record', () => {
+  assert.equal(forestCover.FOREST_RINGS.detailM, 450);
+  const close = { ...view, camera: { ...view.camera, eyeStartM: [-200, 750, 0], eyeEndM: [200, 750, 0],
+    targetStartM: [-200, 600, 500], targetEndM: [200, 600, 500] } };
+  const p = placeForest(data, close, rules, { seed: 5 });
+  const unsplit = placeForest(data, close, rules, { seed: 5, rings: { ...forestCover.FOREST_RINGS, detailM: 0 } });
+  assert.ok(p.meshDetail.length > 0 && p.mesh.length > 0 && p.billboard.length > 0);
+  assert.equal(p.count, unsplit.count);
+  const sorted = p => all(p).sort((a, b) => a[0] - b[0] || a[2] - b[2]).map(t => [...t]);
+  assert.deepEqual(sorted(p), sorted(unsplit));
+  for (const [arr, lo, hi] of [[p.meshDetail, 0, 450], [p.mesh, 450, 1200], [p.billboard, 1200, 8000]]) {
+    for (let i = 0; i < arr.length; i += 8) {
+      const d = Math.hypot(arr[i] - Math.max(-200, Math.min(200, arr[i])), arr[i + 1] - 750, arr[i + 2]);
+      assert.ok(d >= lo - .001 && d < hi + .001, `rail class ${d}: ${lo}..${hi}`);
+    }
+  }
+  assert.deepEqual(p.meshDetail, placeForest(data, close, rules, { seed: 5 }).meshDetail);
+});
 
 test('placement is deterministic and seeded', () => {
   const a = placeForest(data, view, rules, { seed: 5 });

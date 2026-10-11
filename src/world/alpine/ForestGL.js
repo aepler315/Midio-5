@@ -91,19 +91,32 @@ export const TREE_COMMON = /* glsl */`
 const MESH_VERT = /* glsl */`
   invariant gl_Position;
   ${TREE_COMMON}
+  in vec4 aBranch;
+  out vec4 vBranch;
   out vec3 vNormal;
   void main() {
+    // Hidden trees avoid all profile, wind and gust work in both passes.
+    if (iVar.y > uForestKeep || hiddenByGlacier()) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;
+    }
     vec3 root = rootOf();
-    float y01 = position.y;
+    float base = crownBase(iVar.x, iVar.y);
+    float y01 = aBranch.w > .5 ? base + (1.0 - base) * position.y : position.y;
+    float angle = 6.283185 * fract(sin(iVar.y * 127.1 + aBranch.x * 311.7) * 43758.5453);
+    vec2 radial = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * position.xz;
+    float jitter = mix(.85, 1.15, fract(sin(iVar.y * 269.5 + aBranch.x * 183.3) * 43758.5453));
+    float side = radial.x < 0.0 ? -1.0 : 1.0;
+    float radius = crownHalfWidth(iVar.x, y01, iVar.y, side) / crownRatio(iVar.x) * iSize.y * jitter;
+    vec2 xz = radial * (aBranch.w > .5 ? radius : (.12 + .14 * iVar.y) * (1.0 - .94 * y01));
     vec2 w = windAt(y01);
-    vec3 p = root + vec3(position.x * iSize.y + w.x, position.y * iSize.x, position.z * iSize.y + w.y);
+    vec3 p = root + vec3(xz.x + w.x, y01 * iSize.x, xz.y + w.y);
     vWorld = p;
-    vLocal = vec2(position.x, position.y);
+    vLocal = vec2(position.x, y01);
     vVar = iVar.x; vId = iVar.y;
-    vNormal = normalize(vec3(normal.x / iSize.y, normal.y / iSize.x, normal.z / iSize.y));
+    vec2 nr = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * normal.xz;
+    vNormal = normalize(vec3(nr.x, aBranch.w > .5 ? .35 : .005, nr.y));
+    vBranch = aBranch;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-    // Quality thinning: a stable subset by each tree's own id.
-    if (iVar.y > uForestKeep || hiddenByGlacier()) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   }
 `;
 
@@ -115,6 +128,9 @@ const BOARD_VERT = /* glsl */`
   out vec2 vSize;
   uniform vec2 uViewportPx;
   void main() {
+    if (iVar.y > uForestKeep || hiddenByGlacier()) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;
+    }
     vec3 root = rootOf();
     vec3 toCam = uCameraPos - root;
     toCam.y = 0.0;
@@ -125,9 +141,9 @@ const BOARD_VERT = /* glsl */`
     vec3 centre = root + vec3(w.x, position.y * iSize.x, w.y);
     vec4 clip = projectionMatrix * viewMatrix * vec4(centre, 1.0);
     float widthPx = iSize.y * projectionMatrix[1][1] * .5 * uViewportPx.y / max(clip.w, .001);
-    // Reserve half a pixel on each side for filtered silhouette coverage.
-    // A two-pixel minimum alone clips that support around two-pixel crowns.
-    float grow = max(2.0, widthPx + 1.0) / max(widthPx, .001);
+    // Reserve a pixel on each side for the silhouette footprint filter.
+    // Its tent kernel preserves crown area as narrow trees cross pixels.
+    float grow = max(2.0, widthPx + 2.0) / max(widthPx, .001);
     vec3 p = centre + right * position.x * iSize.y * grow;
     vWorld = p;
     vLocal = vec2(position.x * grow, position.y);
@@ -135,7 +151,6 @@ const BOARD_VERT = /* glsl */`
     vVar = iVar.x; vId = iVar.y;
     vRight = right; vToCam = toCam;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-    if (iVar.y > uForestKeep || hiddenByGlacier()) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   }
 `;
 
@@ -166,14 +181,14 @@ const SHADE = /* glsl */`
     float dist = length(world - uCameraPos);
     vec3 base = mix(pForestNear, pForestFar, smoothstep(1500.0, 12000.0, dist));
     base *= 0.8 + 0.4 * fract(vVar * 0.37 + vId * 3.1) ;
-    #ifdef BOARD_CROWN
+    #if defined(BOARD_CROWN) || defined(MESH_CROWN)
       vec3 tint = vVar < .5 ? vec3(1.04, 1.02, .94) : vVar < 1.5 ? vec3(.95, 1.01, 1.06) : vVar < 2.5 ? vec3(.94, .94, .98) : vec3(.98, 1.01, .96);
       base *= tint * mix(.65, 1.0, smoothstep(.1, .85, vLocal.y)) * mix(1.0, .78, core);
     #else
       base *= mix(0.55, 1.0, core);
     #endif
     // Tips catch the sky: crowns read against the forest behind them.
-    #ifdef BOARD_CROWN
+    #if defined(BOARD_CROWN) || defined(MESH_CROWN)
       base *= 1.0 + .12 * smoothstep(.55, .95, vLocal.y);
     #else
       base *= 1.0 + 0.5 * smoothstep(0.55, 0.95, vLocal.y);
@@ -217,15 +232,33 @@ const SHADE = /* glsl */`
 const MESH_FRAG = /* glsl */`
   precision highp float;
   uniform vec3 uCameraPos;
-  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vNormal;
+  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vNormal; in vec4 vBranch;
   out vec4 outColor;
   ${SHADE}
+  MESH_COVERAGE
   void main() {
-    float core = clamp(0.35 + vLocal.y * 0.8, 0.0, 1.0);
-    outColor = shadeTree(normalize(vNormal), vWorld, core);
-    #ifdef FOREST_DEBUG
-      outColor = vec4(1.0, 0.0, 0.0, 1.0);
+    float cov = meshCoverage();
+    #ifdef FOREST_CORE
+      if (cov < 254.5 / 255.0) discard;
+      cov = 1.0;
+    #elif defined(FOREST_BLEND)
+      if (cov < 1.0 / 255.0) discard;
+      // Solid interiors were already depth-tested and drawn in layer zero.
+      if (cov >= 254.5 / 255.0) discard;
+    #else
+      if (cov < .5) discard;
+      cov = 1.0;
     #endif
+    vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+    float phase = vBranch.y * 6.283185 * 8.0 + vBranch.x * 11.0 + vId * 31.0;
+    float detail = 1.0 - smoothstep(.25, .5, fwidth(phase) / 6.283185);
+    n = normalize(n + .08 * detail * sin(phase) * vec3(1.0, .3, -.7) * vBranch.w);
+    float core = mix(.75, .9 - .4 * vBranch.z, vBranch.w);
+    vec3 color = shadeTree(n, vWorld, core).rgb;
+    #ifdef FOREST_DEBUG
+      color = vec3(1.0, 0.0, 0.0);
+    #endif
+    outColor = vec4(color * cov, cov);
   }
 `;
 
@@ -269,6 +302,11 @@ export const CROWN_GLSL = /* glsl */`
 
 const SILHOUETTE = /* glsl */`
   ${CROWN_GLSL}
+  // Integral of the unit-radius triangular screen-space footprint.
+  float footprintCDF(float x) {
+    float t = clamp(x, -1.0, 1.0);
+    return t < 0.0 ? .5 * (t + 1.0) * (t + 1.0) : 1.0 - .5 * (1.0 - t) * (1.0 - t);
+  }
   float treeCoverage(vec2 l, out float core, out float side) {
     float dv = fwidth(l.y), fw = max(fwidth(l.x), .000001);
     // Preserve placed dimensions here; elevation/proportion traits are Phase 2.
@@ -282,13 +320,15 @@ const SILHOUETTE = /* glsl */`
     float hw = l.x < 0.0 ? left : right;
     float sd = min(left + l.x, right - l.x);
     float edge = clamp(.5 + sd / max(fwidth(sd), .000001), 0.0, 1.0);
-    float overlap = clamp((min(l.x + .5 * fw, right) - max(l.x - .5 * fw, -left)) / fw, 0.0, 1.0);
+    float filtered = footprintCDF((right - l.x) / fw) - footprintCDF((-left - l.x) / fw);
     float widthPx = (left + right) / fw;
-    float resolved = smoothstep(2.0, 4.0, widthPx);
+    // Keep footprint coverage and mean lighting while the cross-section is
+    // only a few pixels wide; resolving it early reintroduces aliasing.
+    float resolved = smoothstep(4.0, 8.0, widthPx);
     // An unresolved pixel sees the crown's mean, not a flashing flank normal.
     core = mix(.5, clamp(1.0 - abs(l.x) / max(hw, .001), 0.0, 1.0), resolved);
     side = clamp(l.x / max(hw, .001), -1.0, 1.0) * resolved;
-    return mix(overlap, edge, resolved);
+    return mix(filtered, edge, resolved);
   }
 `;
 
@@ -327,38 +367,67 @@ const BOARD_DEPTH_FRAG = /* glsl */`
 `;
 const MESH_DEPTH_FRAG = /* glsl */`
   precision highp float;
+  uniform vec3 uCameraPos;
+  in vec3 vWorld; in vec3 vNormal; in vec4 vBranch; in float vId;
   out vec4 outColor;
-  void main() { outColor = vec4(0.0); }
+  MESH_COVERAGE
+  void main() {
+    #ifdef FOREST_CORE
+      if (meshCoverage() < 254.5 / 255.0) discard;
+    #else
+      if (meshCoverage() < .5) discard;
+    #endif
+    outColor = vec4(0.0);
+  }
 `;
 
-/** Unit conifer: trunk plus stacked cones, height 1, base width 1. */
-export function coniferGeometry(THREE, { sides = 7, tiers = 4 } = {}) {
-  const pos = [], nor = [];
-  const ring = (y, r) => Array.from({ length: sides }, (_, i) => {
-    const a = (i / sides) * Math.PI * 2;
-    return [Math.cos(a) * r, y, Math.sin(a) * r];
-  });
-  const tri = (a, b, c, na, nb, nc) => { pos.push(...a, ...b, ...c); nor.push(...na, ...nb, ...nc); };
-  // Trunk.
-  const t0 = ring(0, 0.05), t1 = ring(0.2, 0.04);
-  for (let i = 0; i < sides; i++) {
-    const j = (i + 1) % sides;
-    const n0 = [t0[i][0], 0, t0[i][2]], n1 = [t0[j][0], 0, t0[j][2]];
-    tri(t0[i], t1[i], t1[j], n0, n0, n1); tri(t0[i], t1[j], t0[j], n0, n1, n1);
+// Both twins use exactly the same normal and branch-coordinate coverage.
+const MESH_COVERAGE = /* glsl */`
+  float meshCoverage() {
+    vec3 n = normalize(vNormal), eye = normalize(uCameraPos - vWorld);
+    float facing = dot(n, eye);
+    float edge = clamp(abs(facing) / max(fwidth(facing), .000001), 0.0, 1.0);
+    float phase = vBranch.y * 6.283185 * 12.0 + vBranch.x * 13.0 + vId * 23.0;
+    float detail = 1.0 - smoothstep(.25, .5, fwidth(phase) / 6.283185);
+    float cut = 1.0 - .14 * detail * (.5 + .5 * sin(phase));
+    float fringe = clamp(.5 + (cut - vBranch.z) / max(fwidth(vBranch.z), .000001), 0.0, 1.0);
+    return edge * mix(1.0, fringe, vBranch.w);
   }
-  for (let k = 0; k < tiers; k++) {
-    const y0 = 0.12 + k * (0.78 / tiers), y1 = Math.min(1, y0 + 0.42);
-    const r = 0.5 * (1 - k / (tiers + 0.6));
-    const base = ring(y0, r), apex = [0, y1, 0];
-    for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides;
-      const n = (p) => { const l = Math.hypot(p[0], r * 0.6, p[2]); return [p[0] / l, (r * 0.6) / l, p[2] / l]; };
-      tri(base[i], apex, base[j], n(base[i]), [0, 1, 0], n(base[j]));
+`;
+
+/** Indexed star whorls; the vertex shader maps these coordinates to each species. */
+export function coniferGeometry(THREE, { lod = 1 } = {}) {
+  const whorls = lod === 0 ? 7 : 5, spokes = lod === 0 ? 6 : 5;
+  const pos = [], nor = [], branch = [], indices = [];
+  const vertex = (x, y, z, nx, ny, nz, w, s, tip, part) => {
+    const i = pos.length / 3, l = Math.hypot(nx, ny, nz);
+    pos.push(x, y, z); nor.push(nx / l, ny / l, nz / l); branch.push(w, s, tip, part); return i;
+  };
+  // The taper reaches a thin leader above the last foliage whorl.
+  for (let k = 0; k < 2; k++) for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3, x = Math.cos(a), z = Math.sin(a);
+    vertex(x, k, z, x, .005, z, 0, i / 6, 0, 0);
+  }
+  for (let i = 0; i < 6; i++) {
+    const j = (i + 1) % 6; indices.push(i, i + 6, j, j, i + 6, j + 6);
+  }
+  for (let k = 0; k < whorls; k++) {
+    const w = k / (whorls - 1), droop = .85 * .89 / (whorls - 1);
+    const y = droop + .02 + (.94 - droop - .02) * w;
+    const centre = vertex(0, Math.min(.98, y + .045), 0, 0, 1, 0, w, 0, 0, 1);
+    const start = pos.length / 3;
+    for (let i = 0; i < spokes * 2; i++) {
+      const tip = i % 2 === 0 ? 1 : .35, a = i * Math.PI / spokes;
+      const x = Math.cos(a), z = Math.sin(a);
+      vertex(x * tip, y - droop * tip, z * tip, x, .35, z, w, i / (spokes * 2), tip, 1);
     }
+    for (let i = 0; i < spokes * 2; i++) indices.push(centre, start + (i + 1) % (spokes * 2), start + i);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('aBranch', new THREE.Float32BufferAttribute(branch, 4));
+  geo.setIndex(indices);
   return geo;
 }
 
@@ -411,24 +480,33 @@ export function createForest(THREE, placed, uniforms, { partitioned = true, fore
     return m;
   };
   const materials = {
-    mesh: mat(MESH_VERT, MESH_FRAG), meshDepth: mat(MESH_VERT, MESH_DEPTH_FRAG, true),
+    mesh: mat(`${CROWN_GLSL}\n${MESH_VERT}`, MESH_FRAG.replace('MESH_COVERAGE', MESH_COVERAGE)),
+    meshDepth: mat(`${CROWN_GLSL}\n${MESH_VERT}`, MESH_DEPTH_FRAG.replace('MESH_COVERAGE', MESH_COVERAGE), true),
+    meshCore: mat(`${CROWN_GLSL}\n${MESH_VERT}`, MESH_FRAG.replace('MESH_COVERAGE', MESH_COVERAGE)),
+    meshCoreDepth: mat(`${CROWN_GLSL}\n${MESH_VERT}`, MESH_DEPTH_FRAG.replace('MESH_COVERAGE', MESH_COVERAGE), true),
     board: mat(BOARD_VERT, BOARD_FRAG), boardDepth: mat(BOARD_VERT, BOARD_DEPTH_FRAG, true),
   };
   materials.board.defines.BOARD_CROWN = 1;
+  materials.mesh.defines.MESH_CROWN = 1;
+  materials.meshCore.defines.MESH_CROWN = 1;
+  materials.meshCore.defines.FOREST_CORE = 1; materials.meshCoreDepth.defines.FOREST_CORE = 1;
   if (partitioned) {
-    const m = materials.board; m.defines.FOREST_BLEND = 1;
-    m.transparent = true; m.premultipliedAlpha = true; m.blending = THREE.CustomBlending;
-    m.blendEquation = m.blendEquationAlpha = THREE.AddEquation;
-    m.blendSrc = m.blendSrcAlpha = THREE.OneFactor;
-    m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    for (const m of [materials.mesh, materials.board]) {
+      m.defines.FOREST_BLEND = 1;
+      m.transparent = true; m.premultipliedAlpha = true; m.blending = THREE.CustomBlending;
+      m.blendEquation = m.blendEquationAlpha = THREE.AddEquation;
+      m.blendSrc = m.blendSrcAlpha = THREE.OneFactor;
+      m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    }
   }
-  materials.board.side = THREE.DoubleSide; materials.boardDepth.side = THREE.DoubleSide;
-  const baseMesh = coniferGeometry(THREE), baseBoard = billboardGeometry(THREE);
+  for (const m of Object.values(materials)) m.side = THREE.DoubleSide;
+  const baseDetail = coniferGeometry(THREE, { lod: 0 }), baseMesh = coniferGeometry(THREE), baseBoard = billboardGeometry(THREE);
   const byBand = { far: [], mid: [], near: [] }, depth = [], depthByBand = { far: [], mid: [], near: [] }, geos = [];
   const bandName = ['far', 'mid', 'near'];
   let bytes = 0;
-  const counts = { mesh: 0, billboard: 0 };
+  const counts = { meshDetail: 0, mesh: 0, billboard: 0 };
   for (const [kind, data, base, colorMat, depthMat] of [
+    ['meshDetail', placed.meshDetail || new Float32Array(), baseDetail, materials.mesh, materials.meshDepth],
     ['mesh', placed.mesh, baseMesh, materials.mesh, materials.meshDepth],
     ['billboard', placed.billboard, baseBoard, materials.board, materials.boardDepth],
   ]) {
@@ -440,21 +518,29 @@ export function createForest(THREE, placed, uniforms, { partitioned = true, fore
       geos.push(geo);
       bytes += nb;
       counts[kind] += idx.length;
+      if (partitioned && kind !== 'billboard') {
+        // Instanced objects cannot sort individual trees. Restore their solid
+        // interiors before soft edges, including self-occluding branch skirts.
+        const core = new THREE.Mesh(geo, materials.meshCore); core.frustumCulled = false;
+        const coreDepth = new THREE.Mesh(geo, materials.meshCoreDepth); coreDepth.frustumCulled = false;
+        const bandDepth = new THREE.Mesh(geo, materials.meshCoreDepth); bandDepth.frustumCulled = false;
+        byBand[bandName[b]].push(core); depth.push(coreDepth); depthByBand[bandName[b]].push(bandDepth);
+      }
       const m = new THREE.Mesh(geo, colorMat); m.frustumCulled = false;
-      if (kind === 'billboard' && partitioned) { m.renderOrder = 1; m.layers.set(1); }
+      if (partitioned) { m.renderOrder = 1; m.layers.set(1); }
       const d = new THREE.Mesh(geo, depthMat); d.frustumCulled = false;
-      if (kind === 'billboard' && partitioned) d.layers.set(2);
+      if (partitioned) d.layers.set(2);
       byBand[bandName[b]].push(m);
       depth.push(d);
       // A second depth mesh (same geometry and material) for the band's own
       // depth scene: a mesh has one parent scene.
       const db = new THREE.Mesh(geo, depthMat); db.frustumCulled = false;
-      if (kind === 'billboard' && partitioned) db.layers.set(2);
+      if (partitioned) db.layers.set(2);
       depthByBand[bandName[b]].push(db);
     }
   }
   return {
     byBand, depth, depthByBand, bytes, counts, uniforms: u,
-    dispose: () => { for (const g of geos) g.dispose(); baseMesh.dispose(); baseBoard.dispose(); for (const m of Object.values(materials)) m.dispose(); },
+    dispose: () => { for (const g of geos) g.dispose(); baseDetail.dispose(); baseMesh.dispose(); baseBoard.dispose(); for (const m of Object.values(materials)) m.dispose(); },
   };
 }

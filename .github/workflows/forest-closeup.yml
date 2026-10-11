@@ -8,6 +8,8 @@ on:
       - 'src/world/alpine/RangeScene.js'
       - 'tools/forest-closeup-smoke.mjs'
       - 'tools/forest-billboard-smoke.mjs'
+      - 'tools/forest-mesh-smoke.mjs'
+      - 'src/world/alpine/terrainWindowWorker.js'
       - 'tools/range-scene-smoke.mjs'
       - 'tools/lib/forest-checkpoints.mjs'
       - 'tools/lib/forest-window.mjs'
@@ -55,6 +57,7 @@ jobs:
           node tools/forest-closeup-smoke.mjs http://127.0.0.1:8092 .smoke/forest-closeup-debug --times 2,76 --debug
           node tools/forest-closeup-smoke.mjs http://127.0.0.1:8092 .smoke/forest-closeup-no-isolation --times 0 --no-isolation
           node tools/forest-billboard-smoke.mjs http://127.0.0.1:8092 .smoke/forest-billboard
+          node tools/forest-mesh-smoke.mjs http://127.0.0.1:8092 .smoke/forest-mesh
       - name: Upload captures, audio, survey and measurements
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -66,6 +69,7 @@ jobs:
             .smoke/forest-closeup-debug/
             .smoke/forest-closeup-no-isolation/
             .smoke/forest-billboard/
+            .smoke/forest-mesh/
             .smoke/forest-*-server.log
           include-hidden-files: true
           retention-days: 14
@@ -79,6 +83,7 @@ jobs:
       fail-fast: false
       matrix:
         phase: [baseline, candidate]
+        seconds: [7.5, 40]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
@@ -90,9 +95,10 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha || github.sha }}
           path: .smoke/forest-base
-      - name: Capture consecutive forest frames at 40 seconds
+      - name: Capture consecutive forest frames and window handoff
         env:
           PHASE: ${{ matrix.phase }}
+          FOREST_MOTION_SECONDS: ${{ matrix.seconds }}
         run: |
           tree=.
           if [ "$PHASE" = baseline ]; then
@@ -104,19 +110,19 @@ jobs:
             npm --prefix "$tree" ci --no-fund
           fi
           mkdir -p .smoke
-          HOST=127.0.0.1 PORT=8092 node "$tree/tools/serve.js" > ".smoke/forest-motion-$PHASE-server.log" 2>&1 &
+          HOST=127.0.0.1 PORT=8092 node "$tree/tools/serve.js" > ".smoke/forest-motion-$PHASE-$FOREST_MOTION_SECONDS-server.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for i in $(seq 30); do curl -sf http://127.0.0.1:8092/ > /dev/null && break; sleep 1; done
-          node "$tree/tools/forest-closeup-smoke.mjs" http://127.0.0.1:8092 ".smoke/forest-motion-$PHASE" --motion 40
+          node "$tree/tools/forest-closeup-smoke.mjs" http://127.0.0.1:8092 ".smoke/forest-motion-$PHASE-$FOREST_MOTION_SECONDS" --motion "$FOREST_MOTION_SECONDS"
       - name: Upload continuous frames, matching audio and crop measurements
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: forest-motion-${{ matrix.phase }}
+          name: forest-motion-${{ matrix.phase }}-${{ matrix.seconds }}
           path: |
-            .smoke/forest-motion-${{ matrix.phase }}/
-            .smoke/forest-motion-${{ matrix.phase }}-server.log
+            .smoke/forest-motion-${{ matrix.phase }}-${{ matrix.seconds }}/
+            .smoke/forest-motion-${{ matrix.phase }}-${{ matrix.seconds }}-server.log
           include-hidden-files: true
           retention-days: 14
           if-no-files-found: warn
@@ -124,15 +130,21 @@ jobs:
   flicker:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        reference: [pr-base, phase1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup
         with:
           browser: true
-      - name: Check out the unchanged PR base
+      # Phase 2 merged with a documented flicker regression. Keep the accepted
+      # Phase 1 reference as a gate alongside the current PR base.
+      - name: Check out the flicker reference
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          ref: ${{ matrix.reference == 'phase1' && 'd53c6c95d65c44fc13e0fe7e77848a70456f4732' || github.event.pull_request.base.sha || github.sha }}
           path: .smoke/forest-base
       - name: Compare fixed-pose crop brightness across one pixel
         run: |
@@ -154,7 +166,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: forest-flicker
+          name: forest-flicker-${{ matrix.reference }}
           path: |
             .smoke/forest-flicker-baseline/
             .smoke/forest-flicker-candidate/
