@@ -16,6 +16,7 @@ import { fullForestWindow, resetForestSkyline } from './lib/forest-window.mjs';
 import { seedBrowserConstruction } from './lib/landscape-browser.mjs';
 import { flickerStats } from './lib/forest-flicker.mjs';
 import { measureForestRingTone } from './lib/forest-ring-tone.mjs';
+import { measureForestFarDots } from './lib/forest-far-dots.mjs';
 export { fullForestWindow } from './lib/forest-window.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,6 +31,7 @@ export function parseForestArgs(argv) {
       assert.ok(values?.length && values.every(v => v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 96), '--times requires comma-separated seconds in [0,96)');
       out.timesMs = [...new Set(values.map(v => Number(v) * 1000))].sort((a, b) => a - b);
     } else if (flags[i] === '--ring-tone') out.ringTone = true;
+    else if (flags[i] === '--far-dots') out.farDots = true;
     else if (flags[i] === '--debug') out.debug = true;
     else if (flags[i] === '--motion') {
       const value = flags[++i];
@@ -56,6 +58,10 @@ export function parseForestArgs(argv) {
   if (out.ringTone) {
     assert.equal(out.debug, false, 'ring tone requires forestDebug off');
     assert.ok(out.timesMs?.includes(76000), 'ring tone requires the original 76-second checkpoint');
+  }
+  if(out.farDots){
+    assert.equal(out.debug,false,'far dots require forestDebug off');
+    assert.ok(out.timesMs?.includes(76000),'far dots require the original 76-second checkpoint');
   }
   assert.ok(out.timesMs || out.sample, '--times or --motion is required unless surveying with --sample');
   return out;
@@ -268,6 +274,11 @@ export async function runForestSmoke(args) {
       if (args.ringTone && timeMs === 76000) {
         report.ringTone = await measureForestRingTone(s.page, crop);
         console.log('ring tone', JSON.stringify({ ...report.ringTone, inside: { ...report.ringTone.inside, pixels: undefined }, outside: { ...report.ringTone.outside, pixels: undefined } }));
+      }
+      if(args.farDots&&timeMs===76000){
+        report.farDots=await measureForestFarDots(s.page);
+        console.log('far dots',JSON.stringify(report.farDots));
+        assert.equal(report.farDots.pass,true,'original far view must contain resolved painted crowns');
       }
       console.log(`${timeMs / 1000}s: full window ${state.windowIndex}; ${timingMs.length ? `median ${report.frames.at(-1).medianFrameMs.toFixed(1)} ms` : 'debug, untimed'}`);
     }

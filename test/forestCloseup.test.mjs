@@ -35,6 +35,13 @@ test('ring-tone measurements keep the original untinted 76-second checkpoint', (
   assert.throws(() => parseForestArgs(['http://localhost', '.smoke/ring', '--times', '76', '--ring-tone', '--debug']));
 });
 
+test('far-dot visibility is measured at the original untinted ring pose', () => {
+  const a=parseForestArgs(['http://localhost','.smoke/dots','--times','76','--far-dots']);
+  assert.equal(a.farDots,true);
+  assert.throws(()=>parseForestArgs(['http://localhost','.smoke/dots','--times','40','--far-dots']));
+  assert.throws(()=>parseForestArgs(['http://localhost','.smoke/dots','--times','76','--far-dots','--debug']));
+});
+
 test('motion evidence pins a consecutive two-second 24 fps interval inside the song', () => {
   const a = parseForestArgs(['http://localhost', '.smoke/motion', '--motion', '40']);
   assert.equal(a.motionStartMs, 40000);

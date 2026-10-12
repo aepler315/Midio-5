@@ -24,8 +24,11 @@ try {
   const ratio=[.30,.38,.265,.425][trait.species];
   const left=crownHalfWidth(trait.species,v,trait.id,-1)*trait.width/ratio,right=crownHalfWidth(trait.species,v,trait.id,1)*trait.width/ratio;
   assert.ok(right-left>.1,'asymmetric fixture must distinguish profile sides');
-  const sideFixture={root:[trait.x,trait.z],height:trait.height*v,x:(left+right)/2};
-  report=await page.evaluate(async ({partialSlab,sideFixture})=>{
+  const sideFixture={root:[trait.x,trait.z],height:trait.height*v,fullHeight:trait.height,x:(left+right)/2};
+  const wideTrait=treeTraits(-914,0,315,1500,0,{treelineM:1700,treeScale:4},{tour:{}});
+  const wideHalf=crownHalfWidth(wideTrait.species,.08,wideTrait.id,1)*wideTrait.width/[.30,.38,.265,.425][wideTrait.species];
+  const wideFixture={ix:-914,x:wideTrait.x+wideHalf*.98,z:wideTrait.z-.08*wideTrait.height};
+  report=await page.evaluate(async ({partialSlab,sideFixture,wideFixture})=>{
     const T=await import('/src/vendor/range/three-range.module.js');
     const {FAR_TREE_DOTS_GLSL,SCENE_FRAG}=await import('/src/world/alpine/TerrainMaterial.js');
     if(!FAR_TREE_DOTS_GLSL)throw new Error('Phase 5 lattice painter missing');
@@ -61,10 +64,12 @@ try {
     uniforms.rise.value=.01;const grazing=draw();uniforms.rise.value=1;
     uniforms.uFarForest.value.x=15000;uniforms.uFarForest.value.y=16000;const near=draw();
     uniforms.uFarForest.value.set(0,0,1,8);const noInstances=draw();
-    uniforms.uFarForest.value.set(6500,7800,.3,8);mat.defines.FAR_FOREST_KMAX=2;mat.needsUpdate=true;
+    uniforms.uFarForest.value.set(6500,7800,.3,8);mat.defines.FAR_FOREST_KMAX=4;mat.needsUpdate=true;
     const mobile=draw();
     uniforms.footprint.value=8;const mobileUnresolved=draw();
-    uniforms.uFarForest.value.set(6500,7800,1,8);uniforms.footprint.value=1;mat.defines.FAR_FOREST_KMAX=4;mat.needsUpdate=true;
+    uniforms.uFarForest.value.set(6500,7800,1,8);uniforms.footprint.value=1;mat.defines.FAR_FOREST_KMAX=8;mat.needsUpdate=true;
+    camera.position.y=16500;camera.updateMatrixWorld();const beyond15km=draw();
+    camera.position.y=11500;camera.updateMatrixWorld();
     const shoreBytes=new Uint8Array([128,128,128,255,128,128,128,0,128,128,128,0,128,128,128,0]);
     const shoreTexture=new T.DataTexture(shoreBytes,2,2);shoreTexture.magFilter=shoreTexture.minFilter=T.LinearFilter;shoreTexture.needsUpdate=true;
     uniforms.uSurface.value=shoreTexture;uniforms.uTexel.value.set(.5,.5);const shoreline=draw();
@@ -92,19 +97,76 @@ try {
     for(const side of [-1,1]){uniforms.offset.value.set(sideFixture.root[0]+side*sideFixture.x-32.5,sideFixture.root[1]-sideFixture.height-32.5);
       sideCoverage.push(draw()[(32*64+32)*4]);}
     isolated.dispose();uniforms.offset.value.set(0,0);uniforms.footprint.value=1;mesh.material=mat;
+    // A pixel whose centre is above a tip still intersects the crown when
+    // its vertical footprint is broad. Centre-only profiles lose that mass.
+    const broad=mat.clone();broad.uniforms=uniforms;broad.defines.FAR_FOREST_KMAX=8;
+    broad.fragmentShader=mat.fragmentShader.replace('if(forestU01(accept)>rForestDensity)continue;','if(any(notEqual(cell,ivec2(0))))continue;')
+      .replace('vec2(diagonal==1?-footprint:0.,footprint)','vec2(0.,16.)');
+    mesh.material=broad;uniforms.footprint.value=.1;
+    uniforms.offset.value.set(sideFixture.root[0]-32.5,sideFixture.root[1]-1.2*sideFixture.fullHeight-32.5);
+    const broadVerticalCoverage=draw()[(32*64+32)*4];
+    const centred=broad.clone();centred.uniforms=uniforms;
+    centred.fragmentShader=broad.fragmentShader.replace('float sampleV=.5*(h0+h1)/max(t.height,.001);','float sampleV=clamp(v,0.,1.);');
+    mesh.material=centred;const broadCentreNegative=draw()[(32*64+32)*4];centred.dispose();mesh.material=broad;
+    broad.fragmentShader=broad.fragmentShader.replace('vec2(0.,16.)','vec2(0.,20.)');broad.needsUpdate=true;
+    uniforms.offset.value.set(sideFixture.root[0]-32.5,13.2-32.5);
+    const behindPixelCoverage=draw()[(32*64+32)*4];
+    const unextended=broad.clone();unextended.uniforms=uniforms;
+    unextended.fragmentShader=broad.fragmentShader.replace('vec2 start=P.xz-direction*(halfAlong+crossAlong);','vec2 start=P.xz;');
+    mesh.material=unextended;const behindPixelNegative=draw()[(32*64+32)*4];unextended.dispose();
+    broad.dispose();mesh.material=mat;uniforms.footprint.value=1;uniforms.offset.value.set(0,0);
+    const wide=mat.clone();wide.uniforms=uniforms;
+    wide.fragmentShader=mat.fragmentShader.replace('if(forestU01(accept)>rForestDensity)continue;',`if(any(notEqual(cell,ivec2(${wideFixture.ix},0))))continue;`);
+    mesh.material=wide;uniforms.uFarForest.value.z=4;uniforms.rTreeline.value=1700;uniforms.footprint.value=.01;
+    uniforms.offset.value.set(wideFixture.x-32.5,wideFixture.z-32.5);
+    const wideCrownCoverage=draw()[(32*64+32)*4];
+    const narrow=wide.clone();narrow.uniforms=uniforms;
+    narrow.fragmentShader=wide.fragmentShader.replace('return .5*1.045*max(bound*.44,min(bound,6.*uFarForest.z));','return bound*.425*.5;');
+    mesh.material=narrow;const wideRadiusNegative=draw()[(32*64+32)*4];narrow.dispose();
+    wide.dispose();mesh.material=mat;uniforms.uFarForest.value.z=1;uniforms.rTreeline.value=2700;
+    uniforms.offset.value.set(0,0);uniforms.footprint.value=1;
+    // A diagonal ray must visit the primary slab reached by the lateral
+    // crown flank, including a wide low-vigor stem at the walk's near edge.
+    const diagonalCrown=mat.clone();diagonalCrown.uniforms=uniforms;
+    diagonalCrown.fragmentShader=mat.fragmentShader
+      .replace('if(forestU01(accept)>rForestDensity)continue;','if(any(notEqual(cell,ivec2(-982,0))))continue;')
+      .replace('normalize(vec3(0.,rise,1.))','normalize(vec3(.7071067812,1.,.7071067812))')
+      .replace('vec2(footprint,diagonal==1?footprint:0.)','vec2(.007071067812,-.007071067812)')
+      .replace('vec2(diagonal==1?-footprint:0.,footprint)','vec2(.007071067812,.007071067812)');
+    mesh.material=diagonalCrown;uniforms.uFarForest.value.z=4;uniforms.rTreeline.value=1700;
+    uniforms.offset.value.set(-12752.065449362455-32.5,-.7783278881586821-32.5);
+    const diagonalCrownCoverage=draw()[(32*64+32)*4];
+    const missingLateral=diagonalCrown.clone();missingLateral.uniforms=uniforms;
+    missingLateral.fragmentShader=diagonalCrown.fragmentShader
+      .replace('direction*(halfAlong+crossAlong)','direction*halfAlong');
+    mesh.material=missingLateral;const diagonalCrownNegative=draw()[(32*64+32)*4];missingLateral.dispose();
+    diagonalCrown.dispose();mesh.material=mat;uniforms.uFarForest.value.z=1;uniforms.rTreeline.value=2700;
+    uniforms.offset.value.set(0,0);uniforms.footprint.value=1;
+    // A subpixel strip translated across adjacent pixels must retain area.
+    // The adapter exercises the current production CDF before/after its
+    // projected-box overload; it is not a substitute painter.
+    const area=mat.clone();area.uniforms=uniforms;
+    const cdf=FAR_TREE_DOTS_GLSL.includes('float farFootprintCDF(float x,float a,float b)')
+      ? 'farFootprintCDF(.1-x,.5,0.)-farFootprintCDF(-.1-x,.5,0.)'
+      : 'farFootprintCDF((.1-x)/.5)-farFootprintCDF((-.1-x)/.5)';
+    area.fragmentShader=mat.fragmentShader.slice(0,mat.fragmentShader.lastIndexOf('        void main(){'))
+      +`void main(){float x=gl_FragCoord.x-32.5+offset.x;float c=${cdf};outColor=vec4(c,c,c,1.);}`;
+    mesh.material=area;const areaSweep=[];
+    for(let step=0;step<=16;step++){uniforms.offset.value.x=step/16;areaSweep.push(draw().filter((_,i)=>i%4===0).reduce((a,b)=>a+b,0));}
+    area.dispose();mesh.material=mat;uniforms.offset.value.set(0,0);
     uniforms.diagonal.value=1;uniforms.footprint.value=4;const rotatedUnresolved=draw();
     const aliased=mat.clone();aliased.uniforms=uniforms;
-    aliased.fragmentShader=mat.fragmentShader.replace('length(abs(dx)+abs(dy))','max(length(dx),length(dy))');
+    aliased.fragmentShader=mat.fragmentShader.replace('float side=abs(dot(dx,right))+abs(dot(dy,right));','float side=max(abs(dot(dx,right)),abs(dot(dy,right)));');
     mesh.material=aliased;const rotatedNegative=draw();aliased.dispose();mesh.material=mat;
-    const images={base,repeat,empty,shed,unresolved,grazing,near,noInstances,mobile,mobileUnresolved,shoreline,rotatedUnresolved,rotatedNegative};
+    const images={base,repeat,empty,shed,unresolved,grazing,near,noInstances,mobile,mobileUnresolved,shoreline,rotatedUnresolved,rotatedNegative,beyond15km};
     const sums=Object.fromEntries(Object.entries(images).map(([name,bytes])=>[name,bytes.filter((_,i)=>i%4===0).reduce((a,b)=>a+b,0)]));
     const hitPixels=base.filter((v,i)=>i%4===0&&v>0).length;
     const parity=base.every((v,i)=>v===repeat[i]);
     const variation=(Math.max(...sweep)-Math.min(...sweep))/(sweep.reduce((a,b)=>a+b,0)/sweep.length);
     const preview=document.createElement('canvas');preview.width=64;preview.height=64;preview.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(base),64,64),0,0);
     const png=preview.toDataURL().split(',')[1];
-    mat.dispose();geo.dispose();surface.dispose();target.dispose();renderer.dispose();return {sums,hitPixels,parity,sweep,variation,png,base,fine,partialCoverage,blendColour,blendNormal,sideCoverage};
-  },{partialSlab,sideFixture});
+    mat.dispose();geo.dispose();surface.dispose();target.dispose();renderer.dispose();return {sums,hitPixels,parity,sweep,variation,png,base,fine,partialCoverage,blendColour,blendNormal,sideCoverage,broadVerticalCoverage,broadCentreNegative,behindPixelCoverage,behindPixelNegative,wideCrownCoverage,wideRadiusNegative,diagonalCrownCoverage,diagonalCrownNegative,areaSweep};
+  },{partialSlab,sideFixture,wideFixture});
   assert.deepEqual(errors,[]);assert.equal(report.parity,true);
   // Independent exhaustive reference: visit every possible root, with no
   // primary-axis/K traversal. Smooth profiles are bounded by the unfiltered
@@ -124,6 +186,16 @@ try {
     if(guaranteed&&report.fine[(pz*64+px)*4]<250)missed++;
   }
   report.missedInteriors=missed;delete report.base;delete report.fine;
+  report.areaVariation=(Math.max(...report.areaSweep)-Math.min(...report.areaSweep))/(report.areaSweep.reduce((a,b)=>a+b,0)/report.areaSweep.length);
+  assert.ok(report.areaVariation<.025,`subpixel strip loses area across pixels: ${report.areaVariation}`);
+  assert.ok(report.wideCrownCoverage>=250,`mature-only culling loses a scaled low-vigor crown: ${report.wideCrownCoverage}`);
+  assert.ok(report.diagonalCrownCoverage>=250,`diagonal primary bound loses wide flank: ${report.diagonalCrownCoverage}`);
+  assert.equal(report.diagonalCrownNegative,0,'omitted lateral primary prefix must reproduce skipped diagonal crown');
+  assert.equal(report.wideRadiusNegative,0,'mature-only bound must reproduce a culled wide crown');
+  assert.ok(report.broadVerticalCoverage>8,`broad pixel loses a crown above its centre: ${report.broadVerticalCoverage}`);
+  assert.equal(report.broadCentreNegative,0,'centre-only negative control must lose the intersected tip');
+  assert.ok(report.behindPixelCoverage>0,'pixel footprint reaches the cell behind its centre');
+  assert.equal(report.behindPixelNegative,0,'unextended walk must reproduce omitted near pixel coverage');
   assert.equal(missed,0,'bounded walk misses crowns wholly inside its supported reach');
   assert.ok(report.partialCoverage.every(c=>c>=250),`partial first slab misses known crown tips: ${report.partialCoverage}`);
   const defects=[];
@@ -136,10 +208,10 @@ try {
   report.blendColour.forEach((v,i)=>assert.ok(Math.abs(v-[41,61,82,102][i])<=1,`empty painted sample darkens handoff: ${report.blendColour}`));
   const normal=[.6,.5,0],len=Math.hypot(...normal);report.blendNormal.forEach((v,i)=>assert.ok(Math.abs(v-(normal[i]/len*.5+.5)*255)<=1,'uncovered painted sample changes mean crown normal'));
   assert.ok(report.hitPixels>100&&report.hitPixels<3500,'resolved crowns must form individual strokes and gaps');
-  for(const name of ['empty','shed','unresolved','grazing','near','mobileUnresolved','rotatedUnresolved'])assert.equal(report.sums[name],0,`${name} must return to cover only`);
+  for(const name of ['empty','shed','unresolved','grazing','near','mobileUnresolved','rotatedUnresolved','beyond15km'])assert.equal(report.sums[name],0,`${name} must return to cover only`);
   assert.equal(report.sums.noInstances,report.sums.base,'no-instance far painter remains available');
   assert.ok(report.sums.rotatedNegative>0,'rotated-footprint negative control must expose aliased detail');
-  assert.ok(report.sums.mobile>0,'mobile Kmax2 shader must render supported resolved crowns');
+  assert.ok(report.sums.mobile>0,'mobile Kmax4 shader must render supported resolved crowns');
   assert.ok(report.variation<.04,`subpixel coverage variation ${report.variation}`);
   await fs.writeFile(path.join(out,'coverage.png'),Buffer.from(report.png,'base64'));delete report.png;
   report.passed=true;console.log(JSON.stringify(report));

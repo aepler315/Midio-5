@@ -1,123 +1,125 @@
 # Phase 5: far tree silhouettes
 
-Phase 5 implements lattice-matched crowns in the terrain material. Placement,
-acceptance salts, ids, dimensions, CPU/GPU instance strides and the 8 km
-instanced ring remain unchanged. This follows the approved Phase 5 plan;
-Phase 6 is outside this change.
+Phase 5 continues the instanced forest across the distant terrain with crowns
+from the same lattice hashes, species and traits. The owner authorized revising
+the walk/filter within this phase because the original four/two-slab and
+isotropic-footprint limits suppressed every original tour view. PR #442's
+Phase 4 integration has merged; Phase 5 PR #444 targets main. Phase 6 has
+not started. Placement, tree dimensions, proportions, instance strides,
+settings, original cameras/crops and the 8 km instanced ring are unchanged.
 
-## Implementation
+## Painter and revised bounds
 
-`FOREST_HASH_GLSL` uses the same unsigned 32-bit hash as placement. The
-seed is the unsigned `hashSeed(view.terrainSourceId || view.id)` used by
-both the worker and non-tour placement. Salts wrap with uint addition.
-`FOREST_TRAITS_GLSL` reconstructs jitter, species, vigor, height, width and
-id. Root height is estimated on the pixel's source tangent plane. Ray
-height uses the rendered tangent plane, so musical terrain deformation
-and the actual draw camera, including reflections, remain consistent.
+`FOREST_HASH_GLSL` is bit-exact with placement's unsigned hash. The seed
+matches `hashSeed(view.terrainSourceId || view.id)`, and uint salts wrap.
+`FOREST_TRAITS_GLSL` reconstructs jitter, species, vigor, height, width
+and id. Root heights use the source tangent plane; ray height uses the
+rendered tangent plane and the actual draw camera, including reflections.
+Crown profiles were extracted unchanged into `ForestProfile.js` and
+re-exported by `ForestGL.js`, avoiding an import cycle. Near tree shapes
+remain the same.
 
-The unchanged JS/GLSL crown profiles live in `ForestProfile.js` and are
-re-exported from `ForestGL.js`. This breaks a material/forest import cycle
-without changing near trees or billboard edges. The painter uses the
-billboard's physical right vector, integrated lateral coverage, vertical
-footprint filtering and the profile's frequency-filtered raggedness.
-Species tint, flank normal, tip lift and base occlusion continue the
-instanced shading; terrain light, shadows, snow, ice and atmosphere still
-apply afterward.
+The projected screen-pixel box is resolved into lateral and along-ray
+widths. A long ground footprint can still resolve a vertical crown.
+The painter integrates three vertical profile bins with exact projected-box
+marginal mass and frequency-filtered profile detail. Coverage stays premultiplied
+through the handoff; an uncovered painted sample cannot darken or tilt the
+remaining expected-cover contribution. Species tint, flank normal, tip
+brightness and base darkness feed the existing terrain light, shadows,
+snow, ice and atmosphere.
 
-The walk visits three unique sideways cells per primary-axis slab. It
-counts the initial partial slab before full cells, avoiding omitted crown
-tips. Desktop permits at most four slabs; mobile permits two. It fades
-back to Phase 4 cover before reach exceeds `(Kmax - 1) * 13 m`, which is
-conservative when the first slab is almost empty. The footprint is
-`length(fwidth(vWorld.xz))`, including rotated pixels. Dot detail vanishes
-by a 7.8 m footprint, and quality rung 3 or higher uses cover only.
+Desktop/mobile now permit eight/four primary slabs. The walk reserves the
+initial partial slab and includes the lateral crown/pixel projection at
+both primary-axis endpoints, including diagonal rays. The conservative
+radius includes capped low-vigor crowns, which can exceed mature-tree
+width ratios. It visits an adaptive one to three cells on each side,
+with rectangle rejection before hashing. Detail fades before the complete
+primary span exceeds `(Kmax - 1) * 13 m`; unsupported sideways spans
+return to expected cover. This bounds work without skipping supported crowns.
 
-Dots use the existing 6.5–7.8 km handoff. With no instanced forest, they
-fade in at 1–1.5 km. Crown colour and normal contributions are weighted by
-coverage before blending, so an uncovered painted pixel cannot darken
-or tilt the remaining expected-cover contribution. The packed
-`uFarForest.w` contains quality rung plus eight for the 35 m tour cap;
-non-tour trees retain the uncapped authoring range. The additional uint
-seed raises conservative terrain allocation from 245 to 246 vectors,
-within the existing 248-vector guard. There are no new render targets,
-passes, instance attributes, settings or dependencies.
+Lateral width still fades out by 7.8 m. Vertical pixel width fades between
+0.35 and 0.8 of the maximum crown height. Distance filtering fades from
+13 to 15 km, with cover only at or beyond 15 km. Quality rung three or
+higher also uses cover only. Dots use the existing 6.5–7.8 km handoff;
+without instances they fade in at 1–1.5 km. There are no new production
+render targets, depth passes, instance attributes, settings or dependencies.
+The uint seed raises conservative uniform allocation from 245 to 246,
+within the unchanged 248-vector guard. The scanner now ignores comments,
+preventing the word 'uniform' in a comment from being counted as a declaration.
 
-## Verification
+## Final verification
 
-The GPU parity probe checks 16,384 hashes exactly, including signed cells
-and wrapping seeds, and 16,384 known-cell trait cases within 1e-3. The
-largest trait error is 0.0002197614 m. This is known-cell parity, not a
-claim of exact reconstruction of every original DEM root.
+The GPU probe compares 16,384 hashes exactly and 16,384 trait cases within
+1e-3; maximum trait error is 0.00021976137077217572 m. Controlled GPU
+negative checks catch mirrored profiles, dark uncovered blend terms,
+interpolated shoreline acceptance, rotated unresolved pixels, partial-slab
+tips, centre-only vertical filtering, missed near-pixel cells, scaled wide
+crowns and diagonal primary-bound omissions. The diagonal fixture failed
+with coverage zero, passes at 255, and returns to zero when its lateral
+prefix is removed. The subpixel strip retains area within RGBA8 quantization.
+Both desktop/mobile shaders compile; repeat draws and fallback checks pass.
 
-Controlled GPU negative checks reproduce and catch partial-slab tip
-omission, mirrored asymmetric profiles, dark colour/normal cross terms,
-bilinear shoreline acceptance and unresolved rotated footprints. The
-fixed painter retains all seven selected crown tips, matches left/right
-profile coverage, rejects shoreline and unresolved samples, and preserves
-colour and normal during a half-weight uncovered blend. Desktop and
-mobile shaders compile, quality/near/grazing/footprint fallbacks work,
-and identical inputs repeat exactly. The parity and painter probes run
-in CI beside the shader-failure checks.
+The original 40-second 512-square crop and 17 offsets remain fixed. Mean
+step brightness change is 0.0019226597787156408, versus
+Phase 4's 0.0019264411927455427 (-0.196290%)
+and accepted Phase 1's 0.0019577958107648286
+(-1.794673%). Both original comparators pass; neither their
+threshold nor crop changed.
 
-The immutable integrated Phase 4 baseline has tree
-`63006aba6711717bb0aa13359b114fb87ae46d36`. Integration PR #442 merged
-before Phase 5 publication, so this PR targets main directly. The final
-captured public-source digest is
-`07f22d3aff67e95fb3cc03d52ff64dbf5fbd886c5becd52aac89a607e283216d`;
-before/after snapshots match. Capture metadata retains the truthful
-integration-branch head plus dirty state, rather than being rewritten to
-the later publication commit.
+At the original 76-second pose, the separate production-shader diagnostic
+finds 7,200 active two-pixel-stride samples in the 8–14 km band:
+4517 in 8–10 km, 1514 in 10–12 km, 1169 in 12–14 km.
+The rejected four-slab/isotropic control contributes no samples, and
+at or beyond 15 km the candidate contributes zero. Diagnostic rendering
+runs after saving the untouched original PNG; it restores renderer state.
+The actual distant slopes show small strokes continuing the forest.
+Counts establish that the painter reaches the view; owner artistic judgment
+still applies to the saved images and matching audio.
 
-The original 40-second, 512-square crop and all 17 positions are unchanged.
-Mean absolute brightness change is 0.0019264411927455427: exactly equal
-to fresh Phase 4 and 1.601526% below accepted Phase 1's
-0.0019577958107648286. All 17 candidate crop PNGs match Phase 4 byte for
-byte. Neither comparator nor its threshold was changed.
+Original 76-second ring luminance differs by
+0.873729004% (Phase 4: 0.8201131314981902%; limit 5%).
+All six fixed tour poses are retained, including the labelled nearest/highest
+substitutes. The ring record contains 48 consecutive compositor draws at
+24 fps over 76–77.958 seconds, with pause parity; opening history is sparse.
+Its motion RGB MAD is 1.03382483949/255, compared
+with Phase 4's 1.0307747320080483/255. Motion difference is a record only.
 
-The corrected 76-second ring-tone difference is 0.8201131314981902%,
-unchanged from Phase 4 and below the existing 5% limit. All six original
-1920-by-1080 tour PNGs match the baseline. The 76–78-second sequence has
-48 consecutive compositor draws at 24 fps after a full-window seek;
-opening history remains sparse. All 48 PNGs match Phase 4, and recorded
-motion MAD RGB is 1.0307747320080483/255. Motion difference has no gate.
-The original labelled near-tree and overhead substitutes are retained.
+The identical silence/kicks/contrast corpus passes all 31 captures and is
+compared with immutable Phase 4 evidence. The full unit suite passes 4,101
+tests, with six skips and no failures; lint and Ridge's 24 tests pass.
+Near mesh, billboard depth/occlusion/reuse, expected cover, tour activation
+and pause, terrain/forest shader-failure fallbacks, non-isolated transfers,
+and retro v2/legacy checks pass. CI retains the original dual flicker gates
+and now verifies painted contribution at the original 76-second pose.
 
-The identical three-recording corpus (silence, kicks and contrast) passes
-with 31/31 identical PNGs. The unit suite passes 4,097 tests with six
-skipped and no failures; lint and Ridge's 24 tests pass. Near mesh,
-billboard depth/occlusion/reuse, expected cover, tour activation/pause,
-terrain and forest shader-failure fallbacks, non-isolated transfers and
-retro v2/legacy checks pass on this final source. Sequential, uncontended
-76-second SwiftShader median cost is 17,019.985 ms for Phase 4 and
-17,046.935 ms for Phase 5, a +0.158343% change. No new depth passes are
-added and depth-work records match. Concurrent capture timings are
-excluded. Dots fall back at this pose, so this is not their worst-case
-active cost or a device FPS measurement.
+Sequential uncontended SwiftShader median frame time at that active pose
+is 16974.195 ms for Phase 4 and 17215.955 ms for Phase 5 (+1.424280%).
+Audio, parameters, environment, camera, crop, quality and depth-work records
+match. Concurrent capture timings are excluded. No depth redraw is added.
+This is relative software-renderer cost, not physical-device FPS or a
+worst-case performance bound.
 
-Captures, generated audio and reports stay in ignored `.smoke/` folders
-or CI artifacts, never Git. Matching audio is preserved; in-app audition
-was unavailable because the browser connection failed. These generated
-fixtures do not establish representative-song or artistic acceptance.
+Final captured public-source digest:
+`05d6b460216fa9abb146e12130e9536c1d9bb03f88273c32e16980ce5ffc59a1`.
+Before/after snapshots match. Baseline tree is
+`63006aba6711717bb0aa13359b114fb87ae46d36`. Capture metadata truthfully retains
+the prior branch head and dirty state; source hashes identify the captured
+runtime rather than rewriting it to the later publication commit.
 
-## Limits and review
+## Limits and owner review
 
-**The visible-dot acceptance target is unmet on the original tour.** The
-six fixed views, the ring sequence and the corpus preserve Phase 4, but
-do not demonstrate new dots at 8–14 km. A separate shader diagnostic at
-the original 76-second pose confirms the reach/footprint fallback; even a
-diagnostic using the full safe four-cell span does not reveal a useful
-resolved far-forest dot region. That diagnostic is an investigation, not
-a production change or replacement gate. The bounded painter works in
-controlled GPU fixtures, but that is not visual acceptance on this tour.
-The review draft keeps the prescribed limits while the owner decides
-whether to revise the Phase 5 walk/filter. Phase 6 has not started.
+The painter cannot draw ridge-crest crowns against sky. Root height/slope
+is approximated by a local tangent plane. Shore rejection conservatively
+checks four samples of the existing downsampled GPU surface and its derived
+water contour, rather than claiming exact CPU-water-field parity. Tiny wind
+is not reconstructed. Pixel-box marginals and three-bin profile integration
+are filtering approximations.
 
-The terrain painter cannot put a distant ridge-crest silhouette against
-sky. Original root height/slope is approximated by a local tangent plane.
-Water rejection checks all four surrounding samples of the existing
-GPU surface, which is downsampled and has a derived half-coverage water
-contour; this is conservative source-resolution approximation, not exact
-CPU water-field parity. Tiny wind displacement is not reconstructed in
-the terrain dots. The inspected ring sequence preserves the baseline;
-owner artistic/representative-song and physical GPU/phone acceptance
-remains separate from numeric and headless checks.
+All captures, matching generated audio and reports remain outside Git,
+in ignored `.smoke/` folders or CI artifacts. The strict implementation's
+8108 review bundle is preserved as history; the revised bundle is at
+http://127.0.0.1:8109/index.html on the owner's machine. In-app browser/audio
+audition was unavailable because the connection failed. Generated fixtures,
+headless Chromium and software WebGL do not certify real-song, artistic,
+non-Chromium or physical GPU/phone acceptance. PR #444 remains for owner
+review before any Phase 6 work.

@@ -20,6 +20,17 @@ test('far-dot fallback rejects unresolved lattice, grazing reach and shed qualit
   assert.ok(M.farDotWeight({...a,footprint:5})>0);
 });
 
+test('far dots resolve lateral crowns despite an elongated ground footprint', () => {
+  assert.equal(typeof M.farDotFootprint,'function');
+  const footprint=M.farDotFootprint({toEye:[0,1,2],normal:[0,1,0],dx:[2,0],dy:[0,20],heightCap:32});
+  assert.deepEqual(footprint,{footprint:2,heightFoot:10,reach:84,halfAlong:10});
+  const a={...footprint,heightCap:32,distance:9000,kmax:8,quality:0,ring:[6500,7800]};
+  assert.ok(M.farDotWeight(a)>0,'a long ground footprint can resolve the projected crown');
+  assert.equal(M.farDotWeight({...a,heightFoot:26}),0);
+  assert.equal(M.farDotWeight({...a,reach:91}),0);
+  assert.equal(M.farDotWeight({...a,distance:15000}),0);
+});
+
 test('far-tree ray projection hides the ground only toward the eye within the crown', () => {
   assert.equal(typeof M.farTreeProjection,'function');
   const a={point:[0,0,0],root:[10,0,0],height:20,toEye:[1,1,0],normal:[0,1,0]};
@@ -37,6 +48,14 @@ test('far terrain uses the placement seed and packs rung with tour cap without m
     assert.equal(p.uniforms.uForestSeed?.value,hashSeed('tetons')>>>0);
     assert.deepEqual(p.uniforms.uFarForest.value.toArray(),[6500,7800,.5,quality+(tour?8:0)]);
   }
-  assert.equal(M.createSceneMaterial(T,M.sceneUniforms(T,{}),{budget:'mobile'}).defines.FAR_FOREST_KMAX,2);
-  assert.equal(M.createSceneMaterial(T,M.sceneUniforms(T,{}),{budget:'desktop'}).defines.FAR_FOREST_KMAX,4);
+  assert.equal(M.createSceneMaterial(T,M.sceneUniforms(T,{}),{budget:'mobile'}).defines.FAR_FOREST_KMAX,4);
+  assert.equal(M.createSceneMaterial(T,M.sceneUniforms(T,{}),{budget:'desktop'}).defines.FAR_FOREST_KMAX,8);
+});
+
+
+test('diagonal walk includes both lateral crown endpoints in its primary budget', () => {
+  const d=Math.SQRT1_2,radius=.5*1.045*24;
+  const q=M.farDotFootprint({toEye:[d,1,d],normal:[0,1,0],dx:[d*.01,-d*.01],dy:[d*.01,d*.01],heightCap:35,treeScale:4});
+  assert.ok(Math.abs(q.reach-((35+.01)*d+2*(radius+.005)*d))<1e-10);
+  assert.ok(q.reach>35*d,'lateral crowns extend both primary endpoints');
 });
