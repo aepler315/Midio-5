@@ -27,6 +27,14 @@ export const RANGE_RENDERER_MODES = Object.freeze(['legacy', 'v2']);
 export const RANGE_DEFAULT_MODE = 'v2';
 const ASSET_BASE = new URL('../../assets/range/v2/', import.meta.url).href;
 const RUNTIME_URL = new URL('../../vendor/range/three-range.module.js', import.meta.url).href;
+// Downloading the renderer modules can fail on a flaky (mobile) connection.
+// Each load tries again after these waits; a retry adds ?retry=N to the
+// top module's URL because the browser keeps a failed module URL failed for
+// the life of the page. Once every attempt has failed, live playback tries
+// the whole load again after RUNTIME_COOLDOWN_MS.
+const RUNTIME_RETRY_MS = Object.freeze([2000, 8000]);
+const RUNTIME_COOLDOWN_MS = 60000;
+const retryUrl = (url, attempt) => (attempt ? `${url}?retry=${attempt}` : url);
 
 /** ?rangeRenderer=v2|legacy and ?rangeView=<id>. Default v2. */
 export function resolveRangeMode(search = (typeof location !== 'undefined' ? location.search : ''), storage = null) {
@@ -72,7 +80,9 @@ function defaultCanvas(w, h) {
 
 export class RangePresentation {
   constructor({ mode = 'legacy', forcedViewId = null, tour = null, diag = null, residency = null, budget = 'desktop',
-    loadRuntime = () => import(RUNTIME_URL), sceneFactory = null, catalog = SCENE_CATALOG, assetBase = ASSET_BASE,
+    loadRuntime = (attempt) => import(retryUrl(RUNTIME_URL, attempt)),
+    loadScene = (attempt) => import(retryUrl('./RangeScene.js', attempt)),
+    retryDelaysMs = RUNTIME_RETRY_MS, cooldownMs = RUNTIME_COOLDOWN_MS, sceneFactory = null, catalog = SCENE_CATALOG, assetBase = ASSET_BASE,
     makeCanvas = defaultCanvas } = {}) {
     this.mode = mode;
     this.forcedViewId = forcedViewId;
@@ -86,6 +96,12 @@ export class RangePresentation {
     this.catalog = catalog;
     this.assetBase = assetBase;
     this._loadRuntime = loadRuntime;
+    this._loadScene = loadScene;
+    this._retryDelaysMs = retryDelaysMs;
+    this._cooldownMs = cooldownMs;
+    this._runtimeRetryAt = null; // ms: a failed download is tried again then
+    this._three = null; // the Three.js module, once downloaded
+    this.runtimeAttempts = 0;
     this._sceneFactory = sceneFactory;
     this._makeCanvas = makeCanvas;
     this.exportMode = false;
@@ -238,20 +254,44 @@ export class RangePresentation {
 
   async _ensureRuntime() {
     if (this.runtimeState !== 'idle') return;
+    const recovering = this._runtimeRetryAt != null;
     this.runtimeState = 'loading';
+    this._runtimeRetryAt = null;
+    let downloaded = false;
     try {
       if (this._sceneFactory) this.scene = await this._sceneFactory();
       else {
-        const THREE = await this._loadRuntime();
-        const { RangeScene } = await import('./RangeScene.js');
+        const [THREE, { RangeScene }] = await this._downloadRuntime();
+        downloaded = true;
         this.scene = new RangeScene({ THREE, residency: this.residency, budget: this.budget, diag: this.diag });
       }
       this.runtimeState = 'ready';
+      if (recovering) this._availabilityChanged();
     } catch (err) {
       this.runtimeState = 'failed';
       this.reason = `runtime-unavailable: ${err?.message || err}`;
+      // Only a failed download is worth another try; a renderer that could
+      // not start (no WebGL2) would fail the same way again.
+      if (!this._sceneFactory && !downloaded) this._runtimeRetryAt = Date.now() + this._cooldownMs;
       this._availabilityChanged();
       console.warn('[range v2] renderer unavailable; legacy Range continues', err);
+    }
+  }
+
+  /** The Three.js bundle and the RangeScene module, each download tried
+   *  again after the RUNTIME_RETRY_MS waits before the load gives up. A
+   *  module that already arrived is kept, never fetched a second time. */
+  async _downloadRuntime() {
+    for (let i = 0; ; i++) {
+      const attempt = this.runtimeAttempts++;
+      try {
+        this._three ||= await this._loadRuntime(attempt);
+        return [this._three, await this._loadScene(attempt)];
+      } catch (err) {
+        if (i >= this._retryDelaysMs.length) throw err;
+        console.warn(`[range v2] renderer download failed (attempt ${attempt + 1}); retrying`, err);
+        await new Promise((r) => setTimeout(r, this._retryDelaysMs[i]));
+      }
     }
   }
 
@@ -452,6 +492,7 @@ export class RangePresentation {
     this.incomingViewId = null;
     this.frame = null;
     if (!this.enabled) { this.reason = 'legacy-mode'; return false; }
+    if (this.runtimeState === 'failed' && this._runtimeRetryAt != null && Date.now() >= this._runtimeRetryAt) this.runtimeState = 'idle';
     if (this.runtimeState === 'idle') this._ensureRuntime();
     if (this.runtimeState !== 'ready') { this.reason = this.runtimeState === 'failed' ? this.reason : 'runtime-loading'; return false; }
     const inputs = this.frameInputs;
@@ -891,7 +932,7 @@ export class RangePresentation {
       tourMode: this.tourMode, tour: this.tour ? { durationMs: this.tour.durationMs, heroes: this.tour.heroes, notes: this.tour.notes, meanQualityRatio: this.tour.meanQualityRatio } : null,
       mode: this.mode, active: this.active, reason: this.reason, viewId: this.active ? this.viewId : null,
       forcedCandidate: !!this.forced?.forcedCandidate, forcedViewId: this.forcedViewId, diag: this.diag,
-      generation: this.generation, runtime: this.runtimeState, arrival: this.arrival, incomingFade: this.incomingFade, incomingViewId: this.active ? this.incomingViewId : null, seamP: this.seamP ?? null,
+      generation: this.generation, runtime: this.runtimeState, runtimeAttempts: this.runtimeAttempts, arrival: this.arrival, incomingFade: this.incomingFade, incomingViewId: this.active ? this.incomingViewId : null, seamP: this.seamP ?? null,
       failures: Object.fromEntries(this.failures), deferred: [...this.deferred.keys()], frameId: this.frameId, progress01: this.frame?.progress01 ?? null,
       scene: this.scene?.snapshot?.() || null, residency: this.residency?.snapshot?.() || null,
       narrative: this.frame?.narrative || null,
