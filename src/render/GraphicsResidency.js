@@ -13,6 +13,14 @@
 // instead of publishing it. Every resource is released through exactly one
 // owner, and release is idempotent.
 //
+// A reservation carries an opaque identity: commit() and releaseReservation()
+// act only on the exact reservation they were handed, so a late commit for a
+// key that was released and reserved again disposes its stale resource
+// instead of publishing over (or deleting) the newer reservation. retain()
+// is a reference-counted hold that blocks pressure eviction for as long as
+// a dependent (a prepared view on its material) lives; explicit release,
+// context loss and generation cancellation still release it.
+//
 // These are ownership estimates, not browser process memory or exact GPU
 // residency; driver overhead needs device observation.
 
@@ -53,6 +61,7 @@ export class GraphicsResidency {
     this.cancelled = new Set();
     this.tick = 0;
     this.denials = 0;
+    this.nextId = 0;
     this.resetPeak();
   }
 
@@ -90,10 +99,12 @@ export class GraphicsResidency {
   /** Bytes eviction could free right now without touching `protect`. */
   _evictable(protect) {
     let s = 0;
-    for (const [k, e] of this.entries) {
-      if (e.state === 'live' && e.evictable && !this.pinned.has(k) && !protect.has(k)) s += e.bytes;
-    }
+    for (const [k, e] of this.entries) if (this._canEvict(k, e, protect)) s += e.bytes;
     return s;
+  }
+
+  _canEvict(k, e, protect) {
+    return e.state === 'live' && e.evictable && !e.retains && !this.pinned.has(k) && !protect.has(k);
   }
 
   /**
@@ -112,15 +123,16 @@ export class GraphicsResidency {
     while (this.usedBytes + want > this.budgetBytes) {
       let victim = null;
       for (const [k, e] of this.entries) {
-        if (e.state !== 'live' || !e.evictable || this.pinned.has(k) || keep.has(k)) continue;
+        if (!this._canEvict(k, e, keep)) continue;
         if (!victim || e.used < victim[1].used) victim = [k, e];
       }
       this.release(victim[0]);
     }
-    const entry = { key, bytes: want, owner: owner || 'unknown', generation, evictable, state: 'pending', used: ++this.tick, resource: null, dispose: null };
+    const id = ++this.nextId;
+    const entry = { key, id, bytes: want, owner: owner || 'unknown', generation, evictable, state: 'pending', used: ++this.tick, resource: null, dispose: null, retains: 0 };
     this.entries.set(key, entry);
     this._notePeak();
-    return { key, bytes: want, owner: entry.owner, generation };
+    return { key, id, bytes: want, owner: entry.owner, generation };
   }
 
   /** Whether `bytes` could be reserved now (evicting what may be evicted). */
@@ -139,14 +151,22 @@ export class GraphicsResidency {
     this.release(key);
     const want = Math.max(0, Math.ceil(Number(bytes) || 0));
     if (this.usedBytes + want > this.budgetBytes) this.overcommits = (this.overcommits || 0) + 1;
-    this.entries.set(key, { key, bytes: want, owner: owner || 'unknown', generation, evictable: !!evictable, state: 'live', used: ++this.tick, resource, dispose });
+    this.entries.set(key, { key, id: ++this.nextId, bytes: want, owner: owner || 'unknown', generation, evictable: !!evictable, state: 'live', used: ++this.tick, resource, dispose, retains: 0 });
     this._notePeak();
   }
 
-  /** Pending -> live. Returns false (and disposes `resource`) when the
-   *  reservation was cancelled or released meanwhile. */
-  commit(reservation, resource, dispose = null) {
+  /** The entry this exact reservation still owns, or undefined. */
+  _own(reservation) {
     const e = reservation && this.entries.get(reservation.key);
+    return e && (reservation.id === undefined || e.id === reservation.id) ? e : undefined;
+  }
+
+  /** Pending -> live. Returns false (and disposes `resource`) when the
+   *  reservation was cancelled or released meanwhile -- including when its
+   *  key has since been reserved again by someone else, whose reservation
+   *  is left untouched. */
+  commit(reservation, resource, dispose = null) {
+    const e = this._own(reservation);
     if (!e || e.state !== 'pending' || this.cancelled.has(e.generation)) {
       if (e && e.state === 'pending') this.entries.delete(e.key);
       try { dispose?.(resource); } catch { /* disposal must not throw into the caller */ }
@@ -157,6 +177,29 @@ export class GraphicsResidency {
     e.dispose = dispose;
     e.used = ++this.tick;
     return true;
+  }
+
+  /** Release what one reservation owns (pending or committed), and nothing
+   *  else: a newer reservation of the same key is left alone. Idempotent;
+   *  true when something was released. For asynchronous cleanup. */
+  releaseReservation(reservation) {
+    return this._own(reservation) ? this.release(reservation.key) : false;
+  }
+
+  /** Hold `key` against pressure eviction until the returned function is
+   *  called (reference counted, independent of pin()). Null when the key is
+   *  not live. The release function is idempotent and affects only the
+   *  exact entry retained, never a later entry under the same key. */
+  retain(key) {
+    const e = this.entries.get(key);
+    if (!e || e.state !== 'live') return null;
+    e.retains++;
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      if (e.retains > 0) e.retains--;
+    };
   }
 
   /** Drop a charge for temporary bytes that no longer have an owner. */

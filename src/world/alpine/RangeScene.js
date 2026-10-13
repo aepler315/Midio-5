@@ -642,6 +642,8 @@ export class RangeScene {
       let surface, geos, material, depthMaterial, ownershipMaterials = null, horizon = null, forest, stageGL, featureMaterial, actors;
       let windowWorker = null, initialWindow = null, workerKey = null, windowReservation = null;
       const featureGeometries = {};
+      // This preparation's hold on its material pack (see _acquireMaterial).
+      const materialOwner = { viewId: view.id };
       const stale = () => {
         if (this.contextEpoch !== epoch) throw new RangeAssetError('context-lost', `GPU context changed while preparing ${view.id}`);
         return signal?.aborted || !isCurrent(generation);
@@ -654,7 +656,7 @@ export class RangeScene {
         // The verified material pack comes first: its rules place the trees,
         // which are placed on the CPU (a stable lattice) so their instance
         // buffers are counted in the same GPU reservation.
-        mat = await this._acquireMaterial(view, { baseUrl, signal });
+        mat = await this._acquireMaterial(view, { baseUrl, signal, owner: materialOwner });
         if (stale()) throw new RangeAssetError('stale', `stale ${view.id}`);
         const rules = { ...mat.pack.manifest.rules, ...(view.materialRules || {}) };
         const waterCheck = validateWaterRules(rules);
@@ -842,7 +844,7 @@ export class RangeScene {
           forest, stageGL, featureGeometries, featureMaterial,
           stats: { ...geos.stats, trees: forest.counts, featureBytes: featureBudgetBytes }, gpuKey, cpuKey: cpu.key,
           giantLayout: giantLayout(cpu.data, view, [uniforms.uHeightRange.value.x, uniforms.uHeightRange.value.y], waterLevelM),
-          rules, waterLevelM, mirrorLevelM: mirrorLevelFor(cpu.data, waterLevelM), materialKey: mat.key, actors, actorRoutes: routes,
+          rules, waterLevelM, mirrorLevelM: mirrorLevelFor(cpu.data, waterLevelM), materialKey: mat.key, materialOwner, actors, actorRoutes: routes,
         };
         if (windowWorker) {
           prepared.windowWorker = windowWorker;
@@ -871,7 +873,7 @@ export class RangeScene {
           if (workerKey) this.residency?.release(workerKey);
           if (!this.residency) windowWorker?.dispose();
           if (res) this.residency.release(res.key);
-          if (mat) this._releaseMaterial(view.id);
+          if (mat) this._releaseMaterial(view.id, materialOwner);
           // The decoded terrain is only worth its ledger charge to a view
           // that publishes.
           this.residency?.release(cpu.key);
@@ -904,8 +906,11 @@ export class RangeScene {
     if (this.prepared.get(viewId) === p) {
       this.prepared.delete(viewId);
       this.residency?.release(p.cpuKey);
-      this._releaseMaterial(viewId);
+      if (!p.materialOwner) this._releaseMaterial(viewId);
     }
+    // Only this preparation's own hold: a replacement under the same view
+    // id keeps its material.
+    if (p.materialOwner) this._releaseMaterial(viewId, p.materialOwner);
     this._disposePrepared(p);
   }
 
@@ -968,44 +973,149 @@ export class RangeScene {
 
   /** One GPU copy per material pack, shared by the views that use it. Its
    *  declared footprint is reserved before any image is decoded, and views
-   *  that ask for the same pack concurrently share one load. */
-  async _acquireMaterial(view, { baseUrl, signal }) {
+   *  that ask for the same pack concurrently share one load.
+   *
+   *  Ownership: each consumer passes an `owner` token (a preparation). The
+   *  token is recorded as a user and holds a ledger retention lease, so a
+   *  pack a cached view still draws is never evicted under pressure. A
+   *  cache hit must be the ledger's live resource; an entry the ledger
+   *  released is gone from the cache, and its remaining users are retired
+   *  rather than left drawing disposed textures. Cancelling one consumer
+   *  never cancels the shared fetch for the others; the fetch aborts when
+   *  no consumer is left, and a late completion of an abandoned load never
+   *  replaces a newer one. */
+  async _acquireMaterial(view, { baseUrl, signal, owner = null } = {}) {
     const url = new URL(view.materialManifestUrl, baseUrl).href;
-    const hit = this.materials.get(url);
-    if (hit) { hit.users.add(view.id); return hit; }
-    let inflight = this.materialLoads.get(url);
-    if (!inflight) {
-      inflight = (async () => {
-        let res = null;
-        const pack = await loadMaterialPack(url, {
-          signal, expectSha256: view.materialManifestSha256 || null,
-          onManifest: (manifest) => {
-            res = this.residency?.reserve({ key: `range:material:${manifest.id}`, bytes: materialGpuBytes(manifest), owner: 'range-material', generation: 0 }) || null;
-            if (this.residency && !res) throw new RangeAssetError('budget', `no room for material ${manifest.id}`);
-          },
-        }).catch((err) => { if (res) this.residency.release(res.key); throw err; });
-        const textures = createMaterialTextures(this.THREE, pack);
-        const entry = { url, pack, textures, key: `range:material:${pack.manifest.id}`, users: new Set() };
-        const dispose = () => { textures.dispose(); for (const img of pack.images.values()) img.close?.(); };
-        if (res && !this.residency.commit(res, entry, dispose)) throw new RangeAssetError('stale', `material ${pack.manifest.id} released while loading`);
-        this.materials.set(url, entry);
-        return entry;
-      })();
-      this.materialLoads.set(url, inflight);
-      inflight.finally(() => this.materialLoads.delete(url)).catch(() => {});
+    const token = owner || { viewId: view.id };
+    // A finished load can be released by ledger pressure before this
+    // continuation runs; look again, a bounded number of times.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (signal?.aborted) throw new RangeAssetError('aborted', `material for ${view.id} aborted`);
+      const hit = this._liveMaterial(url);
+      if (hit) return this._adoptMaterial(hit, view.id, token);
+      const load = this.materialLoads.get(url) || this._startMaterialLoad(url, view);
+      const entry = await this._awaitMaterialLoad(load, signal, view.id);
+      if (this._liveMaterial(url) === entry) return this._adoptMaterial(entry, view.id, token);
     }
-    const entry = await inflight;
-    entry.users.add(view.id);
+    throw new RangeAssetError('budget', `material for ${view.id} was released while loading`);
+  }
+
+  /** The cached pack at `url`, only while the ledger still owns it. */
+  _liveMaterial(url) {
+    const entry = this.materials.get(url);
+    if (!entry) return null;
+    if (entry.dead || (this.residency && this.residency.get(entry.key) !== entry)) {
+      this.materials.delete(url);
+      return null;
+    }
     return entry;
   }
 
-  _releaseMaterial(viewId) {
-    for (const [url, m] of this.materials) {
-      m.users.delete(viewId);
+  _adoptMaterial(entry, viewId, token) {
+    if (!entry.users.has(token)) {
+      entry.users.set(token, viewId);
+      token.lease = this.residency?.retain(entry.key) || null;
+    }
+    return entry;
+  }
+
+  _startMaterialLoad(url, view) {
+    const controller = new AbortController();
+    const load = { url, controller, consumers: 0, settled: false, closed: false, res: null };
+    load.promise = (async () => {
+      const pack = await loadMaterialPack(url, {
+        signal: controller.signal, expectSha256: view.materialManifestSha256 || null,
+        onManifest: (manifest) => {
+          if (load.closed) throw new RangeAssetError('aborted', `material ${manifest.id} abandoned`);
+          load.res = this.residency?.reserve({ key: `range:material:${manifest.id}`, bytes: materialGpuBytes(manifest), owner: 'range-material', generation: 0 }) || null;
+          if (this.residency && !load.res) throw new RangeAssetError('budget', `no room for material ${manifest.id}`);
+        },
+      }).catch((err) => { if (load.res) this.residency.releaseReservation(load.res); throw err; });
+      const textures = createMaterialTextures(this.THREE, pack);
+      const entry = { url, pack, textures, key: `range:material:${pack.manifest.id}`, users: new Map(), reservation: load.res, dead: false };
+      entry.dispose = () => {
+        if (entry.dead) return;
+        entry.dead = true;
+        textures.dispose();
+        for (const img of pack.images.values()) img.close?.();
+        if (this.materials.get(url) === entry) this.materials.delete(url);
+        // Released by the ledger (explicitly or by a cancellation) while
+        // views still use it: those views go too, never drawing dead
+        // textures. Each retirement is matched to its own preparation.
+        for (const token of [...entry.users.keys()]) this._retireMaterialUser(entry, token);
+      };
+      if (load.closed) {
+        if (load.res) this.residency.releaseReservation(load.res);
+        entry.dispose();
+        throw new RangeAssetError('aborted', `material ${pack.manifest.id} abandoned while loading`);
+      }
+      if (load.res && !this.residency.commit(load.res, entry, entry.dispose)) {
+        throw new RangeAssetError('stale', `material ${pack.manifest.id} released while loading`);
+      }
+      this.materials.set(url, entry);
+      return entry;
+    })();
+    load.promise.then(() => { load.settled = true; }, () => { load.settled = true; });
+    this.materialLoads.set(url, load);
+    load.promise.finally(() => { if (this.materialLoads.get(url) === load) this.materialLoads.delete(url); }).catch(() => {});
+    return load;
+  }
+
+  /** One consumer's wait on a shared load. Its own abort rejects only this
+   *  wait; the last consumer to leave an unfinished load abandons it. */
+  _awaitMaterialLoad(load, signal, viewId) {
+    if (signal?.aborted) return Promise.reject(new RangeAssetError('aborted', `material for ${viewId} aborted`));
+    load.consumers++;
+    let left = false;
+    const leave = () => {
+      if (left) return;
+      left = true;
+      load.consumers--;
+      if (load.consumers === 0 && !load.settled) this._abandonMaterialLoad(load);
+    };
+    return new Promise((resolve, reject) => {
+      const onAbort = () => { leave(); reject(new RangeAssetError('aborted', `material for ${viewId} aborted`)); };
+      signal?.addEventListener?.('abort', onAbort, { once: true });
+      load.promise.then(
+        (entry) => { signal?.removeEventListener?.('abort', onAbort); leave(); resolve(entry); },
+        (err) => { signal?.removeEventListener?.('abort', onAbort); leave(); reject(err); });
+    });
+  }
+
+  _abandonMaterialLoad(load) {
+    load.closed = true;
+    if (this.materialLoads.get(load.url) === load) this.materialLoads.delete(load.url);
+    // Frees the key now, so a new load can reserve it; this load's late
+    // commit then finds a different reservation and disposes its own work.
+    if (load.res) this.residency?.releaseReservation(load.res);
+    try { load.controller.abort(); } catch { /* best effort */ }
+  }
+
+  /** The ledger released `entry` while `token` still used it. */
+  _retireMaterialUser(entry, token) {
+    const viewId = entry.users.get(token);
+    entry.users.delete(token);
+    token.lease?.();
+    token.lease = null;
+    const p = this.prepared?.get(viewId);
+    if (p && p.materialOwner === token) this.release(viewId);
+  }
+
+  /** Return one preparation's hold (`owner`), or with no owner every hold
+   *  under `viewId`. A pack nobody holds is released. */
+  _releaseMaterial(viewId, owner = null) {
+    for (const [url, m] of [...this.materials]) {
+      for (const [token, id] of [...m.users]) {
+        if (owner ? token !== owner : id !== viewId) continue;
+        m.users.delete(token);
+        token.lease?.();
+        token.lease = null;
+      }
       if (!m.users.size) {
-        this.materials.delete(url);
-        if (this.residency) this.residency.release(m.key);
-        else m.textures.dispose();
+        if (this.materials.get(url) === m) this.materials.delete(url);
+        if (this.residency) {
+          if (!this.residency.releaseReservation(m.reservation ?? { key: m.key })) m.dispose?.();
+        } else m.dispose ? m.dispose() : m.textures.dispose();
       }
     }
   }
@@ -1038,7 +1148,7 @@ export class RangeScene {
     this.residency?.release(p.gpuKey); // disposes via the committed dispose
     this.residency?.release(p.cpuKey);
     if (!this.residency) this._disposePrepared(p);
-    this._releaseMaterial(viewId);
+    this._releaseMaterial(viewId, p.materialOwner || null);
   }
 
   /** Camera for this frame: the view's rail pose, projected onto the whole
