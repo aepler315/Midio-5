@@ -31,6 +31,8 @@ class PresentingRenderer {
     const scene = this.canvasRenderer;
     scene.canvas = source; scene.ctx = source.getContext('2d');
     this.inner.presentationPixelated = this.output.presentation.pixelated;
+    const range = this.inner.rangePresentation;
+    if (range) range.pixelated = !!this.output.presentation.pixelated;
     try { this.inner.draw(sim, alpha); }
     catch (err) { this.output.failFrame('scene-draw'); throw err; }
     const result = this.output.finishFrame();

@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { REAL_BIOMES } from './landscape-fixtures.mjs';
 
+/** ?rangeDebug values (RangeScene TERRAIN_DEBUG_MODES). */
+export const DEBUG_VIEWS = Object.freeze(['masks', 'slope', 'albedo', 'fill', 'key', 'roughness', 'specular', 'sun']);
 export const DEFAULT_SETTINGS = Object.freeze({ width: 640, height: 360, seed: 315, quality: 0,
   view: 'teton-jackson-lake', biome: 'CONIFER', fps: 12, mode: 'sparse', intervalMs: 10000 });
 const integer = (n, min, max, label) => assert.ok(Number.isInteger(n) && n >= min && n <= max, `invalid ${label}`);
@@ -13,7 +15,7 @@ const keys = (obj, allowed, label) => {
 export function normalizeManifest(value) {
   keys(value, ['version', 'settings', 'songs'], 'manifest');
   assert.equal(value.version, 1, 'manifest version must be 1');
-  keys(value.settings || {}, [...Object.keys(DEFAULT_SETTINGS), 'presentation', 'startMs'], 'settings');
+  keys(value.settings || {}, [...Object.keys(DEFAULT_SETTINGS), 'presentation', 'startMs', 'debug'], 'settings');
   const settings = { ...DEFAULT_SETTINGS, ...value.settings };
   if (settings.presentation != null) {
     const p = settings.presentation;
@@ -24,6 +26,15 @@ export function normalizeManifest(value) {
     assert.ok(['range32', 'rgb332'].includes(p.palette), 'invalid palette');
     assert.ok([0, .35, 1].includes(p.dither), 'invalid dither');
     assert.ok(['fit', 'integer'].includes(p.scaling), 'invalid scaling');
+  }
+  if (settings.debug != null) {
+    // Diagnostic renders (Natural-rendering Task 0): existing developer URL
+    // switches, recorded in the settings so a comparison must match them.
+    const d = settings.debug;
+    keys(d, ['rangeDebug', 'forestDebug', 'rangeMsaa'], 'debug');
+    if (d.rangeDebug != null) assert.ok(DEBUG_VIEWS.includes(d.rangeDebug), 'invalid debug.rangeDebug');
+    if (d.forestDebug != null) assert.ok([0, 1].includes(d.forestDebug), 'invalid debug.forestDebug');
+    if (d.rangeMsaa != null) assert.ok([0, 2, 4].includes(d.rangeMsaa), 'invalid debug.rangeMsaa');
   }
   for (const key of ['width', 'height']) { integer(settings[key], 64, 3840, key); assert.equal(settings[key] % 2, 0, `${key} must be even`); }
   integer(settings.seed, 0, 0xffffffff, 'seed'); integer(settings.quality, 0, 3, 'quality');

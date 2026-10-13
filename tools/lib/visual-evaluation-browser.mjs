@@ -35,6 +35,7 @@ export async function openEvaluationSong(browser, { url, audioPath, settings, di
       rangeRenderer: 'v2', rangeView: settings.view, seed: settings.seed, perf: 'high' })) {
       if (value != null) entry.searchParams.set(key, value);
     }
+    for (const [key, value] of Object.entries(settings.debug || {})) if (value != null) entry.searchParams.set(key, value);
     await page.goto(entry.href);
     await page.locator('#titleSettings').evaluate(node => { node.open = true; });
     const lyrics = page.locator('#lyricGroundingBtn');
@@ -74,6 +75,9 @@ export async function renderEvaluationFrame(page, point, settings) {
     if (smw.perfLevel !== settings.quality) throw new Error('quality drift');
     if (state.mode !== 'v2' || !state.active || state.runtime !== 'ready') throw new Error(`Range v2 inactive: ${JSON.stringify(state)}`);
     if (settings.view && state.viewId !== settings.view) throw new Error(`wrong view ${state.viewId}`);
+    // The rung the scene actually drew with, not only the governor's value.
+    const rangeFrame = smw.sim.biomes.rangePresentation?.frame;
+    if (rangeFrame && (rangeFrame.qualityLevel ?? 0) !== settings.quality) throw new Error(`effective quality ${rangeFrame.qualityLevel} != ${settings.quality}`);
     if (!point.save) return null;
     const canvas = document.querySelector('#stage');
     const thumb = document.createElement('canvas'); thumb.width = 64; thumb.height = 36;
@@ -88,6 +92,19 @@ export async function renderEvaluationFrame(page, point, settings) {
         land: frame?.music ?? null, sectionId: frame?.sectionId ?? null, motifId: frame?.motifId ?? null },
       presentation: smw.presentationDiagnostics, requestedPresentation: settings.presentation ?? null,
       output: { width: canvas.width, height: canvas.height }, dpr: devicePixelRatio,
+      // Provenance of the scenic pixels: target size, multisampling and its
+      // reason, drawing buffer, the rung's effects and the exposure used.
+      render: (() => {
+        const presentation = sim.biomes.rangePresentation, scene = presentation?.scene;
+        const prepared = scene?.prepared?.get?.(state.viewId);
+        return { scene: scene?.renderDiagnostics?.() ?? null, qualityLevel: frame?.qualityLevel ?? null,
+          scenicViewport: frame?.scenicViewport ? { backingWidth: frame.scenicViewport.backingWidth, backingHeight: frame.scenicViewport.backingHeight,
+            logicalWidth: frame.scenicViewport.logicalWidth, logicalHeight: frame.scenicViewport.logicalHeight, overscanPx: frame.scenicViewport.overscanPx ?? 0,
+            pixelRatio: frame.scenicViewport.pixelRatio ?? null } : null,
+          exposure: prepared?.uniforms?.uExposure?.value ?? null, lightDir: prepared?.uniforms?.uLightDir?.value?.toArray?.() ?? null,
+          cameraPos: prepared?.uniforms?.uCameraPos?.value?.toArray?.() ?? null, horizonSize: prepared?.uniforms?.uHorizonSize?.value?.toArray?.() ?? null, forestKeep: prepared?.uniforms?.uForestKeep?.value ?? null,
+          mirror: prepared?.uniforms?.uMirrorAmount?.value ?? null, shafts: !!scene?.shafts, trees: prepared?.stats?.trees ?? null };
+      })(),
       generation: smw.generation, seed: smw.songSeed };
   }, { point, settings });
 }

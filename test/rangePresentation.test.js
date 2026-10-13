@@ -99,6 +99,22 @@ test('ordinary v2 ocean remains behind every terrain partition without needing a
   m.dispose();
 });
 
+test('an inland catalog view drops the legacy sea strip; an explicit sea horizon keeps it behind the terrain', () => {
+  for (const [view, drawn] of [[{ id: 'teton-jackson-lake' }, false], [{ id: 'coast', seaHorizon: true }, true]]) {
+    const { m, calls } = manager();
+    m._activeWithdrawal = () => 0;
+    m._activeTsunami = () => null;
+    const pres = fakePresentation();
+    pres.captionViewFor = () => view;
+    m.rangePresentation = pres;
+    pres.drawPartition = (ctx, pass) => { calls.push(`gpu:${pass}`); return true; };
+    m.draw(anyCtx(), { width: 1408, height: 848 }, 0, 0, null, 1, null, groundView);
+    assert.equal(calls.includes('_drawOcean'), drawn, view.id);
+    if (drawn) for (const pass of ['far', 'mid', 'near']) assert.ok(calls.indexOf('_drawOcean') < calls.indexOf(`gpu:${pass}`));
+    m.dispose();
+  }
+});
+
 test('glacial inland pilot suppresses distant sea throughout a biome handoff', () => {
   const { m, calls } = manager();
   m.rangePresentation = fakePresentation();

@@ -15,6 +15,7 @@ import { GUST_FRONTS, GUST_SWEEP_SEC } from './Gust.js';
 
 import { MIST_GLSL } from './RangeAtmosphere.js';
 import { ACTOR_GLSL, actorUniforms } from './ActorsGL.js';
+import { buildConiferAsset, familyFor, variantFor, FOREST_FAMILIES, FOREST_VARIANTS } from './ForestSpeciesAssets.js';
 
 const GUST_ATTACK_SEC = 0.7;
 const GUST_DECAY_SEC = 2.4;
@@ -96,6 +97,7 @@ const MESH_VERT = /* glsl */`
   in vec4 aBranch;
   out vec4 vBranch;
   out vec3 vNormal;
+  out float vOcc;
   void main() {
     // Hidden trees avoid all profile, wind and gust work in both passes.
     if (iVar.y > uForestKeep || hiddenByGlacier()) {
@@ -104,7 +106,10 @@ const MESH_VERT = /* glsl */`
     vec3 root = rootOf();
     float base = crownBase(iVar.x, iVar.y);
     float y01 = aBranch.w > .5 ? base + (1.0 - base) * position.y : position.y;
-    float angle = 6.283185 * fract(sin(iVar.y * 127.1 + aBranch.x * 311.7) * 43758.5453);
+    // One rotation per tree keeps the authored spacing between sprays;
+    // each branch then swings a little on its own.
+    float angle = 6.283185 * fract(sin(iVar.y * 127.1) * 43758.5453)
+      + (fract(sin(iVar.y * 91.7 + aBranch.x * 311.7) * 43758.5453) - .5) * .7 * aBranch.w;
     vec2 radial = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * position.xz;
     float jitter = mix(.85, 1.15, fract(sin(iVar.y * 269.5 + aBranch.x * 183.3) * 43758.5453));
     float side = radial.x < 0.0 ? -1.0 : 1.0;
@@ -116,8 +121,12 @@ const MESH_VERT = /* glsl */`
     vLocal = vec2(position.x, y01);
     vVar = iVar.x; vId = iVar.y;
     vec2 nr = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * normal.xz;
-    vNormal = normalize(vec3(nr.x, aBranch.w > .5 ? .35 : .005, nr.y));
+    vNormal = normalize(vec3(nr.x, aBranch.w > .5 ? normal.y : .005, nr.y));
     vBranch = aBranch;
+    // Crown self-occlusion: foliage near the stem and low in the crown sits
+    // inside the canopy and sees less sky and sun than the outer sprays.
+    float outer = smoothstep(.05, .85, length(position.xz));
+    vOcc = aBranch.w > .5 ? mix(.5, 1.0, outer) * mix(.82, 1.0, smoothstep(.1, .9, position.y)) : .75;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   }
 `;
@@ -179,6 +188,8 @@ const SHADE = /* glsl */`
   ${MIST_GLSL}
   ${STORM_GLSL}
   vec3 tonemap(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+  // Crown self-occlusion of the fragment being shaded (1 = open).
+  float gTreeOcc = 1.0;
   vec4 shadeTree(vec3 n, vec3 world, float core) {
     float dist = length(world - uCameraPos);
     vec3 base = mix(pForestNear, pForestFar, smoothstep(1500.0, 12000.0, dist));
@@ -198,7 +209,7 @@ const SHADE = /* glsl */`
     float wrap = 0.3;
     float key = max((dot(n, uLightDir) + wrap) / (1.0 + wrap), 0.0);
     vec3 hemi = mix(uSkyHorizon * 0.55, uSkyZenith, 0.5 + 0.5 * n.y) * uAmbientScale;
-    vec3 lit = base * (hemi * (0.55 + 0.45 * core) + uLightColor * key);
+    vec3 lit = base * (hemi * (0.55 + 0.45 * core) * gTreeOcc + uLightColor * key * mix(.6, 1.0, gTreeOcc));
     lit += base * actorLight(world, n);
     float giantShade = broshiShadow(world);
     lit *= 1.0 - giantShade * .78;
@@ -234,11 +245,12 @@ const SHADE = /* glsl */`
 const MESH_FRAG = /* glsl */`
   precision highp float;
   uniform vec3 uCameraPos;
-  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vNormal; in vec4 vBranch;
+  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vNormal; in vec4 vBranch; in float vOcc;
   out vec4 outColor;
   ${SHADE}
   MESH_COVERAGE
   void main() {
+    gTreeOcc = vOcc;
     float cov = meshCoverage();
     #ifdef FOREST_CORE
       if (cov < 254.5 / 255.0) discard;
@@ -349,54 +361,47 @@ const MESH_COVERAGE = /* glsl */`
   float meshCoverage() {
     vec3 n = normalize(vNormal), eye = normalize(uCameraPos - vWorld);
     float facing = dot(n, eye);
-    float edge = clamp(abs(facing) / max(fwidth(facing), .000001), 0.0, 1.0);
+    // The trunk's silhouette fades where it turns edge-on. Foliage sprays
+    // are thin cards: their outline is the ragged contour below instead.
+    float edge = mix(clamp(abs(facing) / max(fwidth(facing), .000001), 0.0, 1.0), 1.0, vBranch.w);
     float phase = vBranch.y * 6.283185 * 12.0 + vBranch.x * 13.0 + vId * 23.0;
     float detail = 1.0 - smoothstep(.25, .5, fwidth(phase) / 6.283185);
-    float cut = 1.0 - .14 * detail * (.5 + .5 * sin(phase));
+    // Needle tufts: an irregular serrated edge (two incommensurate
+    // periods), deeper on the sprays than on the trunk.
+    float tuft = (.5 + .5 * sin(phase)) * (.55 + .45 * sin(phase * .37 + vBranch.x * 29.0 + vId * 7.0));
+    float cut = 1.0 - mix(.14, .26, vBranch.w) * detail * tuft;
     float fringe = clamp(.5 + (cut - vBranch.z) / max(fwidth(vBranch.z), .000001), 0.0, 1.0);
     return edge * mix(1.0, fringe, vBranch.w);
   }
 `;
 
-/** Indexed star whorls; the vertex shader maps these coordinates to each species. */
-export function coniferGeometry(THREE, { lod = 1 } = {}) {
-  const whorls = lod === 0 ? 7 : 5, spokes = lod === 0 ? 6 : 5;
-  const pos = [], nor = [], branch = [], indices = [];
-  const vertex = (x, y, z, nx, ny, nz, w, s, tip, part) => {
-    const i = pos.length / 3, l = Math.hypot(nx, ny, nz);
-    pos.push(x, y, z); nor.push(nx / l, ny / l, nz / l); branch.push(w, s, tip, part); return i;
-  };
-  // The taper reaches a thin leader above the last foliage whorl.
-  for (let k = 0; k < 2; k++) for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3, x = Math.cos(a), z = Math.sin(a);
-    vertex(x, k, z, x, .005, z, 0, i / 6, 0, 0);
-  }
-  for (let i = 0; i < 6; i++) {
-    const j = (i + 1) % 6; indices.push(i, i + 6, j, j, i + 6, j + 6);
-  }
-  for (let k = 0; k < whorls; k++) {
-    const w = k / (whorls - 1), droop = .85 * .89 / (whorls - 1);
-    const y = droop + .02 + (.94 - droop - .02) * w;
-    const centre = vertex(0, Math.min(.98, y + .045), 0, 0, 1, 0, w, 0, 0, 1);
-    const start = pos.length / 3;
-    for (let i = 0; i < spokes * 2; i++) {
-      const tip = i % 2 === 0 ? 1 : .35, a = i * Math.PI / spokes;
-      const x = Math.cos(a), z = Math.sin(a);
-      vertex(x * tip, y - droop * tip, z * tip, x, .35, z, w, i / (spokes * 2), tip, 1);
-    }
-    for (let i = 0; i < spokes * 2; i++) indices.push(centre, start + (i + 1) % (spokes * 2), start + i);
-  }
+/** A near conifer asset (ForestSpeciesAssets.js) as indexed geometry; the
+ *  vertex shader maps its coordinates to each tree's species and size. */
+export function coniferGeometry(THREE, { lod = 1, family = 1, variant = 0 } = {}) {
+  const a = buildConiferAsset({ family, variant, lod });
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  geo.setAttribute('aBranch', new THREE.Float32BufferAttribute(branch, 4));
-  geo.setIndex(indices);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(a.position, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(a.normal, 3));
+  geo.setAttribute('aBranch', new THREE.Float32BufferAttribute(a.branch, 4));
+  geo.setIndex(new THREE.BufferAttribute(a.index, 1));
+  geo.userData.asset = a.stats;
   return geo;
 }
 
 export function billboardGeometry(THREE) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
+  return geo;
+}
+
+/** A second representation of an instanced batch: the same per-instance
+ *  attributes (no extra bytes, same trees) over another base asset. */
+function reinstanced(THREE, base, source) {
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.index = base.index;
+  for (const [k, v] of Object.entries(base.attributes)) geo.setAttribute(k, v);
+  for (const k of ['iPos', 'iSize', 'iVar']) geo.setAttribute(k, source.attributes[k]);
+  geo.instanceCount = source.instanceCount;
   return geo;
 }
 
@@ -463,47 +468,99 @@ export function createForest(THREE, placed, uniforms, { partitioned = true, fore
     }
   }
   for (const m of Object.values(materials)) m.side = THREE.DoubleSide;
-  const baseDetail = coniferGeometry(THREE, { lod: 0 }), baseMesh = coniferGeometry(THREE), baseBoard = billboardGeometry(THREE);
+  // Base assets are built only for the (lod, family, variant) batches a
+  // forest actually uses, and shared by every instance batch of that kind.
+  const bases = new Map();
+  const assetFor = (lod, family, variant) => {
+    const key = `${lod}:${family}:${variant}`;
+    if (!bases.has(key)) bases.set(key, coniferGeometry(THREE, { lod, family, variant }));
+    return bases.get(key);
+  };
+  const baseBoard = billboardGeometry(THREE);
   const byBand = { far: [], mid: [], near: [] }, depth = [], depthByBand = { far: [], mid: [], near: [] }, geos = [];
   const bandName = ['far', 'mid', 'near'];
   let bytes = 0;
   const counts = { meshDetail: 0, mesh: 0, billboard: 0 };
-  for (const [kind, data, base, colorMat, depthMat] of [
-    ['meshDetail', placed.meshDetail || new Float32Array(), baseDetail, materials.mesh, materials.meshDepth],
-    ['mesh', placed.mesh, baseMesh, materials.mesh, materials.meshDepth],
-    ['billboard', placed.billboard, baseBoard, materials.board, materials.boardDepth],
-  ]) {
-    const kept = Array.from({ length: data.length / placed.stride }, (_, i) => i);
-    for (let b = 0; b < 3; b++) {
-      const idx = kept.filter((i) => data[i * placed.stride + 7] === b);
-      if (!idx.length) continue;
-      const { geo, bytes: nb } = instanced(THREE, base, data, placed.stride, idx);
-      geos.push(geo);
-      bytes += nb;
+  const batches = { meshDetail: 0, mesh: 0, billboard: 0 };
+  // nearLod: 'detail' / 'lite' tags the detail ring's two representations
+  // (setNearDetail shows one); null for everything else.
+  const addBatch = (kind, base, data, idx, b, colorMat, depthMat, { from = null, nearLod = null } = {}) => {
+    let geo;
+    if (from) geo = reinstanced(THREE, base, from);
+    else {
+      const built = instanced(THREE, base, data, placed.stride, idx);
+      geo = built.geo;
+      bytes += built.bytes;
       counts[kind] += idx.length;
-      if (partitioned && kind !== 'billboard') {
-        // Instanced objects cannot sort individual trees. Restore their solid
-        // interiors before soft edges, including self-occluding branch skirts.
-        const core = new THREE.Mesh(geo, materials.meshCore); core.frustumCulled = false;
-        const coreDepth = new THREE.Mesh(geo, materials.meshCoreDepth); coreDepth.frustumCulled = false;
-        const bandDepth = new THREE.Mesh(geo, materials.meshCoreDepth); bandDepth.frustumCulled = false;
-        byBand[bandName[b]].push(core); depth.push(coreDepth); depthByBand[bandName[b]].push(bandDepth);
+      batches[kind]++;
+    }
+    geos.push(geo);
+    const tag = (mesh) => { if (nearLod) { mesh.userData.nearLod = nearLod; mesh.visible = nearLod === 'detail'; } return mesh; };
+    if (partitioned && kind !== 'billboard') {
+      // Instanced objects cannot sort individual trees. Restore their solid
+      // interiors before soft edges, including self-occluding branch skirts.
+      const core = tag(new THREE.Mesh(geo, materials.meshCore)); core.frustumCulled = false;
+      const coreDepth = tag(new THREE.Mesh(geo, materials.meshCoreDepth)); coreDepth.frustumCulled = false;
+      const bandDepth = tag(new THREE.Mesh(geo, materials.meshCoreDepth)); bandDepth.frustumCulled = false;
+      byBand[bandName[b]].push(core); depth.push(coreDepth); depthByBand[bandName[b]].push(bandDepth);
+    }
+    const m = tag(new THREE.Mesh(geo, colorMat)); m.frustumCulled = false;
+    if (partitioned) { m.renderOrder = 1; m.layers.set(1); }
+    const d = tag(new THREE.Mesh(geo, depthMat)); d.frustumCulled = false;
+    if (partitioned) d.layers.set(2);
+    byBand[bandName[b]].push(m);
+    depth.push(d);
+    // A second depth mesh (same geometry and material) for the band's own
+    // depth scene: a mesh has one parent scene.
+    const db = tag(new THREE.Mesh(geo, depthMat)); db.frustumCulled = false;
+    if (partitioned) db.layers.set(2);
+    depthByBand[bandName[b]].push(db);
+    return geo;
+  };
+  for (const [kind, data, lod, colorMat, depthMat] of [
+    ['meshDetail', placed.meshDetail || new Float32Array(), 0, materials.mesh, materials.meshDepth],
+    ['mesh', placed.mesh, 1, materials.mesh, materials.meshDepth],
+    ['billboard', placed.billboard, null, materials.board, materials.boardDepth],
+  ]) {
+    const n = data.length / placed.stride;
+    for (let b = 0; b < 3; b++) {
+      if (lod == null) {
+        const idx = [];
+        for (let i = 0; i < n; i++) if (data[i * placed.stride + 7] === b) idx.push(i);
+        if (idx.length) addBatch(kind, baseBoard, data, idx, b, colorMat, depthMat);
+        continue;
       }
-      const m = new THREE.Mesh(geo, colorMat); m.frustumCulled = false;
-      if (partitioned) { m.renderOrder = 1; m.layers.set(1); }
-      const d = new THREE.Mesh(geo, depthMat); d.frustumCulled = false;
-      if (partitioned) d.layers.set(2);
-      byBand[bandName[b]].push(m);
-      depth.push(d);
-      // A second depth mesh (same geometry and material) for the band's own
-      // depth scene: a mesh has one parent scene.
-      const db = new THREE.Mesh(geo, depthMat); db.frustumCulled = false;
-      if (partitioned) db.layers.set(2);
-      depthByBand[bandName[b]].push(db);
+      // One instanced batch per species family and variant: the tree's id
+      // picks its variant, its species the family (never per-frame).
+      const groups = Array.from({ length: FOREST_FAMILIES * FOREST_VARIANTS }, () => []);
+      for (let i = 0; i < n; i++) {
+        const o = i * placed.stride;
+        if (data[o + 7] !== b) continue;
+        groups[familyFor(data[o + 5]) * FOREST_VARIANTS + variantFor(data[o + 6])].push(i);
+      }
+      groups.forEach((idx, g) => {
+        if (!idx.length) return;
+        const family = Math.floor(g / FOREST_VARIANTS), variant = g % FOREST_VARIANTS;
+        if (lod !== 0) { addBatch(kind, assetFor(lod, family, variant), data, idx, b, colorMat, depthMat); return; }
+        const geo = addBatch(kind, assetFor(0, family, variant), data, idx, b, colorMat, depthMat, { nearLod: 'detail' });
+        addBatch(kind, assetFor(1, family, variant), data, idx, b, colorMat, depthMat, { from: geo, nearLod: 'lite' });
+      });
     }
   }
-  return {
-    byBand, depth, depthByBand, bytes, counts, uniforms: u,
-    dispose: () => { for (const g of geos) g.dispose(); baseDetail.dispose(); baseMesh.dispose(); baseBoard.dispose(); for (const m of Object.values(materials)) m.dispose(); },
+  const assets = [...bases.values()].map(g => g.userData.asset);
+  const every = [...Object.values(byBand).flat(), ...depth, ...Object.values(depthByBand).flat()];
+  const forest = {
+    byBand, depth, depthByBand, bytes, counts, batches, assets, uniforms: u, nearDetail: true, shown: true,
+    /** Whether trees draw at all (`shown`) and which detail-ring
+     *  representation does (`nearDetail`: full assets, else the lighter
+     *  ones). Every forest mesh's visibility is decided here, so the two
+     *  representations never draw together. */
+    applyVisibility({ shown = forest.shown, nearDetail = forest.nearDetail } = {}) {
+      forest.shown = !!shown; forest.nearDetail = !!nearDetail;
+      for (const m of every) m.visible = forest.shown && (!m.userData.nearLod || (m.userData.nearLod === 'detail') === forest.nearDetail);
+    },
+    setNearDetail(detail) { forest.applyVisibility({ nearDetail: detail }); },
+    dispose: () => { for (const g of geos) g.dispose(); for (const g of bases.values()) g.dispose(); baseBoard.dispose(); for (const m of Object.values(materials)) m.dispose(); },
   };
+  return forest;
 }

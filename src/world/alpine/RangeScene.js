@@ -3,6 +3,7 @@ import { shaderFailureLog } from '../../render/GraphicsDiagnostics.js';
 import { applyLensFov } from '../../render/CameraLens.js';
 import { giantLayout, giantAmounts, mirrorGiantSpan, aheadOfEye } from './LandscapeGiants.js';
 import { resolveRangeComposition, compositionBars } from './RangeComposition.js';
+import { rangeRenderPolicy, supportedSamples, msaaOverride, sceneTargetBytes, sideTargetBytes, nearerMask } from './RangeRenderPolicy.js';
 // Range v2 GPU scene (plan §6, §7.2). One reusable WebGL2 context, owned
 // here, renders transparent terrain partitions that RangePresentation copies
 // synchronously into the main stage canvas at the existing pass boundaries.
@@ -27,6 +28,8 @@ import { SunShaftGL, SHAFT_KEY, shaftSize, shaftSource } from './SunShaftGL.js';
 import { rangeQuality } from './RangeQuality.js';
 import { hashSeed } from '../../utils/math.js';
 import { createForest } from './ForestGL.js';
+import { forestAssetBytes } from './ForestSpeciesAssets.js';
+import { bakeHorizonAsync, createHorizonTexture, horizonBytes } from './TerrainOcclusion.js';
 import { planTerrainWindow, TourWindowCache } from './TerrainWindow.js';
 import { TerrainWindowWorker, shareTerrainLanes } from './TerrainWindowWorker.js';
 import { buildTerrainGeometry } from './TerrainMesh.js';
@@ -46,6 +49,8 @@ import { ACTOR_IDS, ACTOR_HUES, ACTOR_LOOK, ACTOR_START, actorRoutes, routePosit
 const STORM_ZENITH = { r: .02, g: .026, b: .036 }, STORM_HORIZON = { r: .03, g: .038, b: .05 }, STORM_AIR = { r: .028, g: .036, b: .048 };
 
 const BACKDROP_KEY = 'range:water-backdrop';
+/** ?rangeDebug=<mode> terrain diagnostics (uDebugMask in TerrainMaterial). */
+export const TERRAIN_DEBUG_MODES = Object.freeze({ masks: 1, slope: 2, albedo: 3, fill: 4, key: 5, roughness: 6, specular: 7, sun: 8 });
 
 const COPY_VERT = /* glsl */`
   out vec2 vUv;
@@ -54,13 +59,37 @@ const COPY_VERT = /* glsl */`
     gl_Position = vec4(position.xy, 0.0, 1.0);
   }
 `;
+// With multisampling a silhouette pixel is shared between partitions. The
+// pre-pass records which band owns each sample (uOwn: far, mid, near
+// coverage); a partition is rescaled by the coverage nearer partitions will
+// leave it, so disjoint coverage composites to its exact sum and no sky
+// shows through a fully covered pixel (RangeRenderPolicy.correctCoverage).
 const COPY_FRAG = /* glsl */`
   precision highp float;
   uniform sampler2D uColor;
+  uniform sampler2D uOwn;
+  uniform vec3 uNearer;
+  uniform float uUseOwn;
   in vec2 vUv;
   out vec4 outColor;
-  void main() { outColor = texture(uColor, vUv); }
+  void main() {
+    vec4 c = texture(uColor, vUv);
+    if (uUseOwn > 0.5 && c.a > 0.0) {
+      float nearer = dot(texture(uOwn, vUv).rgb, uNearer);
+      if (nearer > 0.0) c *= min(1.0 / max(1.0 - nearer, 1.0 / 255.0), 1.0 / c.a);
+    }
+    outColor = c;
+  }
 `;
+// The depth pre-pass, also writing its band's one-hot ownership colour.
+const OWNERSHIP_FRAG = /* glsl */`
+  precision highp float;
+  uniform float uClipBelow;
+  in vec3 vRenderedWorld;
+  out vec4 outColor;
+  void main() { if (vRenderedWorld.y < uClipBelow) discard; outColor = OWNER_COLOUR; }
+`;
+const OWNER_COLOURS = { far: 'vec4(1.0, 0.0, 0.0, 1.0)', mid: 'vec4(0.0, 1.0, 0.0, 1.0)', near: 'vec4(0.0, 0.0, 1.0, 1.0)' };
 
 const hexToLinear = (THREE, hex, target) => setLinearFromHex(target, hex);
 
@@ -91,6 +120,8 @@ export class RangeScene {
     this.diag = diag;
     // Developer-only representation probe; normal shaders compile it out.
     this.forestDebug = new URLSearchParams(globalThis.location?.search || '').get('forestDebug') === '1';
+    // Developer-only terrain views (?rangeDebug=roughness etc.).
+    this.debugMask = TERRAIN_DEBUG_MODES[new URLSearchParams(globalThis.location?.search || '').get('rangeDebug')] ?? 0;
     this.residency = residency;
     this.budget = budget;
     this.canvas = canvas || document.createElement('canvas');
@@ -100,6 +131,10 @@ export class RangeScene {
     });
     if (!this.renderer.capabilities.isWebGL2) throw new RangeAssetError('decode', 'WebGL2 unavailable');
     this.renderer.autoClear = false;
+    // Edge policy inputs: what this context can multisample, and the
+    // developer override. The presentation supplies quality and look.
+    this.edge = { capability: supportedSamples(this.renderer.getContext()), override: msaaOverride(), samples: 0, reason: 'not-sized' };
+    this.ownership = { A: null, B: null };
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // shaders encode sRGB themselves
     this.camera = new THREE.PerspectiveCamera(35, 16 / 9, 20, 150000);
     this.prepared = new Map(); // viewId -> PreparedView
@@ -132,7 +167,8 @@ export class RangeScene {
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     const mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: COPY_VERT, fragmentShader: COPY_FRAG,
-      uniforms: { uColor: { value: null } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+      uniforms: { uColor: { value: null }, uOwn: { value: null }, uNearer: { value: new THREE.Vector3() }, uUseOwn: { value: 0 } },
+      depthTest: false, depthWrite: false, blending: THREE.NoBlending,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
@@ -143,33 +179,73 @@ export class RangeScene {
 
   /** Physical backing size of the partition images. `pixelRatio` is
    *  evidence/LOD context only; widthPx/heightPx are already physical. */
-  resize({ widthPx, heightPx, pixelRatio = 1 }) {
+  resize({ widthPx, heightPx, pixelRatio = 1, quality = 0, pixelated = false }) {
     const w = Math.max(2, Math.round(widthPx)), h = Math.max(2, Math.round(heightPx));
     this.pixelRatio = pixelRatio;
-    if (w === this.size.width && h === this.size.height && this.target) return;
+    const policy = rangeRenderPolicy({ widthPx: w, heightPx: h, quality, pixelated, budget: this.budget,
+      capability: this.edge?.capability ?? 0, override: this.edge?.override ?? null });
+    if (w === this.size.width && h === this.size.height && this.target && policy.samples === this.edge.samples) {
+      this.edge.reason = policy.reason;
+      return;
+    }
     this.releaseShafts();
     const key = 'range:render-target';
     if (this.residency) this.residency.release(key);
-    else this.target?.dispose();
+    else { this.target?.dispose(); this.ownership?.A?.dispose(); }
     this.target = null;
+    if (this.ownership) this.ownership.A = null;
     // Colour RGBA8 + 24/8 depth-stencil ~ 8 bytes per pixel, plus the
-    // drawing buffer (4) -- reserved before creation.
-    const bytes = w * h * 12;
-    const res = this.residency?.reserve({ key, bytes, owner: 'range-targets' });
+    // drawing buffer (4), plus any multisample renderbuffers and the band
+    // ownership image -- reserved before creation. A refused multisample
+    // budget retries single-sampled before refusing the view.
+    let samples = policy.samples, reason = policy.reason;
+    let res = this.residency?.reserve({ key, bytes: sceneTargetBytes(w, h, samples), owner: 'range-targets' });
+    if (this.residency && !res && samples > 0) {
+      samples = 0; reason = 'budget';
+      res = this.residency.reserve({ key, bytes: sceneTargetBytes(w, h, 0), owner: 'range-targets' });
+    }
     if (this.residency && !res) throw new RangeAssetError('budget', `no room for a ${w}x${h} range target`);
     this.renderer.setPixelRatio(1);
     this._setCanvasSize(w, h);
-    const THREE = this.THREE;
-    this.target = new THREE.WebGLRenderTarget(w, h, {
-      depthBuffer: true, stencilBuffer: false, type: THREE.UnsignedByteType,
-      minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
-    });
+    this.target = this._scenicTarget(w, h, samples);
+    this.ownership ??= { A: null, B: null };
+    this.ownership.A = samples > 0 ? this._ownershipTarget(w, h) : null;
+    this.edge = { ...this.edge, samples, reason };
     this.size = { width: w, height: h };
-    if (res) this.residency.commit(res, this.target, (t) => t.dispose());
+    const target = this.target, own = this.ownership.A;
+    const dispose = (t) => { t.dispose(); own?.dispose(); if (this.ownership.A === own) this.ownership.A = null; };
+    if (res) this.residency.commit(res, target, dispose);
     this.depthCache.A.frame = -1;
     this.releaseMirror('A');
     // The incoming side's target follows the new size on its next use.
     this.releaseSide('B');
+  }
+
+  /** A scenic colour+depth target, multisampled when `samples` > 0. Its
+   *  resolved texture is read 1:1 by the copy, so it stays nearest-filtered. */
+  _scenicTarget(w, h, samples = 0) {
+    const THREE = this.THREE;
+    return new THREE.WebGLRenderTarget(w, h, {
+      depthBuffer: true, stencilBuffer: false, type: THREE.UnsignedByteType,
+      minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, samples,
+    });
+  }
+
+  /** Resolved band ownership of a multisampled side (see COPY_FRAG). */
+  _ownershipTarget(w, h) {
+    const THREE = this.THREE;
+    return new THREE.WebGLRenderTarget(w, h, {
+      depthBuffer: false, stencilBuffer: false, type: THREE.UnsignedByteType,
+      minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+    });
+  }
+
+  /** What the scene's edge policy is doing, for diagnostics and evidence. */
+  renderDiagnostics() {
+    return { size: { ...this.size }, samples: this.edge?.samples ?? 0, edgeReason: this.edge?.reason ?? null,
+      capability: this.edge?.capability ?? 0, override: this.edge?.override ?? null,
+      ownership: { A: !!this.ownership?.A, B: !!this.ownership?.B }, sideB: !!this.sideTargets?.B,
+      drawingBuffer: this.canvasSize ? { ...this.canvasSize } : null };
   }
 
   /** A second scenic target for the incoming side of a view-to-view
@@ -182,15 +258,21 @@ export class RangeScene {
     this.releaseShafts();
     const { width: w, height: h } = this.size;
     const key = 'range:render-target-B';
-    const res = this.residency?.reserve({ key, bytes: w * h * 8, owner: 'range-targets' });
+    // The incoming side matches the main target's samples, so both sides
+    // of a travel seam have the same edges.
+    const samples = this.edge?.samples ?? 0;
+    const res = this.residency?.reserve({ key, bytes: sideTargetBytes(w, h, samples), owner: 'range-targets' });
     if (this.residency && !res) return false;
-    const THREE = this.THREE;
-    const t = new THREE.WebGLRenderTarget(w, h, {
-      depthBuffer: true, stencilBuffer: false, type: THREE.UnsignedByteType,
-      minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
-    });
+    const t = this._scenicTarget(w, h, samples);
+    const own = samples > 0 ? this._ownershipTarget(w, h) : null;
     this.sideTargets.B = t;
-    if (res) this.residency.commit(res, t, (x) => { x.dispose(); if (this.sideTargets.B === x) this.sideTargets.B = null; });
+    this.ownership ??= { A: null, B: null };
+    this.ownership.B = own;
+    if (res) this.residency.commit(res, t, (x) => {
+      x.dispose(); own?.dispose();
+      if (this.sideTargets.B === x) this.sideTargets.B = null;
+      if (this.ownership.B === own) this.ownership.B = null;
+    });
     this.depthCache.B.frame = -1;
     return true;
   }
@@ -203,8 +285,9 @@ export class RangeScene {
     this.releaseShafts();
     const t = this.sideTargets.B;
     if (this.residency) this.residency.release('range:render-target-B');
-    else t.dispose();
+    else { t.dispose(); this.ownership?.B?.dispose(); }
     this.sideTargets.B = null;
+    if (this.ownership) this.ownership.B = null;
   }
 
   /** Optional attachments are admitted only after all active base targets,
@@ -545,7 +628,7 @@ export class RangeScene {
     const job = (async () => {
       const cpu = await prepareTerrainAssets(view, { baseUrl, residency: this.residency, generation, signal, isCurrent });
       let mat = null, res = null, published = false;
-      let surface, geos, material, depthMaterial, forest, stageGL, featureMaterial, actors;
+      let surface, geos, material, depthMaterial, ownershipMaterials = null, horizon = null, forest, stageGL, featureMaterial, actors;
       let windowWorker = null, initialWindow = null, workerKey = null, windowReservation = null;
       const featureGeometries = {};
       const stale = () => {
@@ -581,7 +664,8 @@ export class RangeScene {
         }
         const placed = rawWindow?.placed || await placeForestAsync(cpu.data, view, rules, { seed: hashSeed(view.terrainSourceId || view.id), signal });
         if (stale()) throw new RangeAssetError('stale', `stale ${view.id}`);
-        const forestBytes = placed.count * 7 * 4;
+        // Instances plus the near conifer assets their batches build.
+        const forestBytes = placed.count * 7 * 4 + forestAssetBytes();
         // Building the surface texture needs temporary height and flow
         // arrays (6 B/px), its RGBA array (4 B/px) and dry receiver mask (1 B/px). The texture is
         // uploaded at once and drops its RGBA copy after the upload (see
@@ -595,8 +679,12 @@ export class RangeScene {
         // geometry built), so the one reservation covers them and a view
         // that cannot fit is denied before the mesh is built.
         const fringeBytes = view.tour ? 0 : terrainFringeBytes(cpu.data, { budget: this.budget });
+        // Baked horizon for terrain sun visibility (not for tour windows,
+        // whose terrain streams; they keep the unshadowed key).
+        const horizonOptions = { maxSize: this.budget === 'mobile' ? 192 : 256 };
+        const horizonCost = view.tour || !cpu.data?.grid ? 0 : horizonBytes(cpu.data.grid, horizonOptions);
         const bytes = view.tour ? Math.ceil(gridPx * (4 * 4 / 3 + 1)) + featureBudgetBytes + ActorsGL.bytes()
-          : (est?.meshBytes || 0) + fringeBytes + (est?.surfaceTextureBytes || 0) + gridPx + forestBytes + featureBudgetBytes + ActorsGL.bytes();
+          : (est?.meshBytes || 0) + fringeBytes + (est?.surfaceTextureBytes || 0) + gridPx + forestBytes + featureBudgetBytes + ActorsGL.bytes() + horizonCost;
         res = this.residency?.reserve({ key: gpuKey, bytes, owner: 'range-terrain-gpu', generation }) || null;
         if (this.residency && !res) throw new RangeAssetError('budget', `no GPU room for ${view.id}`);
         if (rawWindow) {
@@ -617,11 +705,32 @@ export class RangeScene {
         const base = terrainUniforms(THREE, cpu.data, surface);
         const uniforms = sceneUniforms(THREE, base);
         applyMaterial(uniforms, mat.pack, mat.textures, view.materialRules || {});
+        uniforms.uDebugMask.value = this.debugMask || 0;
+        if (horizonCost) {
+          // Optional light: a failed bake leaves the key unshadowed, never
+          // the view on legacy scenery.
+          try {
+            const bake = await bakeHorizonAsync(cpu.data, { ...horizonOptions, signal });
+            if (stale()) throw new RangeAssetError('stale', `stale ${view.id}`);
+            horizon = createHorizonTexture(THREE, bake);
+            uniforms.uHorizon.value = horizon.texture;
+            uniforms.uHorizonSize.value.set(bake.width, bake.height);
+          } catch (err) {
+            if (err instanceof RangeAssetError || signal?.aborted) throw err;
+            console.warn(`[range v2] ${view.id}: horizon bake failed; direct light unshadowed`, err);
+          }
+        }
         material = createSceneMaterial(THREE, uniforms, { forestDebug: this.forestDebug, budget: this.budget });
         featureMaterial = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms,
           vertexShader: SCENE_VERT, fragmentShader: FEATURE_FRAG, transparent: true,
           depthTest: true, depthWrite: false, depthFunc: THREE.LessEqualDepth });
         depthMaterial = createDepthMaterial(THREE, uniforms);
+        // The same pre-pass with each band's ownership colour (edge policy).
+        ownershipMaterials = Object.fromEntries(BANDS.map(band => {
+          const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SCENE_VERT,
+            fragmentShader: OWNERSHIP_FRAG.replace('OWNER_COLOUR', OWNER_COLOURS[band]), uniforms });
+          return [band, m];
+        }));
         await yieldToMain();
         if (stale()) throw new RangeAssetError('stale', `stale ${view.id}`);
         const meshes = {}, depthMeshes = {}, scenes = {};
@@ -696,6 +805,14 @@ export class RangeScene {
           ...Object.values(actors.groups).map(group => [group, this.camera, scenes.far])];
         if (stageGL) targets.push([stageGL.scene, stageGL.camera]);
         const checked = new Set();
+        // The ownership twins of the depth pre-pass link too (swapped in only
+        // for multisampled pre-passes; a failed link must not appear later).
+        const ownershipScene = new THREE.Scene();
+        for (const band of BANDS) {
+          const om = new THREE.Mesh(geos.geometries[band], ownershipMaterials[band]);
+          om.frustumCulled = false; ownershipScene.add(om);
+        }
+        targets.push([ownershipScene]);
         for (const [scene, camera = this.camera, target = null] of targets) {
           for (const m of this.renderer.compile(scene, camera, target)) {
             if (checked.has(m)) continue;
@@ -710,7 +827,7 @@ export class RangeScene {
         }
         const prepared = {
           view, generation, manifest: cpu.manifest, data: cpu.data, identity: cpu.identity, tourCpuKey: opts.tourCpuKey,
-          surface, uniforms, material, depthMaterial, geometries: geos.geometries, fringes: geos.fringes, fringeMeshes, fringeTravel, scenes, depthScene, depthScenes,
+          surface, uniforms, material, depthMaterial, ownershipMaterials, horizon, depthBandMeshes: depthMeshes, geometries: geos.geometries, fringes: geos.fringes, fringeMeshes, fringeTravel, scenes, depthScene, depthScenes,
           forest, stageGL, featureGeometries, featureMaterial,
           stats: { ...geos.stats, trees: forest.counts, featureBytes: featureBudgetBytes }, gpuKey, cpuKey: cpu.key,
           giantLayout: giantLayout(cpu.data, view, [uniforms.uHeightRange.value.x, uniforms.uHeightRange.value.y], waterLevelM),
@@ -752,6 +869,8 @@ export class RangeScene {
           stageGL?.dispose();
           material?.dispose();
           depthMaterial?.dispose();
+          for (const m of Object.values(ownershipMaterials || {})) m.dispose();
+          horizon?.texture?.dispose();
           featureMaterial?.dispose();
           for (const g of Object.values(featureGeometries)) g.dispose();
           surface?.texture?.dispose();
@@ -895,6 +1014,8 @@ export class RangeScene {
     p.surface?.receiverTexture?.dispose();
     p.material?.dispose();
     p.depthMaterial?.dispose();
+    for (const m of Object.values(p.ownershipMaterials || {})) m.dispose();
+    p.horizon?.texture?.dispose();
   }
 
   /** Release one view's GPU and CPU ownership. */
@@ -1000,10 +1121,17 @@ export class RangeScene {
     u.uTime.value = frame.reducedMotion ? 0 : frame.timeMs / 1000;
     m.gusts.forEach((g, i) => { u.uGustAge.value[i] = g.ageSec; u.uGustAmp.value[i] = g.amp01 * (1 + (frame.storm?.amount || 0) * .8); u.uGustDir.value[i] = g.dir; });
     syncGustUniforms(u);
-    u.uForestKeep.value = rangeQuality(frame.qualityLevel).forestKeep;
-        for (const objects of Object.values(p.forest?.byBand || {})) for (const tree of objects) tree.visible = !n || n.materials > .01;
-    for (const tree of p.forest?.depth || []) tree.visible = !n || n.materials > .01;
-    for (const objects of Object.values(p.forest?.depthByBand || {})) for (const tree of objects) tree.visible = !n || n.materials > .01;
+    const rung = rangeQuality(frame.qualityLevel);
+    u.uForestKeep.value = rung.forestKeep;
+    // Trees show with the narrative's materials; the detail ring shows one
+    // of its two representations (RangeQuality nearDetail).
+    const treesShown = !n || n.materials > .01;
+    if (p.forest?.applyVisibility) p.forest.applyVisibility({ shown: treesShown, nearDetail: rung.nearDetail });
+    else {
+      for (const objects of Object.values(p.forest?.byBand || {})) for (const tree of objects) tree.visible = treesShown;
+      for (const tree of p.forest?.depth || []) tree.visible = treesShown;
+      for (const objects of Object.values(p.forest?.depthByBand || {})) for (const tree of objects) tree.visible = treesShown;
+    }
     const c = frame.light.celestial;
     // Unproject the celestial's stage position into a world direction.
     const ndcX = c.xFrac * 2 - 1, ndcY = 1 - c.yFrac * 2;
@@ -1234,6 +1362,36 @@ export class RangeScene {
   // alpha mask consumed by crest light and the sampled mountain skyline.
   renderSkyGiants() { return null; }
 
+  /** Draw `texture` 1:1 into the current target. With `coverage`
+   *  ({ own, pass }) the partition is rescaled by the ownership of the
+   *  bands nearer than `pass` (see COPY_FRAG). */
+  _copyTexture(texture, coverage = null) {
+    const u = this._copy.mesh.material.uniforms;
+    u.uColor.value = texture;
+    if (u.uUseOwn) {
+      u.uUseOwn.value = coverage ? 1 : 0;
+      u.uOwn.value = coverage ? coverage.own : null;
+      if (coverage) u.uNearer.value.fromArray(nearerMask(coverage.pass));
+    }
+    this.renderer.render(this._copy.scene, this._copy.camera);
+  }
+
+  /** The full-scene depth pre-pass, also recording which band owns each
+   *  sample, then resolving that into `own` (cleared by the caller). */
+  _renderOwnership(p, target, own) {
+    const r = this.renderer;
+    const meshes = p.depthBandMeshes || {};
+    for (const band of BANDS) if (meshes[band] && p.ownershipMaterials?.[band]) meshes[band].material = p.ownershipMaterials[band];
+    try { r.render(p.depthScene, this.camera); }
+    finally { for (const band of BANDS) if (meshes[band]) meshes[band].material = p.depthMaterial; }
+    // The render resolved the samples into target.texture: keep that.
+    r.setRenderTarget(own);
+    r.setClearColor(0x000000, 0);
+    r.clear(true, false, false);
+    this._copyTexture(target.texture);
+    r.setRenderTarget(target);
+  }
+
   /**
    * Render one scenic partition ('far' | 'mid' | 'near') of `frame` and
    * return the canvas holding it (valid until the next render call; copy it
@@ -1268,11 +1426,15 @@ export class RangeScene {
       // holes shaped like ridges the frame never shows.
       this._travelDepth(p, target, pass, bandColumns);
       depth.frame = -1;
+      depth.owned = false;
     } else if (depth.frame !== frame.frameId || depth.view !== viewId) {
       r.setRenderTarget(target);
       r.setClearColor(0x000000, 0);
       r.clear(true, true, false);
-      r.render(p.depthScene, this.camera);
+      const own = this.ownership?.[side];
+      if (own) this._renderOwnership(p, target, own);
+      else r.render(p.depthScene, this.camera);
+      depth.owned = !!own;
       depth.frame = frame.frameId;
       depth.view = viewId;
       this.stats.depthPasses++;
@@ -1310,8 +1472,8 @@ export class RangeScene {
     r.setRenderTarget(null);
     this._setCanvasSize(this.size.width, this.size.height);
     r.clear(true, true, false);
-    this._copy.mesh.material.uniforms.uColor.value = target.texture;
-    r.render(this._copy.scene, this._copy.camera);
+    const owned = !bandColumns && depth.owned && this.ownership?.[side];
+    this._copyTexture(target.texture, owned ? { own: owned.texture, pass } : null);
     if (scattering) this.shafts.compositeToScreen(r, side, source);
     // Whether translucent sky light now shares the returned image with the
     // terrain: an alpha mask taken from it must not trust faint pixels.
@@ -1374,8 +1536,7 @@ export class RangeScene {
     r.render(p.stageGL.scene, p.stageGL.camera);
     r.setRenderTarget(null);
     r.clear(true, true, false);
-    this._copy.mesh.material.uniforms.uColor.value = this.groundTarget.texture;
-    r.render(this._copy.scene, this._copy.camera);
+    this._copyTexture(this.groundTarget.texture);
     return { canvas: this.canvas, stage };
   }
 
@@ -1391,7 +1552,8 @@ export class RangeScene {
     this.releaseMirror('A');
     this.releaseMirror('B');
     if (this.residency) this.residency.release('range:render-target');
-    else this.target?.dispose();
+    else { this.target?.dispose(); this.ownership?.A?.dispose(); }
+    if (this.ownership) this.ownership.A = null;
     this.releaseGroundTarget();
     this._copy?.mesh.geometry.dispose();
     this._copy?.mesh.material.dispose();
@@ -1410,6 +1572,7 @@ export class RangeScene {
       prepared: [...this.prepared.keys()], pending: [...this.pending.keys()], contextLost: this.contextLost,
       windows: [...this.prepared.values()].filter(p=>p.windowCache).map(p=>({id:p.view.id,index:p.windowIndex,resident:[...p.windowCache.resident.keys()],detail:p.activeWindow?.detail,note:p.windowNote,stats:p.stats})),
       size: { ...this.size }, stats: { ...this.stats }, sideB: !!this.sideTargets.B,
+      edge: { samples: this.edge?.samples ?? 0, reason: this.edge?.reason ?? null, capability: this.edge?.capability ?? 0 },
     };
   }
 
@@ -1421,7 +1584,7 @@ export class RangeScene {
     this.releaseSide('B');
     this.residency?.release('range:render-target');
     this.releaseGroundTarget();
-    if (!this.residency) this.target?.dispose();
+    if (!this.residency) { this.target?.dispose(); this.ownership?.A?.dispose(); }
     this._copy.mesh.geometry.dispose();
     this._copy.mesh.material.dispose();
     this.renderer.dispose();

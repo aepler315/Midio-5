@@ -89,6 +89,8 @@ export class RangePresentation {
     this._sceneFactory = sceneFactory;
     this._makeCanvas = makeCanvas;
     this.exportMode = false;
+    // Set by the presenting renderer each frame: a Pixel/Palette look.
+    this.pixelated = false;
     // Travel: the composition buffer and the incoming side's own fade-in
     // (a view that becomes ready after the travel has started).
     this._scratch = null;
@@ -534,7 +536,10 @@ export class RangePresentation {
     const vp = inputs.scenicViewport;
     this.scene.pinView?.(incoming ? [view.id, incoming.id] : view.id, [TRAVEL_SCRATCH_KEY]);
     try {
-      this.scene.resize({ widthPx: vp.backingWidth, heightPx: vp.backingHeight, pixelRatio: vp.pixelRatio || 1 });
+      // Quality rung and look decide the target's multisampling
+      // (RangeRenderPolicy); Pixel/Palette never smooth their grid.
+      this.scene.resize({ widthPx: vp.backingWidth, heightPx: vp.backingHeight, pixelRatio: vp.pixelRatio || 1,
+        quality: inputs.sim.perf?.level ?? 0, pixelated: !!this.pixelated });
     } catch (err) {
       this.reason = `budget: ${err.message}`;
       // The render target was refused room: let the owner free fallback
