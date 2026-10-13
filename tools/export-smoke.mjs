@@ -12,6 +12,9 @@
 // bars rather than a stretch.
 //
 // Start a server first. node tools/export-smoke.mjs [url] [outDir] [v2]
+// EXPORT_RENDERER=webgl also checks the optional WebGL wash: it is composited
+// into the captured source (no DOM overlay), so the decoded recording carries
+// the same frames the display shows.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -170,6 +173,8 @@ try {
   // range-scene-smoke --suite export (see withLegacyRange).
   const v2 = process.argv[4] === 'v2';
   if (v2) { entry.searchParams.set('rangeRenderer', 'v2'); entry.searchParams.set('rangeView', 'teton-jackson-lake'); }
+  const webgl = process.env.EXPORT_RENDERER === 'webgl';
+  if (webgl) entry.searchParams.set('renderer', 'webgl');
   await page.goto(v2 ? withAllWorlds(entry.href) : withLegacyRange(withAllWorlds(entry.href)));
   await page.locator('#titleSettings').evaluate((node) => { node.open = true; });
   const lyrics = page.locator('#lyricGroundingBtn');
@@ -204,6 +209,17 @@ try {
     check('actual v2 scene is active for the recording', true, JSON.stringify(await page.evaluate(() => ({ seed: window.__SMW.songSeed, view: window.__SMW.rangeState.viewId, generation: window.__SMW.ridgeStateKey }))));
   }
 
+  const washState = () => page.evaluate(() => {
+    const r = window.__SMW.renderer, inner = r?.inner || r;
+    return { backend: inner?.backend ?? null, washFrames: inner?.washFrames ?? 0, skipped: inner?.washSkipped ?? null,
+      overlay: !!document.querySelector('#stage-webgl'), sameSource: r?.getCaptureSource?.() === document.querySelector('#stage') };
+  });
+  const washBefore = webgl ? await washState() : null;
+  if (webgl) {
+    check('the WebGL wash has no sibling overlay outside capture', !washBefore.overlay, JSON.stringify(washBefore));
+    check('the optional renderer reports its backend', ['webgl', 'canvas-fallback'].includes(washBefore.backend), washBefore.backend);
+  }
+
   await page.evaluate(() => window.__SMW.seek(1500));
   // --- record from the HUD, mid-song
   await clickHudButton('#recordBtn', recordingArmed);
@@ -215,6 +231,13 @@ try {
   // The HUD holds itself open while recording: its stop control is the only
   // way out, and a faded HUD sits under the canvas.
   check('the HUD stays reachable while recording', await page.locator('#recordBtn').isVisible());
+  if (webgl) {
+    const during = await washState();
+    // Natural look: the recorder reads the same composed source the wash
+    // was drawn into, so every recorded frame carries it.
+    check('recorded frames receive the wash in the captured source',
+      during.backend !== 'webgl' || (during.washFrames > washBefore.washFrames && during.sameSource), JSON.stringify(during));
+  }
 
   const hudDownload = page.waitForEvent('download', { timeout: 60000 });
   hudDownload.catch(() => {});

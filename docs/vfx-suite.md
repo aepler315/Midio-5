@@ -56,9 +56,14 @@ kept, not deleted, and are not part of the active look.
 
 ## Optional overlay
 
-`?renderer=webgl` adds an optional WebGL wash on a sibling canvas
-(`src/render/WebGLRenderer.js`). It is off by default, separate from the
-Range GPU scene, and is not part of the captured image (see the audit's O1).
+`?renderer=webgl` adds an optional energy-driven WebGL wash
+(`src/render/WebGLRenderer.js`). It is off by default and separate from the
+Range GPU scene. The wash renders offscreen and is composited once into the
+composed source before `PixelPresentation.finishFrame()`, so the display,
+recordings and exports show the same frame; Pixel/Palette get no wash. Its
+energy is a pure function of heard time. A lost context skips the wash
+(never a stale image) and restoration rebuilds its program and buffers
+(`test/webglRenderer.test.js`; `EXPORT_RENDERER=webgl npm run test:export`).
 
 ### Impact and trail inventory (dormant)
 

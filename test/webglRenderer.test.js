@@ -188,3 +188,134 @@ test('glacial foreground placement moves support, cast and pool together while o
   assert.equal(pool - support, 26, 'reflection plane remains registered to support');
   assert.equal(rendererModule.groundPresentationOffsetY(glacier, biomes, 720, 614), offset, 'pause/seek same state');
 });
+
+// --- O1: the optional wash is part of the composed, captured frame ---------
+import { washEnergy } from '../src/render/WebGLRenderer.js';
+
+function fakeGL() {
+  const log = [];
+  let lost = false, nextId = 0;
+  const gl = {
+    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4, ARRAY_BUFFER: 5, STATIC_DRAW: 6, FLOAT: 7, BLEND: 8,
+    SRC_ALPHA: 9, ONE_MINUS_SRC_ALPHA: 10, COLOR_BUFFER_BIT: 11, TRIANGLES: 12,
+    live: new Set(),
+    createShader: () => ({ id: ++nextId }), shaderSource() {}, compileShader() {}, getShaderParameter: () => true, deleteShader() {},
+    createProgram() { const p = { id: ++nextId, kind: 'program' }; gl.live.add(p); return p; }, attachShader() {}, linkProgram() {}, getProgramParameter: () => true,
+    deleteProgram(p) { log.push('deleteProgram'); gl.live.delete(p); },
+    createBuffer() { const b = { id: ++nextId, kind: 'buffer' }; gl.live.add(b); return b; }, bindBuffer() {}, bufferData() {},
+    deleteBuffer(b) { log.push('deleteBuffer'); gl.live.delete(b); },
+    getAttribLocation: () => 0, enableVertexAttribArray() {}, vertexAttribPointer() {}, enable() {}, blendFunc() {}, clearColor() {},
+    getUniformLocation: (_p, n) => n, viewport() {}, clear() {}, useProgram() {},
+    uniform1f: (n, v) => log.push([n, v]), drawArrays: () => log.push('drawArrays'),
+    isContextLost: () => lost,
+    lose() { lost = true; gl.live.clear(); },
+    restore() { lost = false; },
+  };
+  return { gl, log };
+}
+
+function fakeGlCanvas(gl) {
+  const listeners = {};
+  return {
+    width: 0, height: 0,
+    getContext: (type) => (type === 'webgl2' ? gl : null),
+    addEventListener: (t, f) => { (listeners[t] ||= new Set()).add(f); },
+    removeEventListener: (t, f) => listeners[t]?.delete(f),
+    fire: (t) => { for (const f of listeners[t] || []) f({ preventDefault() {} }); },
+    listeners,
+  };
+}
+
+function washRig() {
+  const { gl, log } = fakeGL();
+  const glCanvas = fakeGlCanvas(gl);
+  const stage = makeCanvasStub();
+  const r = new WebGLRenderer(stage, { createCanvas: () => glCanvas });
+  const blits = [];
+  const source = { width: 640, height: 360 };
+  const sourceCtx = { save() {}, restore() {}, setTransform() {}, set globalAlpha(_) {}, set globalCompositeOperation(_) {},
+    drawImage: (img, x, y, w, h) => blits.push({ img, x, y, w, h }) };
+  // What PresentingRenderer does before each draw: point the scene at the
+  // presentation's composed source.
+  r.canvasRenderer.draw = function () { this.canvas = source; this.ctx = sourceCtx; };
+  return { r, gl, log, glCanvas, blits, source, stage };
+}
+
+const sim = (timeMs = 1000) => ({ timeMs, heardTimeMs: timeMs, energyCurves: { sample: (b, t) => ((t / 1000 + b) % 1) } });
+
+test('Natural frames composite the wash once into the composed source; Pixel/Palette get none', () => {
+  const { r, blits, glCanvas, source, stage } = washRig();
+  assert.equal(r.backend, 'webgl');
+  assert.ok(stage._calls.every((c) => c.type === '2d'), 'the stage canvas never gets a WebGL context');
+  r.draw(sim(), 0);
+  assert.equal(blits.length, 1, 'exactly one wash per frame');
+  assert.equal(blits[0].img, glCanvas);
+  assert.deepEqual([blits[0].w, blits[0].h, glCanvas.width, glCanvas.height], [640, 360, 640, 360], 'sized to the source');
+  assert.equal(source.width, 640);
+  r.presentationPixelated = true;
+  r.draw(sim(), 0);
+  assert.equal(blits.length, 1, 'Pixel/Palette keep their no-wash look');
+  assert.equal(r.washSkipped, 'pixel-look');
+  r.dispose();
+});
+
+test('a lost context skips the wash (no stale image) and restoration rebuilds program and buffers', () => {
+  const { r, gl, blits, glCanvas } = washRig();
+  r.draw(sim(), 0);
+  const firstProgram = r.program;
+  gl.lose(); glCanvas.fire('webglcontextlost');
+  r.draw(sim(1100), 0);
+  assert.equal(blits.length, 1, 'no wash while lost; the canvas frame is still drawn');
+  assert.equal(r.washSkipped, 'context-lost');
+  gl.restore(); glCanvas.fire('webglcontextrestored');
+  assert.ok(r.program && r.program !== firstProgram, 'program recreated');
+  assert.ok(gl.live.has(r.program) && gl.live.has(r._vertexBuffer));
+  r.draw(sim(1200), 0);
+  assert.equal(blits.length, 2);
+  r.dispose();
+});
+
+test('repeated loss/restore/dispose retains no GL resources or listeners', () => {
+  const { r, gl, glCanvas, log } = washRig();
+  for (let i = 0; i < 4; i++) { gl.lose(); glCanvas.fire('webglcontextlost'); gl.restore(); glCanvas.fire('webglcontextrestored'); }
+  assert.equal(gl.live.size, 2, 'only the current program and buffer are live');
+  r.dispose(); r.dispose();
+  assert.equal(gl.live.size, 0);
+  assert.equal(log.filter((x) => x === 'deleteProgram').length, 1, 'dead handles from lost contexts are never deleted');
+  assert.equal(glCanvas.listeners.webglcontextlost.size, 0);
+  assert.equal(glCanvas.listeners.webglcontextrestored.size, 0);
+  // Disposed while lost: nothing is deleted against the dead context.
+  const b = washRig();
+  b.gl.lose(); b.glCanvas.fire('webglcontextlost');
+  b.r.dispose();
+  assert.equal(b.log.filter((x) => x === 'deleteProgram' || x === 'deleteBuffer').length, 0);
+});
+
+test('wash energy is a pure function of heard time, not of how often a frame is drawn', () => {
+  const s = sim(4321);
+  assert.equal(washEnergy(s), washEnergy(s));
+  const { r, log } = washRig();
+  r.draw(sim(4321), 0); r.draw(sim(4321), 0); r.draw(sim(4321), 0);
+  const energies = log.filter((x) => Array.isArray(x) && x[0] === 'u_energy').map((x) => x[1]);
+  assert.equal(new Set(energies).size, 1, 'a held or re-exported frame gets the same wash');
+  assert.ok(energies[0] >= 0 && energies[0] <= 1);
+  assert.notEqual(washEnergy(sim(4321)), washEnergy(sim(4900)));
+  r.dispose();
+});
+
+test('the presenting renderer finishes a frame that already contains the wash', async () => {
+  const { createPresentingRenderer } = await import('../src/render/PresentingRenderer.js');
+  const { GraphicsResidency } = await import('../src/render/GraphicsResidency.js');
+  const { r, blits } = washRig();
+  const order = [];
+  const source = { width: 640, height: 360, getContext: () => ({}) };
+  const presenting = createPresentingRenderer({ canvas: {}, rendererFactory: () => r, presentation: {}, residency: new GraphicsResidency() });
+  presenting.output.dispose();
+  presenting.output = { presentation: { pixelated: false }, diagnostics: {},
+    beginFrame: () => { order.push('begin'); return source; },
+    finishFrame: () => { order.push(`finish:${blits.length}`); return { presented: true }; },
+    failFrame: () => null, getCaptureSource: () => source, dispose() {} };
+  presenting.draw(sim(), 0);
+  assert.deepEqual(order, ['begin', 'finish:1'], 'the wash lands before the presentation finishes the frame');
+  presenting.dispose();
+});
