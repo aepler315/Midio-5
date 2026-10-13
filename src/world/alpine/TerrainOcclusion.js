@@ -115,7 +115,8 @@ export function horizonAt(bake, i, j, phi) {
 }
 
 /** Soft sun visibility for a light elevation against a horizon (radians). */
-export function sunVisibility(horizonRad, lightElevationRad, { penumbraLo = 0.02, penumbraHi = 0.05 } = {}) {
+export const PENUMBRA_LO = 0.04, PENUMBRA_HI = 0.09;
+export function sunVisibility(horizonRad, lightElevationRad, { penumbraLo = PENUMBRA_LO, penumbraHi = PENUMBRA_HI } = {}) {
   const lo = horizonRad - penumbraLo, hi = horizonRad + penumbraHi;
   const t = Math.max(0, Math.min(1, (lightElevationRad - lo) / (hi - lo)));
   return t * t * (3 - 2 * t);
@@ -167,6 +168,8 @@ export const HORIZON_GLSL = /* glsl */`
     int k1 = (k0 + 1) % ${HORIZON_AZIMUTHS};
     float h = mix(horizonChannel(k0, a, b), horizonChannel(k1, a, b), fract(f)) * ${HORIZON_MAX_RAD.toFixed(6)};
     float e = asin(clamp(L.y, -1.0, 1.0));
-    return smoothstep(h - .02, h + .05, e);
+    // A wide penumbra: the bake is coarse (~100-200 m), so a hard edge
+    // would draw its texels as blotches instead of a cast shadow.
+    return smoothstep(h - ${PENUMBRA_LO.toFixed(3)}, h + ${PENUMBRA_HI.toFixed(3)}, e);
   }
 `;

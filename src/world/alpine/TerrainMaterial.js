@@ -313,7 +313,7 @@ export const SCENE_VERT = /* glsl */`
 /** Share of the diffuse key a slope keeps below its baked horizon (air
  *  scatter and bounce from lit relief, which the bake does not model). The
  *  specular lobe gets none: no glints in shadow. */
-export const SHADOW_RESIDUAL = 0.35;
+export const SHADOW_RESIDUAL = 0.5;
 
 /** Reflectance at normal incidence the lake keeps (artistic; physical water
  *  is ~0.02). Restrained but shore-holding from a high camera; was 0.3. A
