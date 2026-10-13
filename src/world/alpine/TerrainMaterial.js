@@ -17,6 +17,8 @@ import { MIST_GLSL, MIST_SAMPLES } from './RangeAtmosphere.js';
 import { GLACIER_GLSL } from './GlacierField.js';
 import { FOREST_HASH_GLSL, FOREST_TRAITS_GLSL } from './ForestCover.js';
 import { CROWN_GLSL } from './ForestProfile.js';
+import { HORIZON_GLSL } from './TerrainOcclusion.js';
+import { TERRAIN_LIGHTING_GLSL } from './TerrainLighting.js';
 
 /** Poisson cover of vertical crowns; vectors are unit world directions. */
 export function expectedForestCover({ forest, radius, crownHeight, normal, toEye }) {
@@ -308,6 +310,9 @@ export const SCENE_VERT = /* glsl */`
   }
 `;
 
+/** Natural default for uWaterReflectFloor (was a fixed 0.3). */
+export const WATER_REFLECT_FLOOR = 0.2;
+
 export const SCENE_FRAG = /* glsl */`
   ${CLOUD_OCCLUSION_GLSL}
   precision highp float;
@@ -354,6 +359,7 @@ export const SCENE_FRAG = /* glsl */`
   uniform float uMirrorAmount;
   uniform float uMirrorLevel;
   uniform float uMirrorRipple;
+  uniform float uWaterReflectFloor;
   uniform float uClipBelow;
   uniform vec2 uViewportPx;
   // The 2D backdrop (sky, aurora, distant ranges) as the stage shows it,
@@ -381,6 +387,8 @@ export const SCENE_FRAG = /* glsl */`
   ${STORM_GLSL}
   ${FAR_FOREST_GLSL}
   ${FAR_TREE_DOTS_GLSL}
+  ${HORIZON_GLSL}
+  ${TERRAIN_LIGHTING_GLSL}
   float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
   // Smooth value noise: a per-cell hash alone steps at every cell edge,
   // which a threshold (snow line, tree line) turns into a visible grid.
@@ -429,6 +437,23 @@ export const SCENE_FRAG = /* glsl */`
     float patches = smoothstep(0.38, 0.72, vnoise12(xz / 160.0 + vec2(uTime * 0.05, -uTime * 0.03)));
     return paw * patches;
   }
+  // Lake surface slope: a few directional swells at unrelated wavelengths,
+  // anchored to the land (world xz) and advancing with heard time at deep
+  // water speeds. Each fades before its own period falls below a pixel, so
+  // distant water calms instead of aliasing into screen-row stripes.
+  vec2 waterSlope(vec2 xz, float t) {
+    vec2 slope = vec2(0.0);
+    const vec4 W[4] = vec4[4](vec4(.92, .39, 7.0, .55), vec4(-.45, .89, 16.0, .35), vec4(.71, -.70, 41.0, .22), vec4(-.97, -.24, 97.0, .12));
+    for (int i = 0; i < 4; i++) {
+      vec2 dir = W[i].xy;
+      float k = 6.2831853 / W[i].z;
+      float omega = sqrt(9.81 * k) * .5;
+      float phase = dot(dir, xz) * k + t * omega + float(i) * 1.7;
+      float fade = 1.0 - smoothstep(.35, 1.2, fwidth(phase));
+      slope += dir * W[i].w * cos(phase) * fade;
+    }
+    return slope;
+  }
   float waterGlint(float cosine, float gain, float keyEnergy) {
     if (keyEnergy < 1e-10 || gain <= 0.0) return 0.0;
     return pow(max(cosine, 0.0), 600.0) * gain;
@@ -459,6 +484,7 @@ export const SCENE_FRAG = /* glsl */`
     vec3 albedo;
     vec3 nShade = n;
     float rough = 0.85;
+    float snow01 = 0.0;
     float farCrownWeight = 0.0;
     vec3 farCrownNormal = vec3(0.0, 1.0, 0.0);
     if (uHasMaterial < 0.5) {
@@ -569,6 +595,7 @@ export const SCENE_FRAG = /* glsl */`
       nShade = normalize(n + detail);
       nShade = normalize(mix(nShade, farCrownNormal, farCrownWeight));
       rough = mix(mix(0.9, macro.b, rockMask), 0.6, snow);
+      snow01 = snow;
       if (water) {
         albedo = pWaterDeep;
         rough = 0.08;
@@ -603,14 +630,28 @@ export const SCENE_FRAG = /* glsl */`
       // Newly exposed ground stays dark and wet before its canopy returns.
       albedo = mix(albedo * 0.58, albedo, ice.z);
     }
-    if (!water) { albedo *= 1.0 - uStorm.w * .18; rough *= 1.0 - uStorm.w * .4; }
+    // Wet receivers are the same surfaces at a lower roughness: their
+    // shine is the specular lobe below sharpening, not a separate layer.
+    if (!water) { albedo *= 1.0 - uStorm.w * .18; rough = mix(rough, max(.22, rough * .4), uStorm.w); }
+    // Canopy is matte; sub-pixel normal variation widens the lobe so the
+    // detail normals cannot sparkle at distance (specular anti-aliasing).
+    rough = terrainRoughness(mix(rough, .95, farCrownWeight), nShade);
+    // Direct light reaches a point only above its baked horizon (broad
+    // geographic relief; TerrainOcclusion.js). Sky fill is not shadowed.
+    float sunVis = sunHorizonVisibility(vUv, uLightDir);
     // Light: the celestial as a soft wrap-diffuse key, sky hemisphere fill,
     // occlusion from curvature and drainage (gullies sit in shade).
     float wrap = mix(0.18, 0.3, farCrownWeight);
-    float key = max((dot(nShade, uLightDir) + wrap) / (1.0 + wrap), 0.0);
+    float key = max((dot(nShade, uLightDir) + wrap) / (1.0 + wrap), 0.0) * sunVis;
     // The opening relief shares the physical key. A dormant direction
     // must not change even its neutral surface shading during a gap.
-    key *= step(1e-10, dot(uLightColor, uLightColor));
+    float keyOn = step(1e-10, dot(uLightColor, uLightColor));
+    key *= keyOn;
+    vec3 Vs = normalize(uCameraPos - vRenderedWorld);
+    // Dielectric response: Fresnel-weighted GGX for the key, and the
+    // energy it reflects is no longer also diffused.
+    vec2 spec = terrainSpecular(nShade, Vs, uLightDir, rough, materialF0(snow01, ice.y));
+    key *= 1.0 - spec.y;
     float ao = clamp(1.0 - max(curv, 0.0) * 0.55 - flowN * 0.12, 0.35, 1.0);
     // Sky radiance: the displayed sky colours are radiance, and a surface
     // integrates the hemisphere, hence the scale.
@@ -626,9 +667,13 @@ export const SCENE_FRAG = /* glsl */`
     float opening=stormOpening(vRenderedWorld);
     if (!water) lit *= 1.0 - uStorm.z*(1.0-opening)*.5;
     lit += albedo*uLightColor*moonTransmission*key*uStorm.z*opening*.85;
-    if (!water && uStorm.w > 0.0) {
-      vec3 sheenH = normalize(uLightDir + normalize(uCameraPos - vRenderedWorld));
-      lit += uLightColor * moonTransmission * pow(max(dot(nShade, sheenH), 0.0), 48.0) * uStorm.w * (0.12 + 0.6*uStorm.z*opening) * (1.0 - 0.75*uStorm.y);
+    // The key's reflection, through the same cloud, storm opening and
+    // horizon as its diffuse light; rain on the lens (squall) mutes it.
+    float specLight = 0.0;
+    if (!water) {
+      float keyGain = (1.0 - uStorm.z * (1.0 - opening) * .5) + uStorm.z * opening * .85;
+      specLight = spec.x * sunVis * keyOn * moonTransmission * keyGain * (1.0 - .75 * uStorm.y);
+      lit += uLightColor * specLight;
     }
     float giantShade = 0.0;
     if (!water && uGiantPeak[1] > 0.0) {
@@ -643,15 +688,20 @@ export const SCENE_FRAG = /* glsl */`
     if (uDebugMask == 3) { outColor = vec4(albedo * 4.0, 1.0); return; }
     if (uDebugMask == 4) { outColor = vec4(hemi * ao * 0.5, 1.0); return; }
     if (uDebugMask == 5) { outColor = vec4(vec3(key), 1.0); return; }
+    if (uDebugMask == 6) { outColor = vec4(vec3(rough), 1.0); return; }
+    if (uDebugMask == 7) { outColor = vec4(linearToSrgb(tonemap(uLightColor * specLight * uExposure)), 1.0); return; }
+    if (uDebugMask == 8) { outColor = vec4(vec3(sunVis), 1.0); return; }
     vec3 V = normalize(uCameraPos - vRenderedWorld);
     float waterFres = 0.0, paw = 0.0, wake = 0.0;
+    vec2 waterSwell = vec2(0.0);
     vec3 waterN = vec3(0.0, 1.0, 0.0);
     if (water && uHasMaterial > 0.5) {
       // Midio's wake roughens the water as a cat's paw does.
       wake = wakeAt(vWorld.xz);
       // Rain stipples the whole lake while the squall is over it.
       paw = max(max(catsPaw(vWorld.xz), wake), uStorm.x * 0.75);
-      vec2 ripple = vec2(sin(vWorld.x * 0.012 + uTime * 0.45), cos(vWorld.z * 0.017 - uTime * 0.32)) * (0.025 + 0.05 * paw);
+      waterSwell = waterSlope(vWorld.xz, uTime);
+      vec2 ripple = waterSwell * (0.03 + 0.06 * paw);
       vec3 waterNormal = normalize(vec3(ripple.x, 1.0, ripple.y));
       waterN = waterNormal;
       float fres = 0.02 + 0.98 * pow(1.0 - max(dot(vec3(0.0, 1.0, 0.0), V), 0.0), 5.0);
@@ -696,8 +746,12 @@ export const SCENE_FRAG = /* glsl */`
     // by the water's reflectance, as the sky reflection did in lit. Groove
     // and kicks shiver it in horizontal bands; a cat's paw breaks it up.
     if (water && uMirrorAmount > 0.0) {
-      float band = gl_FragCoord.y / max(uViewportPx.y, 1.0) * 260.0 + vnoise12(vWorld.xz / 240.0) * 6.2832;
-      vec2 shiver = vec2(0.3 * sin(band * 0.37 - uTime * 1.7), sin(band + uTime * 2.3)) * uMirrorRipple * (1.0 + 3.0 * paw);
+      // The reflection wavers with the surface itself: the same world-fixed
+      // swells (not screen rows) displace it, more in a cat's paw, and less
+      // with distance as the waves shrink on screen. Groove and kicks still
+      // set the amount (uMirrorRipple).
+      vec2 shiver = vec2(0.3 * waterSwell.x, waterSwell.y) * uMirrorRipple * 1.6 * (1.0 + 3.0 * paw)
+        * mix(1.0, .35, smoothstep(600.0, 7000.0, dist));
       // The backdrop, met by the view ray reflected off flat water (it is far
       // enough away to treat as the sky), then the ground mirrored over it.
       // Seen from high above a lake, the true reflection of distant ranges
@@ -716,7 +770,9 @@ export const SCENE_FRAG = /* glsl */`
       }
       // Stiller and glossier than physical water: a lake seen from high
       // above still holds its shores (magical naturalism, like the lift).
-      float reflectance = clamp(0.3 + 0.7 * waterFres, 0.0, 0.9) * (1.0 - 0.4 * paw);
+      // The floor keeps a believable shore relationship from a high camera
+      // (physical water would show almost none); a cat's paw roughens it.
+      float reflectance = clamp(uWaterReflectFloor + (1.0 - uWaterReflectFloor) * waterFres, 0.0, 0.88) * (1.0 - 0.4 * paw);
       color = mix(color, mirrored * 0.9, reflectance * have * clear * uNarrative.z * uNarrative.w);
     }
     if (water) {
@@ -797,6 +853,8 @@ export function sceneUniforms(THREE, base) {
     uStorm: { value: new THREE.Vector4() }, uRainShift: { value: 0 },
     uAmbientScale: { value: 2.5 },
     uDebugMask: { value: 0 },
+    // Baked horizon (TerrainOcclusion.js): off until a view's bake lands.
+    uHorizonA: { value: null }, uHorizonB: { value: null }, uHorizonSize: { value: new THREE.Vector2(1, 1) }, uHorizonEnabled: { value: 0 },
     uTime: { value: 0 },
     // Gust fronts in flight: age (s), strength, and way across the frame.
     ...gustUniforms(),
@@ -810,6 +868,9 @@ export function sceneUniforms(THREE, base) {
     // Lake mirror (WaterMirror.js), off until the scene draws one.
     uMirror: { value: null }, uMirrorMatrix: { value: new THREE.Matrix4() }, uMirrorAmount: { value: 0 },
     uMirrorLevel: { value: 0 }, uMirrorRipple: { value: 0 }, uClipBelow: { value: -1e9 },
+    // Reflectance at normal incidence the lake keeps (artistic; physical
+    // water is ~0.02). Natural default: restrained but shore-holding.
+    uWaterReflectFloor: { value: WATER_REFLECT_FLOOR },
     uViewportPx: { value: new THREE.Vector2(1, 1) },
     uBackdrop: { value: null }, uBackdropAmount: { value: 0 }, uViewProj: { value: new THREE.Matrix4() },
     tRock: { value: null }, sRock: { value: 150 }, tRockNear: { value: null }, sRockNear: { value: 6 },

@@ -86,9 +86,12 @@ export function treeTraits(ix, iz, seed, yRoot, slopeDeg, rules, view) {
   return { x, z, height, width: height * ratio, species, id: u01(hash2(ix, iz, seed + 4)) };
 }
 
-/** Fraction of trees kept at a PerfGovernor rung (stable subset). */
+/** Fraction of trees kept at a PerfGovernor rung (stable subset). Rung 2
+ *  first draws the detail ring with the lighter mesh asset (RangeQuality
+ *  nearDetail), so the forest keeps its mass one rung longer; thinning starts
+ *  at rung 3 and keeps more of the forest at the bottom of the ladder. */
 export function forestKeepFraction(quality = 0) {
-  return [1, 1, 0.85, 0.7, 0.55, 0.4, 0.3][Math.max(0, Math.min(6, quality | 0))];
+  return [1, 1, 1, 0.85, 0.7, 0.55, 0.45][Math.max(0, Math.min(6, quality | 0))];
 }
 
 /** Terrain slope in degrees at (x, z) from central differences. */

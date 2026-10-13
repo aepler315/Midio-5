@@ -3,7 +3,8 @@
 // over-budget frames, returns after 10 clean seconds, and a rung that fails
 // again after recovering waits twice as long before the next try. This
 // table says what the Range's GPU scene gives up at each level, in order:
-// the stable foliage subset first, then fog sampling and the sun shafts
+// the near trees' detail assets first (rung 2), then the stable foliage
+// subset, then fog sampling and the sun shafts
 // (level 3), the lake mirror (level 4; the water keeps its sky
 // reflection), then the rock-stage pool reflections (Renderer, level 6). Landform structure (terrain meshes
 // and their LOD budget), ground contact, performer cores and the musical
@@ -21,6 +22,10 @@ export function rangeQuality(level = 0) {
   return {
     level: q,
     forestKeep: forestKeepFraction(q),
+    // Detail-ring trees keep their full branch assets until rung 2, then
+    // draw the mesh ring's lighter assets: same trees, same roots, a
+    // fraction of the triangles, before any tree is dropped.
+    nearDetail: q < 2,
     mistSteps: MIST_STEPS[q],
     poolReflections: q < 6,
     sunShafts: q < 3,

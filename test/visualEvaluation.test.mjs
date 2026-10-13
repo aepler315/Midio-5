@@ -82,3 +82,13 @@ test('a bounded continuous capture draws every frame from its explicit start and
   assert.deepEqual(captureSchedule(m.songs[0],4000,m.settings).map(p=>p.timeMs),[1500,1750,2000]);
   assert.throws(()=>captureSchedule({...m.songs[0],timesMs:[1000]},4000,m.settings),/start/);
 });
+
+test('diagnostic renders are pinned settings with validated developer switches', () => {
+  const debug = { rangeDebug: 'roughness', forestDebug: 1, rangeMsaa: 0 };
+  const m = normalizeManifest({ ...manifest(), settings: { debug } });
+  assert.deepEqual(m.settings.debug, debug);
+  for (const bad of [{ rangeDebug: 'nope' }, { forestDebug: 2 }, { rangeMsaa: 3 }, { other: 1 }]) {
+    assert.throws(() => normalizeManifest({ ...manifest(), settings: { debug: bad } }));
+  }
+  assert.equal(normalizeManifest(manifest()).settings.debug, undefined, 'ordinary captures render normally');
+});

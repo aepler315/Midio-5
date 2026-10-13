@@ -144,3 +144,21 @@ membership is exact; decoded H.264 bars permit peak RGB sum <=96 and <=20%
 weakly lit pixels away from the boundary (<=35% at the adjacent boundary).
 These codec tolerances do not establish exact palette membership after loss.
 The browser CI jobs have time bounds and retain failed diagnostics.
+
+## Diagnostic renders and render provenance
+
+A focused manifest may set `settings.debug` to render one of the existing
+developer views instead of the normal image: `rangeDebug` (`masks`, `slope`,
+`albedo`, `fill`, `key`, `roughness`, `specular`, `sun`), `forestDebug: 1`
+(near meshes red, silhouettes blue, far canopy green) or `rangeMsaa`
+(`0`, `2` or `4`, overriding the scenic edge policy). The switches are part
+of the settings, so a comparison only matches identically configured runs.
+Keep diagnostic manifests separate from the appearance baseline.
+
+Every saved frame records `render`: the scenic target size and its
+multisample count with the reason (`natural`, `pixel-look`, `quality`,
+`budget`, `unsupported`, `override`), the drawing buffer, scenic viewport
+(backing, logical, overscan), exposure, kept-forest fraction, mirror amount,
+whether sun shafts drew, and tree counts by representation. A capture fails
+when the scene's effective quality rung differs from `settings.quality`, in
+addition to the existing governor and Range v2 checks.
