@@ -2190,6 +2190,10 @@ function startTimeline(timelineData, extra = {}) {
     get exportSize() { return { width: canvas.width, height: canvas.height }; },
     get presentationDiagnostics() { return renderer?.diagnostics || titlePresentation?.diagnostics; },
     get frameRates() { return { presented: presentedFps.fps, callback: fpsEma }; },
+    // Device probes: what bounds delivered frames (the FPS cap) and whether
+    // the song is paused, so callback cadence is not read as delivery.
+    get fpsCap() { return 1000 / fpsCapMs; },
+    get paused() { return paused; },
     get displayPrefs() { return { ...displayPrefs }; },
     beginBulkExport: (size) => beginBulkExport(size),
     renderExportFrame: (timeMs, options) => renderExportFrame(timeMs, options),

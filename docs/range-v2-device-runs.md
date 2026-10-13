@@ -22,7 +22,9 @@ Run each on the real device, with the tab in front, the screen awake and nothing
 3. **Start the probe before loading the song.** In the console, paste the whole of `tools/range-device-probe.js` and press Enter. It waits for a song, so its cold-start bucket covers the song's real start (world construction, strip bakes, the first view's preparation). To change the length, edit `MINUTES = 10` near its start.
 4. **Load a song of at least 4 minutes,** so it passes through several biomes and view-to-view travels. Choose the Range world if a picker asks.
 5. **Leave it running.** Keep the song playing (restart it if it ends). Don't switch tabs.
-6. **Save the report.** When it finishes, the probe prints one JSON report and copies it to the clipboard. Save the report as `docs/evidence/range-v2/device-<device>-<date>.json` and add a row to the results table below.
+6. **Save the report.** When it finishes, the probe prints one JSON report and copies it to the clipboard. Do **not** commit it: `docs/evidence/` is closed to new files (see `AGENTS.md`). Keep it under `.smoke/`, or attach it to a GitHub Release when it must outlive CI retention, and link it from the pull request and from a row in the results table below.
+
+Leave the FPS cap at its default (uncapped) for acceptance runs; the report records every cap it saw in `capFps`. A capped run is still useful, but its delivered intervals measure the cap.
 
 ## What the report contains
 
@@ -33,23 +35,27 @@ Run each on the real device, with the tab in front, the screen awake and nothing
 | `budget` | Residency budget class chosen (`desktop` 512 MiB, `mobile` 320 MiB; 256/192 MiB when the device reports less than 8 GB) |
 | `coldStartCaptured` | True when the probe was running before the song loaded (otherwise `cold` is just the first 20 s it saw) |
 | `songRestarts` | How many times the song was restarted during the run (the probe follows the new song) |
-| `intervals.cold` | Frame intervals in the first 20 s of the song, including the frame that spans world construction |
-| `intervals.steady` | Frame intervals while a single view is drawn |
-| `intervals.travel` | Frame intervals while two views are composited (view-to-view travel) |
-| `…medianMs / p95Ms / p99Ms / stallsOver100ms` | Frame-interval statistics per bucket (rAF to rAF, so vsync waits are included) |
+| `frameDelivery.cold` | The first 20 s of the song, including the frame that spans world construction |
+| `frameDelivery.steady` | While a single view is drawn |
+| `frameDelivery.travel` | While two views are composited (view-to-view travel) |
+| `….callbacks` | requestAnimationFrame callback intervals (vsync waits included). Callback cadence only: a capped or failed frame still produces a callback |
+| `….delivered` | Intervals between successfully **presented** frames, identified by the presentation's `(generation, frameId)`. A repeated id is the same frame; a failed presentation is counted in `failedPresentations` and its frozen picture stays inside the next delivered interval |
+| `…medianMs / p95Ms / p99Ms / maxMs / stallsOver100ms / fps` | Interval statistics for `callbacks` and `delivered`. Percentiles come from a bounded, evenly thinned sample on long runs (`truncated: true`); counts, max and stalls are exact |
+| `….excluded`, `generationChanges` | Callbacks while paused or hidden are excluded, and pause, visibility and song changes break the interval chains, so resuming never counts the gap as one frame |
+| `….capFps` | FPS caps in effect during the bucket |
 | `qualityLevels` | Frames spent at each governor level (0 is the full show; see the ladder below) |
 | `legacyFrames` | Frames where the Range drew legacy scenery (a view not ready, or refused room) |
 | `residencyPeakMiB`, `residencyPeakByOwnerMiB` | Highest ledger ownership, recorded by the ledger whenever ownership grows (so short-lived scratch reservations count), and what owned it at that moment. `residencyPeakWindow` says where the window starts: `page load` when the probe ran before the song (so use a freshly opened page), else `probe start` |
 | `overcommits`, `denials` | Ledger overcommits (should be 0) and refused reservations |
-| `rangeRenderMsPerFrame`, `rangeCopyMsPerFrame` | CPU-side time per Range frame to render all its passes (far, mid, near, rock stage; both sides during a travel) and to composite them onto the stage |
+| `rangeRenderMsPerFrame`, `rangeCopyMsPerFrame` | CPU submission time per Range frame to render all its passes (far, mid, near, rock stage; both sides during a travel) and to composite them onto the stage. Not GPU completion time (`rangeTimingScope`) |
 
 ## Acceptance
 
 | Check | Pass |
 | --- | --- |
-| Steady playback | `steady.p95Ms` ≤ 20 on desktop; on phones the governor holds a level with `steady.p95Ms` ≤ 34 (30 fps floor) |
-| Stalls | `stallsOver100ms` ≤ 1 per minute outside `cold` |
-| Travels | `travel.p95Ms` within 1.5 × `steady.p95Ms` |
+| Steady playback | `steady.delivered.p95Ms` ≤ 20 on desktop; on phones the governor holds a level with `steady.delivered.p95Ms` ≤ 34 (30 fps floor) |
+| Stalls | `delivered.stallsOver100ms` ≤ 1 per minute outside `cold` |
+| Travels | `travel.delivered.p95Ms` within 1.5 × `steady.delivered.p95Ms` |
 | Memory | `overcommits` = 0; `residencyPeakMiB` ≤ the budget |
 | Fallback | `legacyFrames` is only seen at song start or a view's first appearance (a few seconds), never for a whole section |
 | Oscillation | `qualityLevels` concentrated on one or two adjacent levels after the first minute (no ladder chatter) |
@@ -78,10 +84,22 @@ Fewer fog samples keep the frame's overall haze within 3% of full quality (`test
 
 ## Results
 
-| Date | Device / GPU | Browser | Run | Steady p95 | Travel p95 | Stalls | Peak MiB | Levels | Report |
+| Date | Device / GPU | Browser | Run | Steady delivered p95 | Travel delivered p95 | Delivered stalls | Peak MiB | Levels | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | — | not yet run | | | | | | | | |
 
 ## Coherent terrain continuation — 2026-10-01
 
 No current-source desktop or physical Android run was available for `codex/coherent-terrain-performance-20261001`. Hardware acceptance is **pending**; prior device results do not validate this branch. CPU geometry measurements and unit tests are not frame-time evidence. Use the procedure and gates above on the three forced candidates and ordinary approved views; see [the continuation record](evidence/terrain-continuation/README.md).
+
+## Presented-frame evidence — 2026-10-13
+
+The probe now reports delivered (presented) frames separately from rAF
+callbacks (`src/render/FrameDelivery.js`, tested in
+`test/frameDeliveryMetrics.test.mjs` with a 60 Hz / 30 FPS cap, repeated
+frame ids, paused and hidden stretches, failed presentations and song
+changes). The acceptance gates above now read the `delivered` intervals.
+No physical desktop, Android or iPhone run was made for this change:
+hardware acceptance remains **pending**, and SwiftShader runs cannot close
+it. Optional GPU timer queries and governor threshold changes are deferred
+until these reports show an attribution need.
