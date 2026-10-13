@@ -43,12 +43,21 @@ export const SEA_BILLOW_M = 520;
 const mix = (a, b, t) => a + (b - a) * t;
 const smoothstep = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
+// Lattice hash: integer mixing, bit-identical to the GLSL twin. The former
+// fract(sin(dot)) hash lost precision at world-scale lattice coordinates and
+// lined its values up along diagonals, which the bank threshold drew as
+// straight seams across the valley.
 function hash21(x, y) {
-  // Same arithmetic as the GLSL hash (fract of a sine), in float64; the
-  // twin agrees with the shader to shader precision, which tests allow for.
-  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return s - Math.floor(s);
+  let h = (Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 8) / 16777216;
 }
+/** Each octave's lattice is turned by its own angle (radians), so no two
+ *  share grid lines and none lines up with the terrain's tile axes. */
+export const MIST_OCTAVE_ROTATION = Object.freeze([0.35, 0.8, 1.22]);
+const ROT = MIST_OCTAVE_ROTATION.map(a => [Math.cos(a), Math.sin(a)]);
+const rot = (k, x, y) => [ROT[k][0] * x - ROT[k][1] * y, ROT[k][1] * x + ROT[k][0] * y];
 function vnoise(x, y) {
   const ix = Math.floor(x), iy = Math.floor(y);
   const fx = x - ix, fy = y - iy;
@@ -66,11 +75,23 @@ export function mistDrift(tSec) {
   ]);
 }
 
-function maskAt(x, z, d) {
+/** What an unresolved octave contributes: slightly above the noise's mean
+ *  0.5, so the thresholded banks keep their area-average coverage (~0.4)
+ *  when distant samples average them out, instead of thinning far haze. */
+export const MIST_OCTAVE_MEAN = 0.522;
+/** How much of an octave of size `cellM` a sample spaced `spacingM` along
+ *  its ray can resolve: banks finer than the spacing fall between samples,
+ *  so they are averaged out (MIST_OCTAVE_MEAN) instead of read at random. */
+export function octaveDetail(spacingM, cellM) {
+  return 1 - smoothstep(0.5, 2.0, spacingM / cellM);
+}
+function maskAt(x, z, d, spacingM = 0) {
   const M = MIST_NOISE_M;
-  const n = 0.55 * vnoise((x + d[0][0]) / M, (z + d[0][1]) / M)
-    + 0.3 * vnoise((x + d[1][0]) / M * 2.03 + 17.1, (z + d[1][1]) / M * 2.03 - 5.3)
-    + 0.15 * vnoise((x + d[2][0]) / M * 4.1 - 3.7, (z + d[2][1]) / M * 4.1 + 9.2);
+  const o = (k, scale, ox, oz) => {
+    const f = octaveDetail(spacingM, M / scale);
+    return f > 0 ? mix(MIST_OCTAVE_MEAN, vnoise(...rot(k, (x + d[k][0]) / M * scale + ox, (z + d[k][1]) / M * scale + oz)), f) : MIST_OCTAVE_MEAN;
+  };
+  const n = 0.55 * o(0, 1, 0, 0) + 0.3 * o(1, 2.03, 17.1, -5.3) + 0.15 * o(2, 4.1, -3.7, 9.2);
   const t = Math.min(1, Math.max(0, (n - 0.35) / 0.4));
   return t * t * (3 - 2 * t);
 }
@@ -80,17 +101,57 @@ export function mistMask(x, z, tSec) {
   return maskAt(x, z, mistDrift(tSec));
 }
 
+// Antiderivatives (in height) of the two layer profiles, so the layer's
+// mean along a straight ray is exact: exp above the valley floor (1 below),
+// and the cloud sea's slab, linear across its soft top.
+function expLayerInt(y, base, H) { return y <= base ? y : base + H * (1 - Math.exp(-(y - base) / H)); }
+function slabInt(y, top) {
+  const lo = top - SEA_TOP_SOFT_BELOW_M, hi = top + SEA_TOP_SOFT_ABOVE_M, w = hi - lo;
+  if (y <= lo) return y;
+  if (y >= hi) return lo + w / 2;
+  return lo + (hi * (y - lo) - (y * y - lo * lo) / 2) / w;
+}
+/** Mean of the layer density (0..1) along heights y0 -> y1. */
+export function meanLayer(y0, y1, { baseM, heightM, topM = 1e9, fill = 0 }) {
+  const dy = y1 - y0;
+  const exp = Math.abs(dy) < 1e-3 ? Math.exp(-Math.max(0, (y0 + y1) / 2 - baseM) / heightM)
+    : (expLayerInt(y1, baseM, heightM) - expLayerInt(y0, baseM, heightM)) / dy;
+  if (!(fill > 0)) return exp;
+  const ym = (y0 + y1) / 2;
+  const slab = Math.abs(dy) < 1e-3 ? Math.min(1, Math.max(0, (topM + SEA_TOP_SOFT_ABOVE_M - ym) / (SEA_TOP_SOFT_BELOW_M + SEA_TOP_SOFT_ABOVE_M)))
+    : (slabInt(y1, topM) - slabInt(y0, topM)) / dy;
+  return mix(exp, slab, fill);
+}
+
 /**
  * Mist opacity (0..1) between the camera `cam` and point `p` ([x, y, z] m).
+ * The layer is integrated exactly along the ray; the samples only estimate
+ * the banks' mean along it, weighted by where the layer is thick. So the
+ * haze is a smooth function of the ray (no slices or steps), and fewer
+ * samples (the quality ladder) change only the banks' detail.
  * params: { density (1/m at the base; 0 = off), baseM, heightM, tSec }.
  */
 export function mistAmount(cam, p, { density = 0, baseM = 0, heightM = 220, tSec = 0, steps = MIST_SAMPLES, topM = 1e9, fill = 0 } = {}) {
   if (!(density > 0)) return 0;
-  const n = Math.max(1, Math.min(MIST_SAMPLES, Math.round(steps)));
-  const dx = p[0] - cam[0], dy = p[1] - cam[1], dz = p[2] - cam[2];
-  const L = Math.hypot(dx, dy, dz);
+  // A fractional count (the ladder easing between rungs) blends the two
+  // neighbouring estimates, so a rung change fades instead of popping.
+  const nf = Math.max(1, Math.min(MIST_SAMPLES, Number.isFinite(steps) ? steps : MIST_SAMPLES));
+  const n0 = Math.floor(nf), fr = nf - n0;
   const drift = mistDrift(tSec);
-  let od = 0;
+  let banks = mistBanks(cam, p, n0, drift, baseM, heightM, topM, fill);
+  if (fr > 1e-3) banks = mix(banks, mistBanks(cam, p, n0 + 1, drift, baseM, heightM, topM, fill), fr);
+  const L = Math.hypot(p[0] - cam[0], p[1] - cam[1], p[2] - cam[2]);
+  const od = density * L * meanLayer(cam[1], p[1], { baseM, heightM, topM, fill }) * banks;
+  return 1 - Math.exp(-od);
+}
+
+/** The banks' mean along the ray from `n` samples, weighted by the layer. */
+function mistBanks(cam, p, n, drift, baseM, heightM, topM, fill) {
+  const dx = p[0] - cam[0], dy = p[1] - cam[1], dz = p[2] - cam[2];
+  // Ground distance between samples (they crowd toward the point; the
+  // mean spacing is what decides which banks they can resolve).
+  const spacing = Math.hypot(dx, dz) / n;
+  let wm = 0, ws = 0, mm = 0;
   for (let i = 0; i < n; i++) {
     // Samples crowd toward the shaded point, where rays meet the valley air.
     const s = (i + 0.5) / n;
@@ -99,12 +160,13 @@ export function mistAmount(cam, p, { density = 0, baseM = 0, heightM = 220, tSec
     const y = cam[1] + dy * t;
     const x = cam[0] + dx * t, z = cam[2] + dz * t;
     const layer = mix(Math.exp(-Math.max(0, y - baseM) / heightM), 1 - smoothstep(topM - SEA_TOP_SOFT_BELOW_M, topM + SEA_TOP_SOFT_ABOVE_M, y), fill);
-    let mask = maskAt(x, z, drift);
-    if (fill > 0) mask = mix(mask, 0.6 + 0.4 * maskAt(x * 0.5, z * 0.5, drift), fill);
-    od += w * layer * mask;
+    let mask = maskAt(x, z, drift, spacing);
+    if (fill > 0) mask = mix(mask, 0.6 + 0.4 * maskAt(x * 0.5, z * 0.5, drift, spacing * 0.5), fill);
+    wm += w * layer * mask; ws += w * layer; mm += mask;
   }
-  od *= density * L / n;
-  return 1 - Math.exp(-od);
+  // Where the layer is thin everywhere on the ray, weights vanish: the
+  // banks' plain mean then stands in (its contribution is tiny anyway).
+  return ws > 1e-6 ? wm / ws : mm / n;
 }
 
 /**
@@ -142,25 +204,53 @@ export const MIST_GLSL = /* glsl */`
   uniform vec3 uMistColor;
   uniform float uMistTop;  // the cloud sea's top (m); far above when none
   uniform float uMistFill; // 0..1 how full the cloud sea is
-  float mistHash(vec2 p) { return fract(sin(p.x * 127.1 + p.y * 311.7) * 43758.5453); }
+  float mistHash(vec2 p) {
+    ivec2 c = ivec2(p);
+    uint h = (uint(c.x) * 0x27d4eb2du) ^ (uint(c.y) * 0x165667b1u);
+    h = (h ^ (h >> 15u)) * 0x85ebca6bu;
+    h = (h ^ (h >> 13u)) * 0xc2b2ae35u;
+    return float((h ^ (h >> 16u)) >> 8u) / 16777216.0;
+  }
+  const mat2 MIST_ROT0 = mat2(${ROT[0][0].toFixed(6)}, ${ROT[0][1].toFixed(6)}, ${(-ROT[0][1]).toFixed(6)}, ${ROT[0][0].toFixed(6)});
+  const mat2 MIST_ROT1 = mat2(${ROT[1][0].toFixed(6)}, ${ROT[1][1].toFixed(6)}, ${(-ROT[1][1]).toFixed(6)}, ${ROT[1][0].toFixed(6)});
+  const mat2 MIST_ROT2 = mat2(${ROT[2][0].toFixed(6)}, ${ROT[2][1].toFixed(6)}, ${(-ROT[2][1]).toFixed(6)}, ${ROT[2][0].toFixed(6)});
   float mistVnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
     float a = mistHash(i), b = mistHash(i + vec2(1.0, 0.0)), c = mistHash(i + vec2(0.0, 1.0)), d = mistHash(i + vec2(1.0, 1.0));
     return a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y;
   }
-  float mistMask(vec2 xz) {
-    float n = 0.55 * mistVnoise((xz + uMistDrift[0]) / ${MIST_NOISE_M.toFixed(1)})
-      + 0.3 * mistVnoise((xz + uMistDrift[1]) / ${MIST_NOISE_M.toFixed(1)} * 2.03 + vec2(17.1, -5.3))
-      + 0.15 * mistVnoise((xz + uMistDrift[2]) / ${MIST_NOISE_M.toFixed(1)} * 4.1 + vec2(-3.7, 9.2));
+  // Banks finer than the samples' spacing are averaged out (see octaveDetail).
+  float mistOctave(float spacing, float scale) { return 1.0 - smoothstep(0.5, 2.0, spacing * scale / ${MIST_NOISE_M.toFixed(1)}); }
+  float mistMaskAt(vec2 xz, float spacing) {
+    float f0 = mistOctave(spacing, 1.0), f1 = mistOctave(spacing, 2.03), f2 = mistOctave(spacing, 4.1);
+    float n = 0.55 * (f0 > 0.0 ? mix(${MIST_OCTAVE_MEAN}, mistVnoise(MIST_ROT0 * ((xz + uMistDrift[0]) / ${MIST_NOISE_M.toFixed(1)})), f0) : ${MIST_OCTAVE_MEAN})
+      + 0.3 * (f1 > 0.0 ? mix(${MIST_OCTAVE_MEAN}, mistVnoise(MIST_ROT1 * ((xz + uMistDrift[1]) / ${MIST_NOISE_M.toFixed(1)} * 2.03 + vec2(17.1, -5.3))), f1) : ${MIST_OCTAVE_MEAN})
+      + 0.15 * (f2 > 0.0 ? mix(${MIST_OCTAVE_MEAN}, mistVnoise(MIST_ROT2 * ((xz + uMistDrift[2]) / ${MIST_NOISE_M.toFixed(1)} * 4.1 + vec2(-3.7, 9.2))), f2) : ${MIST_OCTAVE_MEAN});
     return smoothstep(0.35, 0.75, n);
   }
-  float mistAmount(vec3 cam, vec3 p) {
-    if (uMistDensity <= 0.0) return 0.0;
-    vec3 d = p - cam;
-    float L = length(d);
-    float od = 0.0;
-    float n = clamp(floor(uMistSteps + 0.5), 1.0, ${MIST_SAMPLES.toFixed(1)});
+  float mistMask(vec2 xz) { return mistMaskAt(xz, 0.0); }
+  float mistExpInt(float y) { return y <= uMistBase ? y : uMistBase + uMistHeight * (1.0 - exp(-(y - uMistBase) / uMistHeight)); }
+  float mistSlabInt(float y) {
+    float lo = uMistTop - ${SEA_TOP_SOFT_BELOW_M.toFixed(1)}, hi = uMistTop + ${SEA_TOP_SOFT_ABOVE_M.toFixed(1)}, w = hi - lo;
+    if (y <= lo) return y;
+    if (y >= hi) return lo + w * 0.5;
+    return lo + (hi * (y - lo) - (y * y - lo * lo) * 0.5) / w;
+  }
+  // Exact mean of the layer between heights y0 and y1 (see meanLayer).
+  float mistMeanLayer(float y0, float y1) {
+    float dy = y1 - y0;
+    float ym = (y0 + y1) * 0.5;
+    bool level = abs(dy) < 1e-3;
+    float e = level ? exp(-max(0.0, ym - uMistBase) / uMistHeight) : (mistExpInt(y1) - mistExpInt(y0)) / dy;
+    if (uMistFill <= 0.0) return e;
+    float slab = level ? clamp((uMistTop + ${SEA_TOP_SOFT_ABOVE_M.toFixed(1)} - ym) / ${(SEA_TOP_SOFT_BELOW_M + SEA_TOP_SOFT_ABOVE_M).toFixed(1)}, 0.0, 1.0)
+      : (mistSlabInt(y1) - mistSlabInt(y0)) / dy;
+    return mix(e, slab, uMistFill);
+  }
+  float mistBanks(vec3 cam, vec3 d, float n) {
+    float wm = 0.0, ws = 0.0, mm = 0.0;
+    float spacing = length(d.xz) / n;
     for (int i = 0; i < ${MIST_SAMPLES}; i++) {
       if (float(i) >= n) break;
       float s = (float(i) + 0.5) / n;
@@ -171,11 +261,22 @@ export const MIST_GLSL = /* glsl */`
         1.0 - smoothstep(uMistTop - ${SEA_TOP_SOFT_BELOW_M.toFixed(1)}, uMistTop + ${SEA_TOP_SOFT_ABOVE_M.toFixed(1)}, q.y), uMistFill);
       // The cloud sea's wider banks cost a second mask; only pay for it
       // while the sea is up.
-      float mask = mistMask(q.xz);
-      if (uMistFill > 0.0) mask = mix(mask, 0.6 + 0.4 * mistMask(q.xz * 0.5), uMistFill);
-      od += w * layer * mask;
+      float mask = mistMaskAt(q.xz, spacing);
+      if (uMistFill > 0.0) mask = mix(mask, 0.6 + 0.4 * mistMaskAt(q.xz * 0.5, spacing * 0.5), uMistFill);
+      wm += w * layer * mask; ws += w * layer; mm += mask;
     }
-    od *= uMistDensity * L / n;
+    return ws > 1e-6 ? wm / ws : mm / n;
+  }
+  float mistAmount(vec3 cam, vec3 p) {
+    if (uMistDensity <= 0.0) return 0.0;
+    vec3 d = p - cam;
+    // A fractional count (the ladder easing between rungs) blends the two
+    // neighbouring estimates; the second pass runs only while easing.
+    float nf = clamp(uMistSteps, 1.0, ${MIST_SAMPLES.toFixed(1)});
+    float n0 = floor(nf), fr = nf - n0;
+    float banks = mistBanks(cam, d, n0);
+    if (fr > 1e-3) banks = mix(banks, mistBanks(cam, d, n0 + 1.0), fr);
+    float od = uMistDensity * length(d) * mistMeanLayer(cam.y, p.y) * banks;
     return 1.0 - exp(-od);
   }
   // The mist's colour: under a cloud sea, read where the view ray meets its
@@ -197,6 +298,38 @@ export const MIST_GLSL = /* glsl */`
     return mix(color*(1.0-max(uGiantPeak[2],uGiantPeak[0]*uMidioCloud)*.25),crown,giant*.9);
   }
 `;
+
+/** Seconds the fog's sample count takes to ease across one rung change. */
+export const MIST_STEP_EASE_SEC = 1.5;
+/** Ease the fog's sample count toward a rung's `target` over heard time.
+ *  A held frame (pause) keeps its value; a seek or first frame snaps. */
+export function easeMistSteps(current, target, dtSec) {
+  if (Number.isFinite(current) && dtSec === 0) return current; // paused: hold
+  if (!Number.isFinite(current) || !(dtSec > 0 && dtSec <= 0.5)) return target;
+  const step = (MIST_SAMPLES - 1) * dtSec / MIST_STEP_EASE_SEC;
+  return current < target ? Math.min(target, current + step) : Math.max(target, current - step);
+}
+
+/** Tour fog ceiling clearance: below LO metres of layer the fog is gone,
+ *  above HI it is whole, smoothly between (was a hard cut at 40 m). */
+export const TOUR_MIST_FADE_LO_M = 40, TOUR_MIST_FADE_HI_M = 160;
+export function tourMistFade(topM, baseM) {
+  return smoothstep(TOUR_MIST_FADE_LO_M, TOUR_MIST_FADE_HI_M, topM - baseM);
+}
+
+/** Tour fog ceiling at heard time `tMs`: 120 m under the lowest eye height
+ *  over a window around now (2 s back, 6 s ahead). A sliding window keeps
+ *  the ceiling continuous in time; the fixed 8 s tour windows it used to
+ *  follow stepped it at every window change. */
+export function tourMistCap(poseAt, tMs, durationMs, { backMs = 2000, aheadMs = 6000, stepMs = 500 } = {}) {
+  let low = Infinity;
+  const from = Math.max(0, tMs - backMs), to = Math.min(durationMs, tMs + aheadMs);
+  // Sample on a grid fixed to the timeline plus the window's own ends, so
+  // the minimum moves smoothly as the ends slide.
+  for (let t = Math.ceil(from / stepMs) * stepMs; t <= to; t += stepMs) low = Math.min(low, poseAt(t).eyeM[1]);
+  low = Math.min(low, poseAt(from).eyeM[1], poseAt(to).eyeM[1]);
+  return low - 120;
+}
 
 /** Local light from an emitter on the rock stage: intensity bounded, and
  *  softened (not removed) under reduced flash and with height. */
