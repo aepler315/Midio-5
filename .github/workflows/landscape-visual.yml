@@ -88,6 +88,7 @@ jobs:
           for i in $(seq 30); do curl -sf http://127.0.0.1:8093/ > /dev/null && break; sleep 1; done
           node tools/forest-parity-smoke.mjs http://127.0.0.1:8093 .smoke/forest-parity
           node tools/far-forest-dots-smoke.mjs http://127.0.0.1:8093 .smoke/far-forest-dots
+          node tools/forest-overhead-smoke.mjs http://127.0.0.1:8093 .smoke/forest-overhead
       - name: Upload shader fallback evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

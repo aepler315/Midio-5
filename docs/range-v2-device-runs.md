@@ -8,7 +8,7 @@ Run each on the real device, with the tab in front, the screen awake and nothing
 
 | Run | Device | Length | Why |
 | --- | --- | --- | --- |
-| A | A mid-range Android phone (Chrome) | 10 min | Sustained phone behaviour: thermal throttling, governor rungs, residency under the mobile budget (320 MiB when the phone reports 8 GB, else 192 MiB) |
+| A | Galaxy S26 (Chrome), then another representative Android phone if available | 10 min | Sustained phone behaviour: thermal throttling, governor rungs, residency under the mobile budget (320 MiB when the phone reports 8 GB, else 192 MiB) |
 | B | An iPhone (Safari) | 10 min | Same, on the other mobile engine |
 | C | A desktop or laptop with a GPU (Chrome) | 5 min | Desktop budget (512 MiB, or 256 MiB when the machine reports under 8 GB), the 16-band travel seam at full resolution |
 
@@ -22,7 +22,7 @@ Run each on the real device, with the tab in front, the screen awake and nothing
 3. **Start the probe before loading the song.** In the console, paste the whole of `tools/range-device-probe.js` and press Enter. It waits for a song, so its cold-start bucket covers the song's real start (world construction, strip bakes, the first view's preparation). To change the length, edit `MINUTES = 10` near its start.
 4. **Load a song of at least 4 minutes,** so it passes through several biomes and view-to-view travels. Choose the Range world if a picker asks.
 5. **Leave it running.** Keep the song playing (restart it if it ends). Don't switch tabs.
-6. **Save the report.** When it finishes, the probe prints one JSON report and copies it to the clipboard. Save the report as `docs/evidence/range-v2/device-<device>-<date>.json` and add a row to the results table below.
+6. **Save the report.** When it finishes, the probe prints one JSON report and copies it to the clipboard. Save the report under ignored `.smoke/device-<device>-<date>.json`. Retain it as a CI artifact or attach it to a GitHub Release, then add a row linking to that report in the results table below. Do not commit capture JSON or add files under the closed `docs/evidence/` directory.
 
 ## What the report contains
 
@@ -85,3 +85,41 @@ Fewer fog samples keep the frame's overall haze within 3% of full quality (`test
 ## Coherent terrain continuation — 2026-10-01
 
 No current-source desktop or physical Android run was available for `codex/coherent-terrain-performance-20261001`. Hardware acceptance is **pending**; prior device results do not validate this branch. CPU geometry measurements and unit tests are not frame-time evidence. Use the procedure and gates above on the three forced candidates and ordinary approved views; see [the continuation record](evidence/terrain-continuation/README.md).
+
+## Naturalistic forest — 2026-10-12
+
+The forest work retains the desktop/phone memory classes above, seven GPU
+floats and eight CPU floats per instance, the 35 m tour-height cap and
+single-sample targets. Phase 6 adds view-dependent billboard crown tops;
+placement, species/proportions, near meshes and far terrain dots are unchanged.
+The original 68-second overhead checkpoint is a substitute (561 m ground
+clearance, camera pitch -7.9 degrees), and the 54-second face is 205 m below
+nominal treeline. Controlled overhead and low-mat fixtures supplement them;
+they do not replace those crops or establish real-song acceptance.
+
+[Phase 1's historical matched timing](naturalistic-forest-phase1.md#matched-swiftshader-timing)
+showed +47.9% before safe opaque-depth reuse and +2.1% after it against
+its Phase 0 reference. Those percentages include silhouette/understory work
+and cannot be attributed solely to depth redraw.
+[Phase 5's sequential active-pose comparison](naturalistic-forest-phase5.md)
+at 76 s was 16974.195 -> 17215.955 ms (+1.4243%) against Phase 4.
+These pairs use different phases, poses and references; do not add their
+percentages or treat them as device FPS. Phase 6 adds no depth draw or render
+target and retains safe reuse. Its final isolated comparison is recorded in
+[the Phase 6 notes](naturalistic-forest-phase6.md).
+
+Current-source desktop GPU, Galaxy S26 and Safari/iPhone measurements remain
+unverified. Run the procedures above against the reviewed forest build,
+including low passes, an overhead view, the 450 m/1.2 km LOD boundaries, the
+8 km handoff, storm/gust transitions and quality shedding. Retain a sustained
+10-minute mobile run and peak residency. Steady p95 targets remain 20 ms on
+desktop and 34 ms on phones; software captures cannot certify these gates.
+
+Phase 6's final sequential SwiftShader pair at the original 68 s pose was
+17,900.825 ms (Phase 5) versus 17,727.325 ms (Phase 6), −0.9692%. Both
+used nine depth passes and identical camera, crop, audio and environment.
+This is one relative software-renderer measurement; it does not replace
+the physical-device runs above or isolate individual shader operations.
+Phase 6 adds no depth redraw and retains the existing safe reuse. The
+68 s pose remains a non-overhead substitute; representative overhead-view
+cost still needs a device run.

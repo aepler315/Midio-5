@@ -125,20 +125,31 @@ const MESH_VERT = /* glsl */`
 const BOARD_VERT = /* glsl */`
   invariant gl_Position;
   ${TREE_COMMON}
-  out vec3 vRight;
+  ${CROWN_GLSL}
+  out vec3 vRight; // xz tangent; y stores the eye-elevation cosine.
   out vec3 vToCam;
-  out vec2 vSize;
+  out vec2 vSize; // physical shade height01, crown width in metres
+  out vec4 vAbove; // blend, front-height scale, crown footprint span
   uniform vec2 uViewportPx;
   void main() {
     if (iVar.y > uForestKeep || hiddenByGlacier()) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;
     }
     vec3 root = rootOf();
+    vec3 eye = normalize(uCameraPos - root);
+    float elevation = max(eye.y, 0.0);
+    float overhead = smoothstep(.422618, .939693, elevation);
     vec3 toCam = uCameraPos - root;
     toCam.y = 0.0;
+    if (length(toCam) < .00001) toCam = vec3(0.0, 0.0, 1.0);
     toCam = normalize(toCam);
     vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
     float y01 = position.y;
+    if (overhead > 0.0) {
+      float base = crownBase(iVar.x, iVar.y);
+      // A top footprint samples one whorl, not the card's virtual endpoints.
+      y01 = mix(y01, base + .25 * (1.0 - base), overhead);
+    }
     vec2 w = windAt(y01);
     vec3 centre = root + vec3(w.x, position.y * iSize.x, w.y);
     vec4 clip = projectionMatrix * viewMatrix * vec4(centre, 1.0);
@@ -147,11 +158,29 @@ const BOARD_VERT = /* glsl */`
     // Its tent kernel preserves crown area as narrow trees cross pixels.
     float grow = max(2.0, widthPx + 2.0) / max(widthPx, .001);
     vec3 p = centre + right * position.x * iSize.y * grow;
-    vWorld = p;
     vLocal = vec2(position.x * grow, position.y);
-    vSize = iSize;
+    vAbove = vec4(0.0);
+    if (overhead > 0.0) {
+      float cosine = max(length(eye.xz), .00001);
+      float span = iSize.x * cosine + iSize.y * elevation;
+      vec3 screenUp = normalize(cross(eye, right));
+      vec3 axis = mix(vec3(0.0, iSize.x, 0.0), screenUp * span, overhead);
+      float projectedSpan = iSize.x * cosine + overhead * iSize.y * elevation;
+      float spanPx = projectedSpan * projectionMatrix[1][1] * .5 * uViewportPx.y / max(clip.w, .001);
+      // Top crowns need the same one-pixel filter support above and below.
+      float growY = 1.0 + overhead * 2.0 / max(spanPx, .001);
+      p = root + vec3(w.x, .5 * iSize.x, w.y)
+        + axis * ((position.y - .5) * growY) + right * position.x * iSize.y * grow;
+      vLocal.y = (position.y - .5) * growY + .5;
+      // Match the lowest near whorl's world rotation; a card's yaw is arbitrary at the pole.
+      float rotation = 6.283185 * fract(sin(iVar.y * 127.1) * 43758.5453);
+      float heading = 5.0 * (atan(right.z, right.x) + rotation);
+      vAbove = vec4(overhead, projectedSpan / max(iSize.x * cosine, .001), projectedSpan / max(iSize.y, .001), heading);
+    }
+    vWorld = p;
+    vSize = vec2(y01, iSize.y);
     vVar = iVar.x; vId = iVar.y;
-    vRight = right; vToCam = toCam;
+    vRight = right; vRight.y = overhead > 0.0 ? max(length(eye.xz), .00001) : 0.0; vToCam = toCam;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   }
 `;
@@ -180,20 +209,24 @@ const SHADE = /* glsl */`
   ${STORM_GLSL}
   vec3 tonemap(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
   vec4 shadeTree(vec3 n, vec3 world, float core) {
+    float height01 = vLocal.y;
+    #ifdef BOARD_CROWN
+      height01 = vSize.x;
+    #endif
     float dist = length(world - uCameraPos);
     vec3 base = mix(pForestNear, pForestFar, smoothstep(1500.0, 12000.0, dist));
     base *= 0.8 + 0.4 * fract(vVar * 0.37 + vId * 3.1) ;
     #if defined(BOARD_CROWN) || defined(MESH_CROWN)
       vec3 tint = vVar < .5 ? vec3(1.04, 1.02, .94) : vVar < 1.5 ? vec3(.95, 1.01, 1.06) : vVar < 2.5 ? vec3(.94, .94, .98) : vec3(.98, 1.01, .96);
-      base *= tint * mix(.65, 1.0, smoothstep(.1, .85, vLocal.y)) * mix(1.0, .78, core);
+      base *= tint * mix(.65, 1.0, smoothstep(.1, .85, height01)) * mix(1.0, .78, core);
     #else
       base *= mix(0.55, 1.0, core);
     #endif
     // Tips catch the sky: crowns read against the forest behind them.
     #if defined(BOARD_CROWN) || defined(MESH_CROWN)
-      base *= 1.0 + .12 * smoothstep(.55, .95, vLocal.y);
+      base *= 1.0 + .12 * smoothstep(.55, .95, height01);
     #else
-      base *= 1.0 + 0.5 * smoothstep(0.55, 0.95, vLocal.y);
+      base *= 1.0 + 0.5 * smoothstep(0.55, 0.95, height01);
     #endif
     float wrap = 0.3;
     float key = max((dot(n, uLightDir) + wrap) / (1.0 + wrap), 0.0);
@@ -212,7 +245,7 @@ const SHADE = /* glsl */`
     vec3 toViewer = normalize(uCameraPos - world);
     float backlight = pow(max(dot(-uLightDir, toViewer), 0.0), 2.0);
     float backface = max(-dot(n, uLightDir), 0.0);
-    float crown = smoothstep(0.15, 0.8, vLocal.y);
+    float crown = smoothstep(0.15, 0.8, height01);
     float thin = mix(0.35, 1.0, 1.0 - core);
     lit += base * uLightColor * (uSolarTransmission * backlight * backface * crown * thin);
     // A passing gust turns the crowns' pale sides up to the sky and key
@@ -271,7 +304,7 @@ const SILHOUETTE = /* glsl */`
     float t = clamp(x, -1.0, 1.0);
     return t < 0.0 ? .5 * (t + 1.0) * (t + 1.0) : 1.0 - .5 * (1.0 - t) * (1.0 - t);
   }
-  float treeCoverage(vec2 l, out float core, out float side) {
+  float frontCoverage(vec2 l, out float core, out float side) {
     float dv = fwidth(l.y), fw = max(fwidth(l.x), .000001);
     // Preserve placed dimensions here; elevation/proportion traits are Phase 2.
     float scale = 1.0 / crownRatio(vVar);
@@ -293,18 +326,77 @@ const SILHOUETTE = /* glsl */`
     side = clamp(l.x / max(hw, .001), -1.0, 1.0) * resolved;
     return filtered;
   }
+  float circleIntegral(float x, float radius) {
+    return .5 * (x * sqrt(max(radius * radius - x * x, 0.0))
+      + radius * radius * asin(clamp(x / radius, 0.0, 1.0)));
+  }
+  float circleQuarter(float x, float y, float radius) {
+    x = min(x, radius); y = min(y, radius);
+    if (x * x + y * y <= radius * radius) return x * y;
+    float cut = sqrt(max(radius * radius - y * y, 0.0));
+    return y * cut + circleIntegral(x, radius) - circleIntegral(cut, radius);
+  }
+  float circleCDF(vec2 p, float radius) {
+    return sign(p.x) * sign(p.y) * circleQuarter(abs(p.x), abs(p.y), radius);
+  }
+  float topCoverage(vec2 q) {
+    vec2 dx = dFdx(q), dy = dFdy(q);
+    vec2 axis = dx / max(length(dx), .000001), up = vec2(-axis.y, axis.x);
+    vec2 pixel = max(vec2(length(dx), abs(dot(dy, up))), vec2(.000001));
+    vec2 centre = vec2(dot(q, axis), dot(q, up));
+    vec2 lo = centre - .5 * pixel, hi = centre + .5 * pixel;
+    // Exact box/circle overlap preserves the mass of unresolved crown tops.
+    float circle = (circleCDF(hi, .4) - circleCDF(vec2(lo.x, hi.y), .4)
+      - circleCDF(vec2(hi.x, lo.y), .4) + circleCDF(lo, .4)) / (pixel.x * pixel.y);
+    float phase = vAbove.w - (dot(q, q) > .00000001 ? atan(q.y, q.x) : 0.0) * 5.0;
+    // Angular frequency from local derivatives avoids atan's branch-cut seam.
+    float phaseWidth = 5.0 * (abs(q.x * dx.y - q.y * dx.x) + abs(q.x * dy.y - q.y * dy.x)) / max(dot(q, q), .000001);
+    float detail = 1.0 - smoothstep(.25, .5, phaseWidth / 6.283185);
+    float sd = .4 + .1 * detail * cos(phase) - length(q);
+    // Hold the frequency clamp fixed when estimating the local edge width.
+    // Differentiating sd would take undefined higher-order derivatives of detail.
+    vec2 phaseGradient = 5.0 * vec2(q.y, -q.x) / max(dot(q, q), .000001);
+    vec2 edgeGradient = -.1 * detail * sin(phase) * phaseGradient - q / max(length(q), .000001);
+    float edgeWidth = abs(dot(edgeGradient, dx)) + abs(dot(edgeGradient, dy));
+    float star = clamp(.5 + sd / max(edgeWidth, .000001), 0.0, 1.0);
+    float resolved = smoothstep(6.0, 10.0, 1.0 / max(max(length(dx), length(dy)), .000001));
+    return clamp(mix(circle, star, resolved), 0.0, 1.0);
+  }
+  vec2 topCoordinates(vec2 l) {
+    float base = crownBase(vVar, vId), centre = base + .25 * (1.0 - base);
+    float offset = (centre - .5) * vAbove.z / max(vAbove.y, .001);
+    return vec2(l.x, (l.y - .5) * vAbove.z - offset);
+  }
+  float topResolved(vec2 q) {
+    return smoothstep(6.0, 12.0, 1.0 / max(max(length(dFdx(q)), length(dFdy(q))), .000001));
+  }
+  float treeCoverage(vec2 l, out float core, out float side) {
+    if (vAbove.x <= 0.0) return frontCoverage(l, core, side);
+    float y = (l.y - .5) * vAbove.y + .5;
+    float cov = frontCoverage(vec2(l.x, y), core, side);
+    float dy = max(fwidth(y), .000001);
+    cov *= footprintCDF((1.0 - y) / dy) - footprintCDF(-y / dy);
+    vec2 q = topCoordinates(l);
+    float top = topCoverage(q);
+    float topCore = mix(.5, .75 - .4 * clamp(length(q) / .4, 0.0, 1.0), topResolved(q));
+    core = mix(core, topCore, vAbove.x); side *= 1.0 - vAbove.x;
+    return mix(cov, top, vAbove.x);
+  }
 `;
 
 const BOARD_FRAG = /* glsl */`
   precision highp float;
   uniform vec3 uCameraPos;
-  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vRight; in vec3 vToCam; in vec2 vSize;
+  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vRight; in vec3 vToCam; in vec2 vSize; in vec4 vAbove;
   out vec4 outColor;
   ${SHADE}
   ${SILHOUETTE}
   void main() {
     float core, side;
     float cov = treeCoverage(vLocal, core, side);
+    // Explicit derivatives must run before any coverage-dependent discard.
+    float topLightResolved = 0.0;
+    if (vAbove.x > 0.0) topLightResolved = topResolved(topCoordinates(vLocal));
     #ifdef FOREST_BLEND
       if (cov < 1.0 / 255.0) discard;
     #else
@@ -312,8 +404,21 @@ const BOARD_FRAG = /* glsl */`
       cov = 1.0;
     #endif
     float tilt = vVar < .5 ? .25 : vVar < 1.5 ? .4 : vVar < 2.5 ? .25 : .5;
-    vec3 n = normalize(vRight * side + vec3(0.0, tilt, 0.0) + vToCam * sqrt(max(0.0, 1.0 - side * side)));
+    vec3 right = vec3(vRight.x, 0.0, vRight.z);
+    vec3 n = normalize(right * side + vec3(0.0, tilt, 0.0) + vToCam * sqrt(max(0.0, 1.0 - side * side)));
+    if (vAbove.x > 0.0) {
+      vec2 q = topCoordinates(vLocal);
+      vec3 meanNormal = vec3(0.0, .5, 0.0) + vToCam * (.6 * vRight.y);
+      vec3 radialNormal = normalize((right * q.x - vToCam * q.y) / .4 + vec3(0.0, .7, 0.0));
+      // Mean normals retain their length: normalizing would over-light tiny tops.
+      n = mix(n, mix(meanNormal, radialNormal, topLightResolved), vAbove.x);
+    }
     vec3 color = shadeTree(n, vWorld, core).rgb;
+    if (vAbove.x > 0.0) {
+      // Downward views include the dark branch interior; keep the mesh handoff's mean tone.
+      float interior = 1.0 - smoothstep(.05, .3, vRight.y);
+      color *= 1.0 + vAbove.x * (.05 - .06 * interior);
+    }
     #ifdef FOREST_DEBUG
       color = vec3(0.0, 0.0, 1.0);
     #endif
@@ -323,7 +428,7 @@ const BOARD_FRAG = /* glsl */`
 
 const BOARD_DEPTH_FRAG = /* glsl */`
   precision highp float;
-  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vRight; in vec3 vToCam; in vec2 vSize;
+  in vec3 vWorld; in vec2 vLocal; in float vVar; in float vId; in vec3 vRight; in vec3 vToCam; in vec2 vSize; in vec4 vAbove;
   out vec4 outColor;
   ${SILHOUETTE}
   void main() { float core, side; if (treeCoverage(vLocal, core, side) < .5) discard; outColor = vec4(0.0); }
