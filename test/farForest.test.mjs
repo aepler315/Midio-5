@@ -38,7 +38,7 @@ test('ring handoff disables for absent, coarse, empty or narrative-hidden trees 
   for (const kind of ['billboard', 'mesh', 'meshDetail']) {
     const p = { uniforms: material.sceneUniforms(THREE, {}), rules: { treeScale: .5 }, view: { tour: {} }, forest: { counts: { [kind]: 1 } } };
     RangeScene.prototype._setFarForest.call({}, p, { qualityLevel: 0 });
-    assert.deepEqual(p.uniforms.uFarForest.value.toArray(), [6500, 7800, .5, 35]);
+    assert.deepEqual(p.uniforms.uFarForest.value.toArray(), [6500, 7800, .5, 8]);
     for (const overrides of [{ forest: null }, { forest: { counts: { [kind]: 0 } } }, { activeWindow: { coarse: true } }]) {
       RangeScene.prototype._setFarForest.call({}, { ...p, ...overrides }, { qualityLevel: 0 });
       assert.deepEqual(p.uniforms.uFarForest.value.toArray().slice(0, 2), [0, 0]);

@@ -4,14 +4,25 @@ import { SCENE_FRAG } from '../src/world/alpine/TerrainMaterial.js';
 
 // Conservative vector allocation: arrays consume a vector per element,
 // even for scalar/vec2 values. Include Three's fragment prefix (mat4 + vec3 + bool).
-test('terrain fragment uniforms fit the Adreno 256-vector limit with headroom', () => {
+function uniformVectors(source) {
   let vectors = 6;
-  for (const [, type, names] of SCENE_FRAG.matchAll(/uniform\s+(\w+)\s+([^;]+);/g)) {
+  const declarations=source.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g,'');
+  for (const [, type, names] of declarations.matchAll(/uniform\s+(\w+)\s+([^;]+);/g)) {
     for (const name of names.split(',')) {
       const array = name.match(/\[(\d+)\]/);
       vectors += Number(array?.[1] || 1) * ({ mat2: 2, mat3: 3, mat4: 4 }[type] || 1);
     }
   }
+  return vectors;
+}
+
+test('uniform-budget scanning ignores prose and commented declarations',()=>{
+  assert.equal(uniformVectors('// uniform when one derivative vanishes, and another;\nuniform vec4 active;'),7);
+  assert.equal(uniformVectors('/* uniform vec4 unused[1000]; */ uniform mat3 matrix; uniform vec2 pair[2];'),11);
+});
+
+test('terrain fragment uniforms fit the Adreno 256-vector limit with headroom', () => {
+  const vectors=uniformVectors(SCENE_FRAG);
   assert.ok(vectors <= 248, `terrain requires at most ${vectors} vectors; Adreno limit is 256`);
 });
 

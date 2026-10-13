@@ -15,6 +15,8 @@ import { STORM_GLSL } from './RangeStorm.js';
 // GLSL twin of RangeFrame.sceneDeformation -- keep the two in step.
 import { MIST_GLSL, MIST_SAMPLES } from './RangeAtmosphere.js';
 import { GLACIER_GLSL } from './GlacierField.js';
+import { FOREST_HASH_GLSL, FOREST_TRAITS_GLSL } from './ForestCover.js';
+import { CROWN_GLSL } from './ForestProfile.js';
 
 /** Poisson cover of vertical crowns; vectors are unit world directions. */
 export function expectedForestCover({ forest, radius, crownHeight, normal, toEye }) {
@@ -64,6 +66,182 @@ export const FAR_FOREST_GLSL = /* glsl */`
   }
   vec3 forestUnderstory(vec3 crown, vec3 ground) {
     return crown * (.45 + .1 * clamp(ground, vec3(0.0), vec3(1.0)));
+  }
+`;
+
+const forestSmooth = (a,b,x) => { const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t); };
+/** Pixel widths in crown coordinates and the full primary-axis walk extent. */
+export function farDotFootprint({toEye,normal,dx,dy,heightCap=32,treeScale=1}) {
+  const horizontal=Math.hypot(toEye[0],toEye[2]);
+  if(horizontal<.00001)return {footprint:Infinity,heightFoot:Infinity,reach:Infinity,halfAlong:0};
+  const direction=[toEye[0]/horizontal,toEye[2]/horizontal],right=[direction[1],-direction[0]];
+  const projected=v=>Math.abs(dx[0]*v[0]+dx[1]*v[1])+Math.abs(dy[0]*v[0]+dy[1]*v[1]);
+  const along=projected(direction),rise=toEye[1]/horizontal+(normal[0]*direction[0]+normal[2]*direction[1])/Math.max(normal[1],.05);
+  const major=Math.max(...direction.map(Math.abs)),minor=Math.min(...direction.map(Math.abs));
+  const bound=Math.min(heightCap,32*treeScale),sideHalf=Math.max(.5*projected(right),.001);
+  const radius=.5*1.045*Math.max(bound*.44,Math.min(bound,6*treeScale));
+  const sideCells=Math.ceil(((radius+sideHalf+.05+4.55*minor)/major-1.95)/13);
+  return {footprint:projected(right),heightFoot:along*Math.max(rise,0),
+    reach:sideCells>3?Infinity:(bound/Math.max(rise,.00001)+along)*major+2*(radius+sideHalf)*minor,halfAlong:along*.5};
+}
+/** Reference for projected frequency, bounded reach, quality and handoff. */
+export function farDotWeight({ distance, footprint, heightFoot=0, heightCap=32, reach, kmax, quality, ring }) {
+  if(quality>=3)return 0;
+  return (1-forestSmooth(3.25,7.8,footprint))*(1-forestSmooth(.35*heightCap,.8*heightCap,heightFoot))
+    *(1-forestSmooth((kmax-1.5)*13,(kmax-1)*13,reach))*(1-forestSmooth(13000,15000,distance))
+    *(ring[1]>ring[0]?forestSmooth(ring[0],ring[1],distance):forestSmooth(1000,1500,distance));
+}
+export function farTreeProjection({ point,root,height,toEye,normal }) {
+  const horizontal=Math.hypot(toEye[0],toEye[2]), dx=toEye[0]/horizontal,dz=toEye[2]/horizontal;
+  const along=(root[0]-point[0])*dx+(root[2]-point[2])*dz;
+  const rise=toEye[1]/horizontal+(normal[0]*dx+normal[2]*dz)/normal[1];
+  return {along,side:-(root[0]-point[0])*dz+(root[2]-point[2])*dx,
+    height:rise*along,reach:height/Math.max(rise,.00001)};
+}
+
+export const FAR_TREE_DOTS_GLSL = /* glsl */`
+  #ifndef FAR_FOREST_KMAX
+    #define FAR_FOREST_KMAX 8
+  #endif
+  ${FOREST_HASH_GLSL}
+  ${FOREST_TRAITS_GLSL}
+  ${CROWN_GLSL}
+  // Exact marginal of the projected screen-pixel box: uniform when one
+  // derivative vanishes, trapezoidal/triangular when both contribute.
+  float farFootprintCDF(float x,float a,float b) {
+    float large=max(a,b),small=min(a,b),extent=large+small;
+    if(extent<.000001)return step(0.,x);
+    if(x<=-extent)return 0.;if(x>=extent)return 1.;
+    if(small<.000001)return clamp(.5+x/(2.*large),0.,1.);
+    float shoulder=large-small;
+    if(x < -shoulder)return (x+extent)*(x+extent)/(8.*a*b);
+    if(x > shoulder)return 1.-(extent-x)*(extent-x)/(8.*a*b);
+    return .5+x/(2.*large);
+  }
+  float farCrownRadius(float bound) {
+    // Full authored width: capped low-vigor stems can be wider than mature trees.
+    return .5*1.045*max(bound*.44,min(bound,6.*uFarForest.z));
+  }
+  float farSideCells(vec2 direction,float sideFoot,float radius) {
+    float major=max(abs(direction.x),abs(direction.y)),minor=min(abs(direction.x),abs(direction.y));
+    return max(1.,ceil(((radius+sideFoot+.05+4.55*minor)/max(major,.00001)-1.95)/13.));
+  }
+  vec4 farDotFootprint(vec3 w,vec3 n,float cap,vec2 dx,vec2 dy) {
+    float horizontal=length(w.xz);vec2 direction=w.xz/max(horizontal,.00001),right=vec2(direction.y,-direction.x);
+    float rise=w.y/max(horizontal,.00001)+dot(n.xz,direction)/max(n.y,.05);
+    float along=abs(dot(dx,direction))+abs(dot(dy,direction));
+    float side=abs(dot(dx,right))+abs(dot(dy,right));
+    float bound=min(cap,32.*uFarForest.z),major=max(abs(direction.x),abs(direction.y)),minor=min(abs(direction.x),abs(direction.y));
+    float reach=(bound/max(rise,.00001)+along)*major+2.*(farCrownRadius(bound)+max(.5*side,.001))*minor;
+    if(farSideCells(direction,.5*side,farCrownRadius(bound))>3.)reach=1e9;
+    return vec4(side,along*max(rise,0.),reach,rise);
+  }
+  float farDotWeight(float dist,vec4 footprint,float bound) {
+    if(mod(uFarForest.w,8.)>=3. || footprint.w<=0.)return 0.;
+    float handoff=uFarForest.y>uFarForest.x?smoothstep(uFarForest.x,uFarForest.y,dist):smoothstep(1000.,1500.,dist);
+    return handoff*(1.-smoothstep(3.25,7.8,footprint.x))
+      *(1.-smoothstep(.35*bound,.8*bound,footprint.y))*(1.-smoothstep(13000.,15000.,dist))
+      *(1.-smoothstep((float(FAR_FOREST_KMAX)-1.5)*13.,(float(FAR_FOREST_KMAX)-1.)*13.,footprint.z));
+  }
+  // The first slab may be almost empty: reserve it before counting full cells.
+  // Expand sideways for the pixel and crown; rectangle culling precedes hashing.
+  // Root heights use the local tangent plane; ridge silhouettes remain terrain-only.
+  vec4 farTreeDots(vec3 P,vec3 w,vec3 n,vec3 sourceNormal,float slope,float cap,
+    vec2 dx,vec2 dy,vec3 palette,out vec3 crownNormal) {
+    crownNormal=vec3(0.,1.,0.);
+    float horizontal=length(w.xz);
+    if(horizontal<.00001)return vec4(0.);
+    vec2 direction=w.xz/horizontal, right=vec2(direction.y,-direction.x);
+    vec2 grad=-n.xz/max(n.y,.05), sourceGrad=-sourceNormal.xz/max(sourceNormal.y,.05);
+    float rise=w.y/horizontal-dot(grad,direction);
+    float bound=min(cap,32.*uFarForest.z), reach=bound/max(rise,.00001);
+    vec4 footprint=farDotFootprint(w,n,cap,dx,dy);
+    float weight=farDotWeight(length(cameraPosition-vRenderedWorld),footprint,bound);
+    if(weight<=0. || horizontal<.00001)return vec4(0.);
+    bool majorX=abs(direction.x)>=abs(direction.y);
+    float major=majorX?direction.x:direction.y, origin=majorX?P.x:P.z;
+    float alongFoot=abs(dot(dx,direction))+abs(dot(dy,direction)),halfAlong=.5*alongFoot;
+    // Lateral crown/pixel span also projects onto the primary lattice axis.
+    // Include it at both ends (footprint.z), including the near-edge prefix.
+    float crossAlong=(farCrownRadius(bound)+max(.5*footprint.x,.001))
+      *min(abs(direction.x),abs(direction.y))/max(abs(major),.00001);
+    vec2 start=P.xz-direction*(halfAlong+crossAlong);
+    int first=int(floor((majorX?start.x:start.y)/13.)), stepCell=major>=0.?1:-1;
+    int K=int(clamp(ceil(footprint.z/13.)+1.,1.,float(FAR_FOREST_KMAX)));
+    float sideFoot=max(.5*footprint.x,.001),heightFoot=max(.5*footprint.y,.001);
+    vec2 sideBox=.5*vec2(abs(dot(dx,right)),abs(dot(dy,right)));
+    vec2 heightBox=.5*rise*vec2(abs(dot(dx,direction)),abs(dot(dy,direction)));
+    float rootExtent=4.55*(abs(direction.x)+abs(direction.y));
+    float radius=farCrownRadius(bound);int sideCells=int(farSideCells(direction,sideFoot,radius));
+    vec3 colour=vec3(0.), normals=vec3(0.);float covered=0.;
+    for(int j=0;j<FAR_FOREST_KMAX;j++) {
+      if(j>=K)break;
+      int primary=first+j*stepCell;
+      float travel=((float(primary)+.5)*13.-origin)/major;
+      vec2 centre=P.xz+direction*travel;
+      int secondary=int(floor((majorX?centre.y:centre.x)/13.));
+      for(int sideCell=-3;sideCell<=3;sideCell++) {
+        if(abs(sideCell)>sideCells)continue;
+        ivec2 cell=majorX?ivec2(primary,secondary+sideCell):ivec2(secondary+sideCell,primary);
+        vec2 candidate=(vec2(cell)+.5)*13.-P.xz;
+        float candidateAlong=dot(candidate,direction);
+        if(abs(dot(candidate,right))-rootExtent>radius+sideFoot+.05
+          || candidateAlong+rootExtent < -halfAlong || candidateAlong-rootExtent > reach+halfAlong)continue;
+        uint accept=hash2u(cell.x,cell.y,uForestSeed);
+        if(forestU01(accept)>rForestDensity)continue;
+        // Jitter must precede the root's height and vigor calculation.
+        vec2 root=(vec2(cell)+.15+.7*vec2(forestU01(hash2u(cell.x,cell.y,uForestSeed+1u)),
+          forestU01(hash2u(cell.x,cell.y,uForestSeed+2u))))*13.;
+        vec2 delta=root-P.xz;float y=vWorld.y+dot(sourceGrad,delta);
+        ivec2 stand=ivec2(floor(root/90.));
+        float edge=rTreeline+(forestU01(hash2u(stand.x,stand.y,uForestSeed+9u))-.5)*220.;
+        float floorY=rForestFloor+(forestU01(hash2u(stand.x,stand.y,uForestSeed+10u))-.5)*200.;
+        if(y>edge || y<floorY || slope>rForestMaxSlope+(forestU01(hash2u(cell.x,cell.y,uForestSeed+3u))-.5)*6.)continue;
+        vec2 uv=(root-uGridOrigin)/uGridExtent*(1.-uTexel)+.5*uTexel;
+        // Match placement's conservative shore rule rather than interpolating
+        // wet and dry bytes into an accepted root. Surface resolution is retained.
+        ivec2 dimensions=textureSize(uSurface,0), corner=ivec2(floor(uv*vec2(dimensions)-.5));
+        float wet=0.;
+        for(int zi=0;zi<2;zi++)for(int xi=0;xi<2;xi++)
+          wet=max(wet,texelFetch(uSurface,clamp(corner+ivec2(xi,zi),ivec2(0),dimensions-1),0).a);
+        if(wet>254.5/255.)continue;
+        ForestTraits t=forestTreeTraits(cell,uForestSeed,y,slope,rTreeline,uFarForest.z,cap);
+        float along=dot(delta,direction), height=rise*along, v=height/max(t.height,.001);
+        float x=-dot(delta,right),dv=2.*heightFoot/max(t.height,.001),scale=t.width/crownRatio(t.species);
+        float lo=max(0.,height-heightFoot),hi=min(t.height,height+heightFoot);
+        if(hi<=lo)continue;
+        float cov=0.,heightMoment=0.;vec2 widths=vec2(0.);
+        // Integrate the intersected crown, including pixels centred outside
+        // its tip/base. Each bin has exact projected-box mass in height.
+        for(int sampleIndex=0;sampleIndex<3;sampleIndex++) {
+          float h0=mix(lo,hi,float(sampleIndex)/3.),h1=mix(lo,hi,float(sampleIndex+1)/3.);
+          float sampleV=.5*(h0+h1)/max(t.height,.001);
+          float left=crownHalfWidthFiltered(t.species,sampleV,t.id,-1.,dv)*scale;
+          float rightEdge=crownHalfWidthFiltered(t.species,sampleV,t.id,1.,dv)*scale;
+          float bole=min(.008,.18/max(t.width,.001))*t.width
+            *(1.-smoothstep(crownBase(t.species,t.id),crownBase(t.species,t.id)+.035,sampleV));
+          left=max(left,bole);rightEdge=max(rightEdge,bole);
+          float mass=farFootprintCDF(h1-height,heightBox.x,heightBox.y)-farFootprintCDF(h0-height,heightBox.x,heightBox.y);
+          float sampleCov=(farFootprintCDF(rightEdge-x,sideBox.x,sideBox.y)-farFootprintCDF(-left-x,sideBox.x,sideBox.y))*mass;
+          cov+=sampleCov;heightMoment+=sampleCov*sampleV;widths+=sampleCov*vec2(left,rightEdge);
+        }
+        cov=clamp(cov,0.,1.);if(cov<=0.)continue;
+        v=heightMoment/cov;widths/=cov;
+        float left=widths.x,rightEdge=widths.y,flank=clamp(x/max(x<0.?left:rightEdge,.001),-1.,1.);
+        float resolved=smoothstep(4.,8.,(left+rightEdge)/sideFoot);
+        float core=mix(.5,1.-abs(flank),resolved);flank*=resolved;
+        vec3 toward=vec3(direction.x,0.,direction.y), lateral=vec3(right.x,0.,right.y);
+        vec3 normal=normalize(toward*.6*sqrt(max(0.,1.-flank*flank))+lateral*.6*flank+vec3(0.,.5,0.));
+        vec3 tint=t.species<.5?vec3(1.04,1.02,.94):t.species<1.5?vec3(.95,1.01,1.06)
+          :t.species<2.5?vec3(.94,.94,.98):vec3(.98,1.01,.96);
+        vec3 tree=palette*(.8+.4*fract(t.species*.37+t.id*3.1))*tint
+          *mix(.65,1.,smoothstep(.1,.85,v))*mix(1.,.78,core)*(1.+.12*smoothstep(.55,.95,v));
+        colour=colour*(1.-cov)+tree*cov;normals=normals*(1.-cov)+normal*cov;
+        covered=1.-(1.-covered)*(1.-cov);
+      }
+    }
+    if(covered>0.){colour/=covered;crownNormal=normalize(normals);}
+    return vec4(colour,covered);
   }
 `;
 
@@ -164,7 +342,8 @@ export const SCENE_FRAG = /* glsl */`
   uniform float rSnowline; uniform float rSnowFull; uniform float rSnowMaxSlope; uniform float rTreeline;
   uniform float rForestMaxSlope; uniform float rForestDensity; uniform float rMoss; uniform float rStrata;
   uniform float rForestFloor;
-  uniform vec4 uFarForest; // camera handoff start/end, tree scale, height cap
+  uniform vec4 uFarForest; // handoff start/end, tree scale, rung + 8 for tour cap
+  uniform uint uForestSeed;
   uniform float rWaterSkyMix; uniform float rWaterGlintGain;
   uniform float uTime;
   // Lake mirror (WaterMirror.js): the ground seen from the camera reflected
@@ -201,6 +380,7 @@ export const SCENE_FRAG = /* glsl */`
   ${MIST_GLSL}
   ${STORM_GLSL}
   ${FAR_FOREST_GLSL}
+  ${FAR_TREE_DOTS_GLSL}
   float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
   // Smooth value noise: a per-cell hash alone steps at every cell edge,
   // which a threshold (snow line, tree line) turns into a visible grid.
@@ -260,6 +440,7 @@ export const SCENE_FRAG = /* glsl */`
     vec4 s = texture(uSurface, uv);
     vec2 nxz = s.rg * 2.0 - 1.0;
     vec3 n = normalize(vec3(nxz.x, sqrt(max(0.0, 1.0 - dot(nxz, nxz))), nxz.y));
+    vec3 sourceNormal = n;
     vec3 ice = glacierAt(vWorld);
     vec3 g = deformGrad(vWorld);
     float invY = 1.0 / max(0.2, 1.0 + g.y);
@@ -345,7 +526,8 @@ export const SCENE_FRAG = /* glsl */`
       vec3 understory = forestUnderstory(forestCol, ground);
       // cameraPosition is supplied by Three for the actual draw camera,
       // including the lake reflection. The habitat mask remains unchanged.
-      vec2 meanCrown = meanForestCrown(treeLine - h, slopeDeg, uFarForest.z, uFarForest.w);
+      float forestCap=uFarForest.w>=8.?35.:1e9;
+      vec2 meanCrown = meanForestCrown(treeLine - h, slopeDeg, uFarForest.z, forestCap);
       float cover = expectedForestCover(forest, meanCrown, n, forestRay)
         * farForestMix(forestDist, uFarForest.xy);
       float habitat = rForestDensity > 0.0 ? clamp(forest / rForestDensity, 0.0, 1.0) : 0.0;
@@ -353,12 +535,25 @@ export const SCENE_FRAG = /* glsl */`
       vec3 openGround = mix(ground, rockCol, rockMask);
       // Average the profile's base occlusion and tip lift from shadeTree.
       vec3 crownLit = forestCol * .78;
+      vec2 pixelDx=dFdx(vWorld.xz), pixelDy=dFdy(vWorld.xz);
+      vec4 dotFootprint=farDotFootprint(forestRay,n,forestCap,pixelDx,pixelDy);
+      float dots=water?0.:farDotWeight(forestDist,dotFootprint,min(forestCap,32.*uFarForest.z));
+      vec3 dotNormal=vec3(0.,1.,0.);float dotCrownWeight=0.;
+      if(dots>0. && forest>0.) {
+        vec4 painted=farTreeDots(vRenderedWorld,forestRay,n,sourceNormal,degrees(acos(clamp(sourceNormal.y,0.,1.))),forestCap,pixelDx,pixelDy,forestCol,dotNormal);
+        // Blend covered contributions: empty painted gaps cannot dim the
+        // remaining mean crown colour or turn its normal toward the sky.
+        float meanWeight=cover*(1.-dots), paintedWeight=painted.a*dots;
+        cover=meanWeight+paintedWeight;
+        crownLit=(crownLit*meanWeight+painted.rgb*paintedWeight)/max(cover,.000001);
+        dotCrownWeight=paintedWeight/max(cover,.000001);
+      }
       albedo = mix(openGround, mix(understory, crownLit, cover), habitat);
       float crowns = cover * habitat;
       farCrownWeight = water ? 0.0 : crowns * (1.0 - snow) * (1.0 - ice.y);
       vec3 towardEyeHorizontal = vec3(forestRay.x, 0.0, forestRay.z);
       towardEyeHorizontal /= max(length(towardEyeHorizontal), .00001);
-      farCrownNormal = normalize(towardEyeHorizontal * .6 + vec3(0.0, .5, 0.0));
+      farCrownNormal = normalize(mix(normalize(towardEyeHorizontal * .6 + vec3(0.0, .5, 0.0)),dotNormal,dotCrownWeight));
       // Two snow scales at unrelated sizes and angles: a single 60 m tile
       // repeats visibly as a grid across a wide snowy flat.
       Tri sn = triplanar(tSnow, vWorld, n, sSnow, 0.7);
@@ -607,7 +802,8 @@ export function sceneUniforms(THREE, base) {
     ...gustUniforms(),
     uWaterGust: { value: Array.from({ length: GUST_FRONTS }, () => new THREE.Vector3(GUST_IDLE_SEC, 0, 1)) },
     uForestKeep: { value: 1 },
-    uFarForest: { value: new THREE.Vector4(0, 0, RULE_DEFAULTS.treeScale, 1e9) },
+    uFarForest: { value: new THREE.Vector4(0, 0, RULE_DEFAULTS.treeScale, 0) },
+    uForestSeed: { value: 0 },
     uExposure: { value: 2.0 },
     uNarrative: { value: new THREE.Vector4(1, 1, 1, 1) },
     uNarrativeInk: { value: 0 },
@@ -689,8 +885,9 @@ export function applyMaterial(uniforms, pack, textures, ruleOverrides = {}) {
   uniforms.uHasMaterial.value = 1;
 }
 
-export function createSceneMaterial(THREE, uniforms, { forestDebug = false } = {}) {
+export function createSceneMaterial(THREE, uniforms, { forestDebug = false, budget = 'desktop' } = {}) {
   const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SCENE_VERT, fragmentShader: SCENE_FRAG, uniforms });
+  m.defines.FAR_FOREST_KMAX = budget === 'mobile' ? 4 : 8;
   if (forestDebug) m.defines.FOREST_DEBUG = 1;
   return m;
 }
