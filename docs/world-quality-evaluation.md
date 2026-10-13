@@ -98,14 +98,45 @@ Recommended results have no blocking visual defects and receive at least 4/5
 for both appeal and musical timing in at least 80% of held-out reviewed
 cases.
 
-This is a **target to validate**, not a claimed result. An empty sheet
-reports `met: null` and `calibration: empty-holdout`. Filling ratings on
-the tune split does not count. A sheet with filled holdout reviews reports
-`calibration: holdout-reviews` and still sets `claimed: false`.
+This is a **target to validate**, not a claimed result. Only valid ratings
+of the recommended world on **holdout** tracks count:
 
-Filled `blockingDefect` reviews become `autoExclusions`: that track/world
-pair stays out of Choose-for-me until the defect is gone. Manual selection
-is always available for registered worlds.
+- Every present rating must be an integer from 1 to 5. A missing or `null`
+  axis makes the review incomplete (not counted); any other value (0, 6,
+  4.5, `NaN`, a string) makes it invalid. Invalid reviews are listed under
+  `invalid` and keep `met: null`.
+- A known `blockingDefect: true` on any recommended holdout case forces
+  `met: false`, even when that review's ratings are incomplete. Blockers are
+  listed under `blocking`.
+- The 80% share is over reviewed holdout cases. `coverage` reports
+  `{reviewed, total, complete}` beside it, so a partial review states how
+  much of the holdout it covers rather than redefining the denominator.
+- No valid holdout evidence reports `met: null` and `calibration:
+  empty-holdout`; valid holdout ratings report `holdout-reviews`. Tune
+  reviews are diagnostics only: `--split tune` reports `met: null` with
+  `calibration: tune-reviews` (or `empty-tune`). Every summary sets
+  `claimed: false`.
+
+`npm run eval:worlds` generates review plans and summaries. It captures
+nothing, and it never imports reviews implicitly. To summarize filled
+ratings, edit the reviews in a book the command emitted and pass it back:
+
+```sh
+npm run eval:worlds -- --split holdout > .smoke/holdout-book.json
+# fill reviews[].appeal ... clutter, blockingDefect, notes
+npm run eval:worlds -- --split holdout --reviews .smoke/holdout-book.json
+```
+
+The book must use the current `protocol`, a valid `split`, and track, split
+and world ids from the freshly generated sheets, each at most once. Only
+review fields (`appeal`, `musicalTiming`, `identity`, `quietInterest`,
+`climaxHeadroom`, `clutter`, `blockingDefect`, `notes`) are merged;
+heuristics, viewing order and metadata in the book are ignored. An unknown
+or duplicate id, or a malformed field, exits nonzero without a report.
+
+Filled `blockingDefect` reviews are exported as `exclusions` (track/world
+pairs). They are diagnostics: nothing wires them into Choose-for-me
+automatically. Manual selection is always available for registered worlds.
 
 Section-boundary metrics remain a separate concern: see
 [analysis-evaluation.md](./analysis-evaluation.md) and `npm run bench:sections`.

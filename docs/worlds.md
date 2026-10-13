@@ -77,8 +77,12 @@ periodic bass cannot alias into a full-strength pressure flash.
 **Verification:** start the app and run `npm run test:worlds`. This uploads the
 same generated 32-second quiet/loud/quiet fixture to **every registered world**
 with seed 315, checks world selection, actual rhythm delivery, composed frames,
-energy response, backward seeking and reduced motion, and saves screenshots
-plus a JSON report under `.smoke/worlds/`.
+energy response, backward seeking, reduced flashing (the `R` shortcut) and
+reduced motion (its own chip) separately, and saves screenshots plus a JSON
+report under `.smoke/worlds/`. Before the worlds it checks both preference
+chips at 1280x800 and 390x844: pointer, Enter/Space and `R` reach the same
+reduced-flash state, motion stays independent, reload and seeking keep both,
+and blocked storage falls back to the system setting.
 
 The chooser itself now renders a still of the selected world's actual
 configuration at two shared timestamps (a quiet stretch and a peak), so a

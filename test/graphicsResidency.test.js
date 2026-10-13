@@ -189,3 +189,50 @@ test('releasing decode scratch lowers a live charge without allowing unreserved 
  const r=ledger(10),slot=r.reserve({key:'cpu',bytes:8*MiB,owner:'terrain',generation:1});r.commit(slot,{});
  assert.equal(r.shrink('cpu',3*MiB),true);assert.equal(r.liveBytes,3*MiB);assert.equal(r.shrink('cpu',12*MiB),false);assert.equal(r.liveBytes,3*MiB);assert.equal(r.snapshot().peakBytes,8*MiB);
 });
+
+// --- G2: reservation identity and retention --------------------------------
+test('an obsolete reservation never publishes into, or removes, a newer one under the same key', () => {
+  const r = new GraphicsResidency({ budgetBytes: 10 * MiB });
+  const old = r.reserve({ key: 'k', bytes: MiB, owner: 'o' });
+  r.release('k');
+  const fresh = r.reserve({ key: 'k', bytes: 2 * MiB, owner: 'o' });
+  const disposed = [];
+  assert.equal(r.commit(old, 'stale', (x) => disposed.push(x)), false);
+  assert.deepEqual(disposed, ['stale'], 'only the stale resource is disposed');
+  assert.equal(r.releaseReservation(old), false, 'old cleanup leaves the new reservation');
+  assert.equal(r.entries.get('k').state, 'pending');
+  assert.equal(r.pendingBytes, 2 * MiB);
+  assert.equal(r.commit(fresh, 'new', (x) => disposed.push(x)), true);
+  assert.equal(r.get('k'), 'new');
+  assert.equal(r.releaseReservation(fresh), true);
+  assert.deepEqual(disposed, ['stale', 'new']);
+  assert.equal(r.releaseReservation(fresh), false, 'idempotent');
+});
+
+test('retain blocks pressure eviction only; its release is idempotent and exact', () => {
+  const r = new GraphicsResidency({ budgetBytes: 10 * MiB });
+  r.commit(r.reserve({ key: 'mat', bytes: 6 * MiB, owner: 'm' }), {});
+  assert.equal(r.retain('missing'), null);
+  const lease = r.retain('mat');
+  assert.equal(r.reserve({ key: 'x', bytes: 6 * MiB, owner: 'x' }), null, 'retained entries are not evicted');
+  assert.equal(r.canFit(6 * MiB), false);
+  lease(); lease();
+  assert.ok(r.reserve({ key: 'x', bytes: 6 * MiB, owner: 'x' }), 'released lease: evictable again');
+  // Explicit release still works while retained, and a stale lease never
+  // touches a later entry under the same key.
+  r.release('x');
+  r.commit(r.reserve({ key: 'mat', bytes: 2 * MiB, owner: 'm' }), {});
+  const a = r.retain('mat');
+  assert.equal(r.release('mat'), true);
+  r.commit(r.reserve({ key: 'mat', bytes: 2 * MiB, owner: 'm' }), {});
+  const b = r.retain('mat');
+  a();
+  assert.equal(r.entries.get('mat').retains, 1, 'the old lease does not release the new entry');
+  b();
+  assert.equal(r.entries.get('mat').retains, 0);
+  // Generation cancellation releases a retained entry.
+  r.commit(r.reserve({ key: 'g', bytes: MiB, owner: 'g', generation: 7 }), {});
+  r.retain('g');
+  r.cancelGeneration(7);
+  assert.equal(r.has('g'), false);
+});

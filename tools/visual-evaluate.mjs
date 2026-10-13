@@ -4,14 +4,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
-import { normalizeManifest, captureSchedule, compareReports, differingFrames } from './lib/visual-evaluation.mjs';
+import { normalizeManifest, manifestForCase, captureSchedule, compareReports, differingFrames, blankFrame } from './lib/visual-evaluation.mjs';
 import { snapshotSource, serveSnapshot, sha256 } from './lib/visual-evaluation-server.mjs';
 import { openEvaluationSong, renderEvaluationFrame } from './lib/visual-evaluation-browser.mjs';
 import { renderRunReport, renderComparisonReport } from './lib/visual-evaluation-report.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const help = `npm run visual:eval -- --out .smoke/baseline [--manifest path/to/corpus.json]
+npm run visual:eval -- --manifest test/fixtures/visual-evaluation-vfx.json --case q4-palette-both --out .smoke/q4
 npm run visual:eval -- --compare .smoke/baseline .smoke/candidate --out .smoke/comparison [--require-identical]
+
+--case selects one case of a VFX matrix manifest (see docs/visual-evaluation-loop.md).
 
 --require-identical fails the comparison (after writing it) unless every PNG
 matches. Use it only for repeat runs of identical inputs, as CI does.
@@ -27,12 +30,13 @@ function parseArgs(argv) {
     if (key === '--compare') {
       args.compare = [argv[++i], argv[++i]];
       if (args.compare.some(v => !v || v.startsWith('--'))) throw new Error('--compare needs BEFORE AFTER');
-    } else if (['--manifest', '--out'].includes(key)) {
+    } else if (['--manifest', '--out', '--case'].includes(key)) {
       const v = argv[++i]; if (!v || v.startsWith('--')) throw new Error(`${key} needs a value`); args[key.slice(2)] = v;
     } else throw new Error(`unknown argument ${key}`);
   }
   if (!args.out) throw new Error('--out is required');
   if (args.requireIdentical && !args.compare) throw new Error('--require-identical only applies to --compare');
+  if (args.case && args.compare) throw new Error('--case applies to a capture, not --compare');
   return args;
 }
 async function newOutput(out) {
@@ -60,7 +64,10 @@ async function createFixture(song, dest) {
 
 async function runCapture(args) {
   const manifestPath = path.resolve(args.manifest);
-  const manifest = normalizeManifest(JSON.parse(await fs.readFile(manifestPath, 'utf8')));
+  const raw = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+  if (raw?.kind === 'matrix' && !args.case) throw new Error('this manifest is a matrix: pass --case <id>');
+  if (args.case && raw?.kind !== 'matrix') throw new Error('--case needs a matrix manifest');
+  const manifest = args.case ? manifestForCase(raw, args.case) : normalizeManifest(raw);
   const out = path.resolve(args.out);
   await newOutput(out);
   const angle=process.env.VISUAL_ANGLE || 'swiftshader';
@@ -97,6 +104,7 @@ async function runCapture(args) {
         for (const point of row.schedule) {
           const frame = await renderEvaluationFrame(loaded.page, point, manifest.settings);
           if (!frame) continue;
+          if (blankFrame(frame.thumbnail)) throw new Error(`${song.id}: blank frame at ${point.timeMs}ms`);
           const bytes = Buffer.from(frame.pngData, 'base64'); delete frame.pngData;
           frame.png = `${song.id}/frame-${String(row.frames.length).padStart(5, '0')}.png`;
           frame.sha256 = sha256(bytes);

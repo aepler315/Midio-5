@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  getReducedFlash, setReducedFlash, capFlashAlpha, FLASH_CAP, flashCompositeOp,
+  getReducedFlash, setReducedFlash, getReducedMotion, capFlashAlpha, FLASH_CAP, flashCompositeOp,
   getBtLatencyTrimMs, setBtLatencyTrimMs, BT_LATENCY_TRIM_MS,
 } from '../src/ui/Accessibility.js';
 
@@ -91,6 +91,60 @@ test('with no persisted choice, getReducedFlash follows prefers-reduced-motion',
 test('an explicit persisted choice always overrides prefers-reduced-motion', () => {
   withFakeStorageAndMedia('0', true, () => assert.equal(getReducedFlash(), false));
   withFakeStorageAndMedia('1', false, () => assert.equal(getReducedFlash(), true));
+});
+
+// A1: storage that is missing or throws must not override the OS default.
+// Before the fix a throwing getItem returned false for reduced flash even
+// when the system asked for reduced motion.
+function withEnv({ storage, media }, fn) {
+  const prevLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const prevWindow = globalThis.window;
+  if (storage === 'missing') delete globalThis.localStorage;
+  else Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => { if (storage === 'throws') throw new Error('SecurityError'); return storage; } });
+  globalThis.window = media === 'missing' ? {} : media === 'throws' ? { matchMedia: () => { throw new Error('no media'); } } : { matchMedia: () => ({ matches: media }) };
+  try { fn(); } finally {
+    if (prevLocalStorage) Object.defineProperty(globalThis, 'localStorage', prevLocalStorage); else delete globalThis.localStorage;
+    globalThis.window = prevWindow;
+  }
+}
+const throwingStore = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+const store = (entries) => { const m = new Map(Object.entries(entries)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v) }; };
+
+for (const [label, storage] of [['missing', 'missing'], ['throwing accessor', 'throws'], ['throwing getItem', throwingStore]]) {
+  test(`${label} storage falls back to the OS preference for both flash and motion`, () => {
+    withEnv({ storage, media: true }, () => {
+      assert.equal(getReducedFlash(), true);
+      assert.equal(getReducedMotion(), true);
+      assert.doesNotThrow(() => setReducedFlash(false));
+    });
+    withEnv({ storage, media: false }, () => {
+      assert.equal(getReducedFlash(), false);
+      assert.equal(getReducedMotion(), false);
+    });
+  });
+}
+
+test('unavailable or throwing matchMedia defaults both preferences to off', () => {
+  for (const media of ['missing', 'throws']) {
+    withEnv({ storage: store({}), media }, () => {
+      assert.equal(getReducedFlash(), false);
+      assert.equal(getReducedMotion(), false);
+    });
+  }
+});
+
+test('explicit stored on/off wins over the OS for each preference independently', () => {
+  withEnv({ storage: store({ 'smw:reducedFlash': '0', 'smw:reducedMotion': '1' }), media: true }, () => {
+    assert.equal(getReducedFlash(), false);
+    assert.equal(getReducedMotion(), true);
+  });
+  withEnv({ storage: store({ 'smw:reducedFlash': '1', 'smw:reducedMotion': '0' }), media: false }, () => {
+    assert.equal(getReducedFlash(), true);
+    assert.equal(getReducedMotion(), false);
+  });
+  withEnv({ storage: store({ 'smw:reducedFlash': '1' }), media: false }, () => {
+    assert.equal(getReducedMotion(), false, 'a stored flash choice says nothing about motion');
+  });
 });
 
 // --- Bluetooth latency trim -------------------------------------------------

@@ -940,6 +940,9 @@ export class Renderer {
   _drawHeatDistortion(ctx, canvas, sim, pose, viewStage, outputFit = null) {
     const perf = sim.perf;
     if (perf && !perf.heavyPostFx) return;
+    // Reduced motion: no animated whole-frame displacement at all. Fire
+    // keeps its colour and light (drawn elsewhere); only the shimmer goes.
+    if (sim.reducedMotion) return;
 
     // The drop shock radiates from the performer's position; the Range has
     // no performer, so a drop there would ripple the mountains around an

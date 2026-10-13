@@ -41,11 +41,14 @@ function aimAt(sample,y,heading){
   const fovIndex=(tier.fovIdx[lo>>2]>>(2*(lo&3)))&3;
   return {quality,pitch:mix(tier.pitch[pLo],tier.pitch[pHi],pitchAt-Math.floor(pitchAt)),hfov:[40,55,70][Math.min(2,fovIndex)],tier:sample.tiers.indexOf(tier)};
 }
-function envelopes(frames,locks,climb){
+/** Altitude corridor. Steps up to `lastFrozen` join committed keyframes:
+ *  they were planned under the previous preference and are never
+ *  re-validated against a new (reduced-motion) climb limit. */
+function envelopes(frames,locks,climb,lastFrozen=-1){
   const lo=Float64Array.from(frames,f=>f.floorY+5.02),hi=Float64Array.from(frames,f=>f.ceilY-.02),step=climb*.1;
   for(const [i,y]of locks){if(y<lo[i]||y>hi[i])return null;lo[i]=hi[i]=y;}
-  for(let i=1;i<lo.length;i++){lo[i]=Math.max(lo[i],lo[i-1]-step);hi[i]=Math.min(hi[i],hi[i-1]+step);if(lo[i]>hi[i]+.001)return null;}
-  for(let i=lo.length-2;i>=0;i--){lo[i]=Math.max(lo[i],lo[i+1]-step);hi[i]=Math.min(hi[i],hi[i+1]+step);if(lo[i]>hi[i]+.001)return null;}
+  for(let i=1;i<lo.length;i++){if(i<=lastFrozen)continue;lo[i]=Math.max(lo[i],lo[i-1]-step);hi[i]=Math.min(hi[i],hi[i-1]+step);if(lo[i]>hi[i]+.001)return null;}
+  for(let i=lo.length-2;i>=0;i--){if(i+1<=lastFrozen)continue;lo[i]=Math.max(lo[i],lo[i+1]-step);hi[i]=Math.min(hi[i],hi[i+1]+step);if(lo[i]>hi[i]+.001)return null;}
   return{lo,hi};
 }
 const smooth=(values,seconds,dt)=>{
@@ -60,6 +63,7 @@ export function buildTourTimeline(data,plan,{reducedMotion=plan.reducedMotion||f
   const preview=points.get(plan.previewPointId),climb=reducedMotion?15:30,yaw=reducedMotion?12:25;
   if(!durationMs){const p=preview.station,a=p.bestAim,eyeM=[p.posM[0],p.yM,p.posM[1]],v=vector(a.headingDeg,a.pitchDeg),pose={eyeM,targetM:eyeM.map((x,i)=>x+v[i]*12000),fovYDeg:fovY(a.hfovDeg),tour:true};return{durationMs:0,heroes:[],notes,meanQualityRatio:1,poseAt:()=>structuredClone(pose),reducedMotion};}
   const count=Math.ceil(durationMs/100)+1;let frames,bounds,locks,scale=1;
+  const lastFrozen=previous?Math.min(count-1,Math.floor(frozenThroughMs/100)):-1;
   const routeTimeOriginMs=previous?frozenThroughMs:0,routeSlowTauSec=previous?10:0;
   const routeClock=(time,factor)=>{
     const elapsed=Math.max(0,(time-routeTimeOriginMs)/1000);
@@ -84,11 +88,11 @@ export function buildTourTimeline(data,plan,{reducedMotion=plan.reducedMotion||f
       const band=tourClearanceAlong(data.clearance,frames[i-1].posM,frames[i].posM);
       for(const f of [frames[i-1],frames[i]]){f.floorY=Math.max(f.floorY,band.floorY);f.ceilY=Math.min(f.ceilY,band.ceilY);}
     }
-    locks=new Map();if(previous)for(let i=0;i<count&&i*100<=frozenThroughMs;i++)locks.set(i,previous.poseAt(i*100).eyeM[1]);bounds=envelopes(frames,locks,climb);
+    locks=new Map();if(previous)for(let i=0;i<count&&i*100<=frozenThroughMs;i++)locks.set(i,previous.poseAt(i*100).eyeM[1]);bounds=envelopes(frames,locks,climb,lastFrozen);
     if(bounds&&factor===1)for(const h of heroes.filter(h=>!h.passedAtRange)){
       const station=points.get(h.pointId).station,proposed=new Map(locks);
       for(let i=Math.max(0,Math.ceil((h.timeMs-1500)/100));i<=Math.min(count-1,Math.floor((h.timeMs+1500)/100));i++)proposed.set(i,station.yM);
-      const constrained=envelopes(frames,proposed,climb);
+      const constrained=envelopes(frames,proposed,climb,lastFrozen);
       if(constrained){locks=proposed;bounds=constrained;}
       else{h.passedAtRange=true;notes.push(`${h.pointId}: exact-height lock cannot fit the climb corridor`);}
     }
@@ -108,7 +112,10 @@ export function buildTourTimeline(data,plan,{reducedMotion=plan.reducedMotion||f
     }
     const nextHero=heroes.find(h=>!h.passedAtRange&&h.timeMs+1500>=time),nextStation=nextHero?points.get(nextHero.pointId).station:null;
     const activeHeading=Math.atan2(point.localM[0]-frame.posM[0],-(point.localM[2]-frame.posM[1]))/DEG;
-    const dt=step?(time-lastTime)/1000:0,limit=(frame.role==='outro'||frame.role==='breakdown'?Math.min(12,yaw):yaw)*dt;
+    // Committed keyframes keep the rates they were planned with; the limits
+    // of the current preference start at the first uncommitted step.
+    const committed=previous&&time<=frozenThroughMs;
+    const dt=step?(time-lastTime)/1000:0,limit=committed?Infinity:(frame.role==='outro'||frame.role==='breakdown'?Math.min(12,yaw):yaw)*dt,rise=committed?Infinity:climb*dt;
     const states=new Map();
     const predecessors=beam.length?beam:[null];
     for(const prev of predecessors){
@@ -116,8 +123,8 @@ export function buildTourTimeline(data,plan,{reducedMotion=plan.reducedMotion||f
       const frameAt=Math.min(count-1,time/100),boundLo=Math.floor(frameAt),boundHi=Math.min(count-1,boundLo+1),fraction=frameAt-boundLo;
       const minimum=mix(bounds.lo[boundLo],bounds.lo[boundHi],fraction),maximum=mix(bounds.hi[boundLo],bounds.hi[boundHi],fraction);
       for(const targetY of targets){
-        const y=clamp(targetY,Math.max(minimum,prev?prev.y-climb*dt:minimum),Math.min(maximum,prev?prev.y+climb*dt:maximum));
-        if(prev&&Math.abs(y-prev.y)>climb*dt+.001)continue;
+        const y=clamp(targetY,Math.max(minimum,prev?prev.y-rise:minimum),Math.min(maximum,prev?prev.y+rise:maximum));
+        if(prev&&Math.abs(y-prev.y)>rise+.001)continue;
         const ranked=Array.from({length:72},(_,k)=>({heading:k*5,quality:aimAt(frame.sample,y,k*5).quality})).sort((a,b)=>b.quality-a.quality||a.heading-b.heading).slice(0,4).map(a=>a.heading);
         const aims=station?[station.bestAim.headingDeg]:[...ranked,prev?.heading,activeHeading,frame.headingDeg,nextStation?.bestAim.headingDeg].filter(Number.isFinite);
         for(const targetHeading of aims){
@@ -223,9 +230,12 @@ export function tourContinuation(previous,data,committedThroughMs){
   const a=previous.poseAt(timeMs-100),b=previous.poseAt(timeMs);
   return{timeMs,pointId:segment.pointId,incoming,samples,speedMps:Math.hypot(b.eyeM[0]-a.eyeM[0],b.eyeM[2]-a.eyeM[2])*10};
 }
-export function replanTour(previous,data,plan,committedThroughMs){
+/** Rebuild the uncommitted tail. `reducedMotion` is the CURRENT preference
+ *  (default: the previous tour's): it sets the limits after the committed
+ *  horizon, while every pose through that horizon stays exactly as it was. */
+export function replanTour(previous,data,plan,committedThroughMs,{reducedMotion=previous.reducedMotion}={}){
   restoreTourTimeline(previous);
   const freeze=Math.min(previous.durationMs,Math.ceil((committedThroughMs+3000)/100)*100);
-  const next=buildTourTimeline(data,plan,{reducedMotion:previous.reducedMotion,previous,frozenThroughMs:freeze});
+  const next=buildTourTimeline(data,plan,{reducedMotion:!!reducedMotion,previous,frozenThroughMs:freeze});
   return next;
 }

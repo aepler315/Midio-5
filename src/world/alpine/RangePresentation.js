@@ -117,6 +117,7 @@ export class RangePresentation {
     this._waitedFor = null; // incoming view id a travel frame drew without
     this.scene = null;
     this.runtimeState = mode === 'v2' ? 'idle' : 'off'; // idle | loading | ready | failed | off
+    this._runtimeEpoch = 0; // see _ensureRuntime
     this.generation = 0;
     this.sceneByBiome = null;
     this.forced = forcedViewId ? forcedSceneChoice(catalog, forcedViewId) : null;
@@ -170,6 +171,7 @@ export class RangePresentation {
     this.tour = null;
     this.tourData = null;
     this._tourSections = mgr?.sections;
+    this._tourMotion = !!mgr?.reducedMotion; // the preference the tour is planned with
     this._tourManager = mgr;
     this._replanAbort?.abort();
     // Export draws frames on request and waits for readiness: never fades,
@@ -252,22 +254,30 @@ export class RangePresentation {
     return [...(this.sceneByBiome?.values?.() || [])].map((c) => c?.view?.id).filter(Boolean);
   }
 
+  /** Load the GPU runtime. Each load belongs to a runtime epoch (distinct
+   *  from the song generation); dispose() starts a new one, so a load that
+   *  settles after its presentation was disposed or reloaded never
+   *  publishes: a late scene is disposed exactly once and a late failure is
+   *  ignored. */
   async _ensureRuntime() {
     if (this.runtimeState !== 'idle') return;
+    const epoch = ++this._runtimeEpoch;
+    const current = () => epoch === this._runtimeEpoch;
     const recovering = this._runtimeRetryAt != null;
     this.runtimeState = 'loading';
     this._runtimeRetryAt = null;
     let downloaded = false;
+    let scene;
     try {
-      if (this._sceneFactory) this.scene = await this._sceneFactory();
+      if (this._sceneFactory) scene = await this._sceneFactory();
       else {
         const [THREE, { RangeScene }] = await this._downloadRuntime();
         downloaded = true;
-        this.scene = new RangeScene({ THREE, residency: this.residency, budget: this.budget, diag: this.diag });
+        if (!current()) return;
+        scene = new RangeScene({ THREE, residency: this.residency, budget: this.budget, diag: this.diag });
       }
-      this.runtimeState = 'ready';
-      if (recovering) this._availabilityChanged();
     } catch (err) {
+      if (!current()) return;
       this.runtimeState = 'failed';
       this.reason = `runtime-unavailable: ${err?.message || err}`;
       // Only a failed download is worth another try; a renderer that could
@@ -275,7 +285,17 @@ export class RangePresentation {
       if (!this._sceneFactory && !downloaded) this._runtimeRetryAt = Date.now() + this._cooldownMs;
       this._availabilityChanged();
       console.warn('[range v2] renderer unavailable; legacy Range continues', err);
+      return;
     }
+    if (!current()) {
+      if (scene && scene !== this.scene) {
+        try { scene.dispose?.(); } catch (err) { console.warn('[range v2] stale runtime dispose failed', err); }
+      }
+      return;
+    }
+    this.scene = scene;
+    this.runtimeState = 'ready';
+    if (recovering) this._availabilityChanged();
   }
 
   /** The Three.js bundle and the RangeScene module, each download tried
@@ -498,8 +518,13 @@ export class RangePresentation {
     const inputs = this.frameInputs;
     if (!inputs?.sim?.biomes) { this.reason = 'no-frame-inputs'; return false; }
     const mgr = inputs.sim.biomes;
-    if (this.tourMode && this.tour && mgr.sections !== this._tourSections) {
+    // Replan the uncommitted tail when the song's sections or the listener's
+    // motion preference change. The newest request wins: an older worker is
+    // aborted, so its late reply never lands.
+    const tourMotion = !!mgr.reducedMotion;
+    if (this.tourMode && this.tour && (mgr.sections !== this._tourSections || tourMotion !== this._tourMotion)) {
       this._tourSections = mgr.sections;
+      this._tourMotion = tourMotion;
       this._replanAbort?.abort();
       const controller = new AbortController(), generation = this.generation;
       this._replanAbort = controller;
@@ -947,6 +972,7 @@ export class RangePresentation {
     if (this.residency && this.generation) this.residency.cancelGeneration(this.generation);
     this.scene?.dispose();
     this.scene = null;
+    this._runtimeEpoch++; // a load still in flight must not publish
     this.runtimeState = this.enabled ? 'idle' : 'off';
   }
 }

@@ -5,7 +5,15 @@ import { REAL_BIOMES } from './landscape-fixtures.mjs';
 /** ?rangeDebug values (RangeScene TERRAIN_DEBUG_MODES). */
 export const DEBUG_VIEWS = Object.freeze(['masks', 'slope', 'albedo', 'fill', 'key', 'roughness', 'specular', 'sun']);
 export const DEFAULT_SETTINGS = Object.freeze({ width: 640, height: 360, seed: 315, quality: 0,
-  view: 'teton-jackson-lake', biome: 'CONIFER', fps: 12, mode: 'sparse', intervalMs: 10000 });
+  view: 'teton-jackson-lake', biome: 'CONIFER', fps: 12, mode: 'sparse', intervalMs: 10000,
+  reducedFlash: false, reducedMotion: false });
+/** Accessibility preferences a capture requests (and verifies per frame). */
+export const ACCESSIBILITY_KEYS = Object.freeze(['reducedFlash', 'reducedMotion']);
+/** Reports written before the preferences existed requested the defaults. */
+const HISTORICAL_DEFAULTS = Object.freeze({ reducedFlash: false, reducedMotion: false });
+export function normalizeHistoricalSettings(settings) {
+  return settings && typeof settings === 'object' ? { ...HISTORICAL_DEFAULTS, ...settings } : settings;
+}
 const integer = (n, min, max, label) => assert.ok(Number.isInteger(n) && n >= min && n <= max, `invalid ${label}`);
 const keys = (obj, allowed, label) => {
   assert.ok(obj && typeof obj === 'object' && !Array.isArray(obj), `invalid ${label}`);
@@ -37,7 +45,9 @@ export function normalizeManifest(value) {
     if (d.rangeMsaa != null) assert.ok([0, 2, 4].includes(d.rangeMsaa), 'invalid debug.rangeMsaa');
   }
   for (const key of ['width', 'height']) { integer(settings[key], 64, 3840, key); assert.equal(settings[key] % 2, 0, `${key} must be even`); }
-  integer(settings.seed, 0, 0xffffffff, 'seed'); integer(settings.quality, 0, 3, 'quality');
+  // Every governor rung, so shedding boundaries (q2..q6) can be captured.
+  integer(settings.seed, 0, 0xffffffff, 'seed'); integer(settings.quality, 0, 6, 'quality');
+  for (const key of ACCESSIBILITY_KEYS) assert.equal(typeof settings[key], 'boolean', `invalid ${key}`);
   integer(settings.fps, 1, 60, 'fps'); integer(settings.intervalMs, 100, 3600000, 'intervalMs');
   if (settings.startMs != null) integer(settings.startMs, 0, 86400000, 'startMs');
   assert.ok(['sparse', 'continuous'].includes(settings.mode), 'invalid mode');
@@ -103,6 +113,18 @@ export function captureSchedule(song, durationMs, settings) {
   return [...points.values()].sort((a, b) => a.timeMs - b.timeMs);
 }
 
+/** True for a frame with no picture: every thumbnail pixel within a couple
+ *  of levels of one colour (a cleared canvas, a dead backend). */
+export function blankFrame(thumbnail) {
+  if (!Array.isArray(thumbnail) || thumbnail.length < 4) return true;
+  for (let c = 0; c < 3; c++) {
+    let lo = 255, hi = 0;
+    for (let i = c; i < thumbnail.length; i += 4) { lo = Math.min(lo, thumbnail[i]); hi = Math.max(hi, thumbnail[i]); }
+    if (hi - lo > 2) return false;
+  }
+  return true;
+}
+
 export function imageDifference(a, b) {
   assert.ok(Array.isArray(a) && a.length > 0 && a.length === b?.length && a.length % 4 === 0, 'incompatible thumbnails');
   let changed = 0, total = 0;
@@ -122,8 +144,9 @@ function validateReport(report) {
     && source.changedDuringRun === false && source.hashes && /^[a-f0-9]{64}$/.test(source.hashes['index.html'])
     && /^[a-f0-9]{64}$/.test(source.hashes['src/main.js'])
     && Object.values(source.hashes).every(h => typeof h === 'string' && /^[a-f0-9]{64}$/.test(h)), 'missing or invalid source provenance');
-  for (const key of Object.keys(DEFAULT_SETTINGS)) assert.ok(report.settings && Object.hasOwn(report.settings, key), `missing setting ${key}`);
-  normalizeManifest({ version: 1, settings: report.settings, songs: [{ id: 'validation', fixture: 'silence' }] });
+  const settings = normalizeHistoricalSettings(report.settings);
+  for (const key of Object.keys(DEFAULT_SETTINGS)) assert.ok(settings && Object.hasOwn(settings, key), `missing setting ${key}`);
+  normalizeManifest({ version: 1, settings, songs: [{ id: 'validation', fixture: 'silence' }] });
   const env = report.environment;
   assert.ok(env && typeof env.gl === 'string' && env.gl.length && typeof env.vendor === 'string'
     && env.vendor.length && env.dpr === 1 && Object.hasOwn(env, 'deviceMemory')
@@ -147,8 +170,25 @@ function validateReport(report) {
       assert.ok(typeof frame.png === 'string' && frame.png.length, 'missing image path');
       assert.ok(Array.isArray(frame.thumbnail) && frame.thumbnail.length > 0 && frame.thumbnail.length % 4 === 0
         && frame.thumbnail.every(v => Number.isInteger(v) && v >= 0 && v <= 255), 'missing or invalid thumbnail');
+      if (frame.accessibility !== undefined) {
+        // Verified effective state must be what the settings requested.
+        for (const key of ACCESSIBILITY_KEYS) {
+          assert.equal(typeof frame.accessibility?.[key], 'boolean', `invalid effective ${key}`);
+          assert.equal(frame.accessibility[key], settings[key], `effective ${key} differs from the requested setting`);
+        }
+      }
     }
   }
+  accessibilityProvenance(report);
+}
+
+/** 'verified' when every frame records its effective preferences, 'unknown'
+ *  for a historical report that recorded none. A partial record is invalid. */
+export function accessibilityProvenance(report) {
+  const frames = report.songs.flatMap(s => s.frames);
+  const verified = frames.filter(f => f.accessibility !== undefined).length;
+  assert.ok(verified === 0 || verified === frames.length, 'invalid accessibility provenance: some frames lack effective preferences');
+  return verified ? 'verified' : 'unknown';
 }
 
 export function compareReports(before, after) {
@@ -156,10 +196,16 @@ export function compareReports(before, after) {
   const same = (a, b, label) => assert.deepEqual(a, b, `incompatible ${label}`);
   same(before.version, 1, 'report version'); same(after.version, 1, 'report version');
   same(before.status, 'passed', 'baseline status'); same(after.status, 'passed', 'candidate status');
-  same(before.settings, after.settings, 'settings'); same(before.browser, after.browser, 'browser');
+  same(normalizeHistoricalSettings(before.settings), normalizeHistoricalSettings(after.settings), 'settings'); same(before.browser, after.browser, 'browser');
   same(before.environment, after.environment, 'render environment');
   same(before.songs.map(s => s.id), after.songs.map(s => s.id), 'song set');
   assert.ok(before.songs.length, 'missing songs');
+  // Accessibility provenance: both verified must match frame by frame; two
+  // historical reports compare as before (unknown); a historical baseline
+  // against a verified candidate cannot establish matched provenance, so
+  // that gate needs a fresh baseline.
+  const sides = [accessibilityProvenance(before), accessibilityProvenance(after)];
+  const provenance = sides[0] === sides[1] ? sides[0] : 'unmatched';
   const frames = [];
   for (let i = 0; i < before.songs.length; i++) {
     const a = before.songs[i], b = after.songs[i];
@@ -171,13 +217,43 @@ export function compareReports(before, after) {
     same(a.frames.map(f => f.timeMs), expected, 'missing baseline captures');
     same(b.frames.map(f => f.timeMs), expected, 'missing candidate captures');
     same(a.frames.map(f => f.actualTimeMs), b.frames.map(f => f.actualTimeMs), `${a.id} actual time`);
+    if (provenance === 'verified') same(a.frames.map(f => f.accessibility), b.frames.map(f => f.accessibility), `${a.id} effective accessibility`);
     a.frames.forEach((f, n) => frames.push({ songId: a.id, timeMs: f.timeMs, before: f.png, after: b.frames[n].png,
       identical: f.sha256 === b.frames[n].sha256, difference: imageDifference(f.thumbnail, b.frames[n].thumbnail) }));
   }
-  return { version: 1, verdict: 'unreviewed', frames };
+  return { version: 1, verdict: 'unreviewed', accessibility: { provenance, freshBaselineRequired: provenance === 'unmatched' }, frames };
 }
 
 /** `song@timeMs` for every compared frame whose PNG bytes differ. */
 export function differingFrames(diff) {
   return diff.frames.filter(f => !f.identical).map(f => `${f.songId}@${f.timeMs}`);
+}
+
+/**
+ * A VFX matrix: shared settings and songs plus named cases that override
+ * settings (quality rung, preferences, look, view). One case is one ordinary
+ * manifest, so each runs, repeats and compares exactly like the corpus.
+ */
+export function normalizeMatrix(value) {
+  keys(value, ['version', 'kind', 'note', 'settings', 'songs', 'cases'], 'matrix');
+  assert.equal(value.version, 1, 'matrix version must be 1');
+  assert.equal(value.kind, 'matrix', 'not a matrix');
+  assert.ok(Array.isArray(value.cases) && value.cases.length, 'cases cannot be empty');
+  const ids = new Set();
+  const cases = value.cases.map(c => {
+    keys(c, ['id', 'covers', 'settings', 'songs'], 'case');
+    assert.ok(typeof c.id === 'string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(c.id), 'invalid case id');
+    assert.ok(!ids.has(c.id), 'duplicate case id'); ids.add(c.id);
+    const songs = c.songs ? value.songs.filter(s => c.songs.includes(s.id)) : value.songs;
+    assert.equal(songs.length, c.songs ? c.songs.length : value.songs.length, `${c.id}: unknown song`);
+    return { id: c.id, covers: c.covers ?? null, manifest: normalizeManifest({ version: 1, settings: { ...value.settings, ...c.settings }, songs }) };
+  });
+  return { version: 1, kind: 'matrix', cases };
+}
+
+/** The ordinary manifest for one matrix case. */
+export function manifestForCase(matrix, id) {
+  const found = normalizeMatrix(matrix).cases.find(c => c.id === id);
+  assert.ok(found, `unknown case ${id}`);
+  return found.manifest;
 }

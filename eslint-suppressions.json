@@ -39,14 +39,6 @@
       "count": 5
     }
   },
-  "src/render/WebGLRenderer.js": {
-    "no-unused-vars": {
-      "count": 1
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/render/spectral.js": {
     "no-unused-vars": {
       "count": 1
@@ -126,11 +118,6 @@
     }
   },
   "test/cameraDirector.test.js": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "test/cathode.test.js": {
     "no-unused-vars": {
       "count": 1
     }
