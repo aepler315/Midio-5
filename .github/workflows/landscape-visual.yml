@@ -18,9 +18,10 @@ permissions:
 jobs:
   landscape:
     runs-on: ubuntu-latest
-    # The 72-frame full-compositor clip takes about 30 minutes on SwiftShader.
+    # The 72-frame full-compositor clip took about 30 minutes on SwiftShader;
+    # since #446 (MSAA, branch-spray forest, horizon bake) it runs past 60.
     # Include room for setup, the material preset and artifact upload.
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
