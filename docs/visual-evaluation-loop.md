@@ -44,6 +44,41 @@ Suggested task prompt:
 
 > Read AGENTS.md and docs/visual-evaluation-loop.md. Capture the specified manifest as a baseline. Inspect actual screenshots and listen to the corresponding clips. Choose the most consequential visible musical mismatch, explain its cause, and make one scoped improvement. Capture the identical manifest again, compare the results, and retain the change only if the target visibly improves without regressions in quiet passages, transitions, or framing. Report the evidence paths and exact song/time references. Do not infer visual success from unit tests or numeric controls alone.
 
+## Quality rungs, accessibility preferences and the VFX matrix
+
+`settings.quality` accepts every governor rung, 0–6. `settings.reducedFlash`
+and `settings.reducedMotion` are explicit booleans (default `false`). They
+are stored before the app starts (with the OS preference pinned off), and
+every drawn frame verifies the effective state and records it as
+`frame.accessibility`; a mismatch fails the capture.
+
+Older reports that predate these fields still validate: missing requested
+values read as the historical `false`, but their effective state is
+*unknown*. Two such reports compare as before. A historical baseline against
+a new, verified candidate compares with `accessibility.provenance:
+unmatched` and `freshBaselineRequired: true`: capture a fresh baseline
+before relying on matched flash/motion state. Differing requested or
+verified preferences are rejected as incompatible.
+
+`test/fixtures/visual-evaluation-vfx.json` is a matrix of short cases that
+together cover q0 and every shedding boundary (q2–q6), all four
+flash/motion combinations, Natural/Pixel/Palette, and a lake
+(`teton-jackson-lake`) and an inland (`panamint-dantes-view`) view, plus two
+continuous history cases. It spreads those values across cases rather than
+running the Cartesian product. Run one case at a time:
+
+```sh
+npm run visual:eval -- --manifest test/fixtures/visual-evaluation-vfx.json --case q4-palette-inland-both --out .smoke/q4-base
+```
+
+CI runs each case in its own job: a capture, an identical repeat compared
+with `--require-identical`, and on pull requests a base-branch capture of
+the same case compared with the candidate for review. The gates are page
+and shader errors, an inactive or wrong backend, a wrong quality rung or
+preference, and blank frames. There is no pixel-difference beauty
+threshold; the base/candidate comparison is review material. Legacy and
+optional worlds stay in `npm run test:worlds` and `npm run test:retro`.
+
 ## Your own recordings
 
 Create a manifest in an ignored directory, for example `.smoke/music-corpus.json`. File paths are relative to the manifest, not to the shell's working directory. Absolute paths work too. The runner copies audio into its output so the report remains playable offline. Keep private/copyrighted recordings and reports out of public commits and public CI artifacts.

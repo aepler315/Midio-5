@@ -1,11 +1,66 @@
 # Visual Effects Suite — implementation and verification
 
-Checked against the implementation on September 18, 2026. This document
-separates implemented behavior from tests and remaining acceptance work.
-The main painterly path is `src/render/Renderer.js`.
-the renderer consumes their output rather than analyzing audio itself.
+Checked against the implementation on October 13, 2026. This document
+separates what the default Range draws today from Canvas modules that are
+present but dormant, and from the optional WebGL overlay. Audio analysis
+lives elsewhere; the renderers consume its output rather than analyzing
+audio themselves.
 
-## Impact and trail inventory
+## Active on the default Range (v2)
+
+Every registered world currently resolves `performers: false`
+(`src/world/LandscapePresentation.js`): listening owns the landscape from
+frame zero. What the listener sees on the default Range comes from the GPU
+scene (`src/world/alpine/RangeScene.js`) composited into the Canvas frame,
+plus a few Canvas passes around it.
+
+| Effect | Owner | Notes |
+| --- | --- | --- |
+| Terrain (far / mid / near partitions) | `RangeScene`, `TerrainMaterial`, `TerrainMesh` | One shared depth pre-pass; multisampled in Natural at q0–q2 (`RangeRenderPolicy`), never in Pixel/Palette |
+| Forest | `ForestCover`, `ForestGL` | Near instanced conifers, mid silhouettes, canopy texture beyond; wind and gust fronts at heard time |
+| Water | `WaterMirror`, `WetReflection` | Lake mirror (dropped at q4; the water keeps its sky reflection) and rock-stage pool reflections (dropped at q6) |
+| Fog, mist, cloud sea | `RangeAtmosphere`, `ValleyAtmosphere`, `CloudSea` | Fog samples per pixel fall at q3, q5 and q6 |
+| Clouds, storm, rain, lightning | `RangeSkyComposition`, `RangeStorm` | One squall per song, evaluated at heard time; cloud lightning flickers inside the banks |
+| Sun shafts | `SunShaftGL` | Optional; dropped at q3 |
+| Lane lanterns and motes | `RangeActors`, `ActorsGL` | Drawn inside the band passes, so nearer land hides them and the mirror reflects them |
+| Ground response | `GroundResponse` (called from `Renderer.draw`) | Lights the wet receivers on conductor hits; reduced motion removes the hits |
+| Section swells and foreground | `BiomeManager.drawForeground`, `NearField`, `_drawForegroundSwell` | Fade out when a view composes its own foreground; NearField damps under reduced motion or reduced flash |
+| Finishing | `Renderer._drawBloom`, `_drawHeatDistortion`, `_drawFilmFinish` | Heat warp is skipped under reduced motion; fire colour and light remain |
+| Final presentation | `PresentingRenderer`, `PixelPresentation` | Natural, Pixel or Palette; display and capture read the same finished source |
+
+The Range quality ladder (`RangeQuality.rangeQuality`): q2 lighter near-tree
+assets and 2x MSAA, q3 fewer fog samples, no shafts and no MSAA, q4 no lake
+mirror or landscape giants, q6 no pool reflections. Landform structure,
+ground contact and the musical signatures are never shed.
+
+### Current composition order
+
+Pinned by `test/rendererComposition.test.js`, which runs the production
+`Renderer.draw` over a real `BiomeManager`:
+
+1. The Range receives this frame's viewports (`setFrameInputs`).
+2. Sky, then scenic partitions far → mid → near, with the Canvas passes
+   that belong between them (`test/rangePresentation.test.js` pins those).
+3. Ground response, then the foreground (veil and NearField).
+4. Finishing on the physical backing store: bloom → heat distortion → film
+   finish. HUD (when shown) and the range caption follow.
+5. `PresentingRenderer` finishes the frame (Natural/Pixel/Palette) from the
+   same source the capture reads. A failed scene draw never publishes.
+
+## Dormant Canvas modules
+
+The painterly performer effects below are implemented and unit-tested, but
+`Renderer.draw` gates them on `presentation.performers`, which is `false`
+in every world today, so the default Range does not draw them. They are
+kept, not deleted, and are not part of the active look.
+
+## Optional overlay
+
+`?renderer=webgl` adds an optional WebGL wash on a sibling canvas
+(`src/render/WebGLRenderer.js`). It is off by default, separate from the
+Range GPU scene, and is not part of the captured image (see the audit's O1).
+
+### Impact and trail inventory (dormant)
 
 `ImpactFX` stores positions in world space and projects them with
 `wx - worldX + originX`. `Simulation` seeds it with the song seed.
@@ -77,11 +132,15 @@ current bloom multiplier 0.9, film grade 1.45, vignette 1.08, glow halo 0.95
 and rim amount 0.95. World identity still needs visual review across songs;
 those numbers alone do not establish balanced compositions.
 
-## Reduced flash
+## Reduced flash and reduced motion
 
-The persisted preference defaults to `prefers-reduced-motion` when no
-explicit preference is stored. The per-effect flash helper caps alpha at
-`FLASH_CAP = 0.4`.
+Two independent, persisted preferences, each with its own Settings chip
+(`#reducedFlashBtn`, also the `R` key; `#reducedMotionBtn`). With no stored
+choice both follow `prefers-reduced-motion`, including when storage is
+blocked. Reduced motion skips the animated heat warp, holds musical terrain
+deformation, damps NearField and the camera, and replans the uncommitted
+part of a Teton tour with the reduced climb/yaw limits. The per-effect flash
+helper caps alpha at `FLASH_CAP = 0.4`.
 
 - Impact flashes/rings, RippleFX and other flash-aware effects cap their
   transient opacity. Landing additive effects switch to `source-over`.
@@ -134,9 +193,9 @@ fracture cracks, although the timing engine and governor accessor remain.
 Profile-crossfade memoization and per-pixel crack refraction are not
 implemented features and are not claimed as savings.
 
-## Painterly draw order
+## Painterly draw order (with performers)
 
-The important boundaries in `Renderer.draw()` are:
+With `performers` enabled, the boundaries in `Renderer.draw()` are:
 
 1. Sky/parallax/phenomena use the zoomed view. The world renderer then switches
    to the fixed ground view for ground, footing and flood.
@@ -182,12 +241,15 @@ is a fresh destination state, not replay of every earlier random particle.
 | Observed particle draw counts | `test/perfGovernorConsumers.test.js` |
 | Interior sky exclusions and retained shafts | `test/interiorSky.test.js` |
 | Specialized-world blit/shading argument alignment and material mode | `test/worldKindShading.test.js` |
-| Heat displacement envelope | `test/heatDistortionComposite.test.js` |
+| Heat displacement envelope; skipped under reduced motion | `test/heatDistortionComposite.test.js` |
+| Production composition order and presentation/capture boundary | `test/rendererComposition.test.js` |
+| Range capture across q0–q6, both preferences, Natural/Pixel/Palette, lake and inland | `npm run visual:eval -- --manifest test/fixtures/visual-evaluation-vfx.json --case <id>` |
 | World material light pixels | `npm run test:lighting` |
 | Static shading containment | `npm run test:shading` |
 | Whole-system effect lifecycle across seeks | `npm run test:seek` |
 | Upload/playback/replacement/stop | `npm run test:smoke` |
-| Eight-world selection/playback/seek/reduced motion and paint checks | `npm run test:worlds` |
+| Eight-world selection/playback/seek, reduced flash and reduced motion chips, and paint checks | `npm run test:worlds` |
+| Legacy Range fallback and Pixel/Palette worlds | `npm run test:retro` (kept out of the strict Range v2 capture) |
 
 The reusable `.github/workflows/test.yml` runs lint, unit tests and all five
 browser commands above, and Pages deployment depends on the entire
@@ -208,8 +270,8 @@ Still required:
 - Per-world review of shared character outlines, trails, rings and bloom
   after the material-lighting fixes. Overlay dominance is an art-direction
   observation, not a demonstrated defect for every song.
-- Manual screen-reader and broader assistive-technology review of the chooser,
-  final-frame flash assessment, and a dedicated draw-order regression. Automated
-  chooser tests cover keyboard behavior at 1280×800 and 390×844, not every
-  browser/device or screen-reader combination. Current rendering tests cover
-  individual drawables and lifecycle boundaries, not every ordering invariant.
+- Manual screen-reader and broader assistive-technology review of the chooser
+  and the preference chips, and a final-frame flash assessment. Automated tests
+  cover keyboard behavior at 1280×800 and 390×844, not every browser/device or
+  screen-reader combination. The composition test pins the top-level order;
+  it does not cover every per-pass ordering invariant.
