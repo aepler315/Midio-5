@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   mistAmount, mistMask, mistParams, mistDrift, emitterStrength, MIST_GLSL, MIST_NOISE_M, MIST_DRIFT, SEA_DENSITY,
+  meanLayer, easeMistSteps, tourMistCap, tourMistFade, MIST_OCTAVE_ROTATION, MIST_SAMPLES, MIST_STEP_EASE_SEC,
 } from '../src/world/alpine/RangeAtmosphere.js';
 
 const cam = [0, 1500, 0];
@@ -166,7 +167,7 @@ test('fewer fog samples (the quality ladder) approximate the full integral and n
   assert.equal(mistAmount(cam, far, { ...params, steps: 99 }), mistAmount(cam, far, params));
   // The shader bounds its loop the same way.
   assert.match(MIST_GLSL, /if \(float\(i\) >= n\) break;/);
-  assert.match(MIST_GLSL, /od \*= uMistDensity \* L \/ n;/);
+  assert.match(MIST_GLSL, /float od = uMistDensity \* length\(d\) \* mistMeanLayer\(cam\.y, p\.y\) \* banks;/);
 });
 
 test('the sky turns with the camera: a far landmark and the clouds pan alike', async () => {
@@ -216,4 +217,107 @@ test('the sky pan uses the scene\'s own moved pose and follows a late-joining vi
   const half = pan(0.5, 1), end = pan(1, 1);
   assert.ok(Math.abs(half.x) < Math.abs(alone.x));
   assert.ok(Math.sign(end.x) === -Math.sign(alone.x), 'across the seam the pan is the incoming view\'s');
+});
+
+// --- Seams and sudden changes (fog fix) -------------------------------------
+
+test('the layer is integrated exactly along the ray, through the valley floor and a cloud-sea top', () => {
+  const numeric = (y0, y1, o) => {
+    let sum = 0; const N = 20000;
+    for (let i = 0; i < N; i++) {
+      const y = y0 + (y1 - y0) * (i + .5) / N;
+      const e = Math.exp(-Math.max(0, y - o.baseM) / o.heightM);
+      const lo = (o.topM ?? 1e9) - 60, hi = (o.topM ?? 1e9) + 30;
+      const slab = Math.min(1, Math.max(0, (hi - y) / (hi - lo)));
+      sum += e + ((o.fill ?? 0) * (slab - e));
+    }
+    return sum / N;
+  };
+  const cases = [[1500, 500], [1500, 300], [400, 300], [600, 600.0001], [2200, 900], [900, 2200]];
+  for (const o of [{ baseM: 480, heightM: 250 }, { baseM: 480, heightM: 250, topM: 1200, fill: 0.7 }]) {
+    for (const [y0, y1] of cases) assert.ok(Math.abs(meanLayer(y0, y1, o) - numeric(y0, y1, o)) < 1e-4, `${y0}->${y1} ${JSON.stringify(o)}`);
+  }
+});
+
+test('haze is smooth across the frame: no slices, steps or seams between neighbouring rays', () => {
+  for (const y of [500, 900]) {
+    let worst = 0;
+    for (let x = -6000; x < 6000; x += 3) {
+      const a = mistAmount(cam, [x, y, -9000], params), b = mistAmount(cam, [x + 3, y, -9000], params);
+      worst = Math.max(worst, Math.abs(a - b));
+    }
+    assert.ok(worst < 0.004, `3 m apart differ by ${worst.toFixed(4)}`);
+  }
+  // A ray sweeping down through the layer changes smoothly with depth too.
+  let worst = 0, last = mistAmount(cam, [0, 2400, -9000], params);
+  for (let y = 2399; y >= 300; y--) { const v = mistAmount(cam, [0, y, -9000], params); worst = Math.max(worst, Math.abs(v - last)); last = v; }
+  assert.ok(worst < 0.004, `1 m of height changes haze by ${worst.toFixed(4)}`);
+});
+
+test('octave lattices are turned apart from each other and from the terrain axes', () => {
+  const quarter = Math.PI / 2;
+  const off = (a) => { const r = ((a % quarter) + quarter) % quarter; return Math.min(r, quarter - r); };
+  for (const a of MIST_OCTAVE_ROTATION) assert.ok(off(a) > 0.2, `octave at ${a} rad is near a grid axis`);
+  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
+    assert.ok(off(MIST_OCTAVE_ROTATION[i] - MIST_OCTAVE_ROTATION[j]) > 0.2, `octaves ${i}/${j} share grid lines`);
+  }
+  assert.doesNotMatch(MIST_GLSL, /sin\(p\.x \* 127\.1/, 'no fract(sin) lattice hash');
+  assert.match(MIST_GLSL, /0x27d4eb2du/);
+});
+
+test('mask values do not line up along any straight lattice direction', () => {
+  // Correlation of lattice values with their neighbours along many directions.
+  for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1], [2, 5], [5, 2], [3, 7]]) {
+    let sxy = 0, sx = 0, sy = 0, sxx = 0, syy = 0, n = 0;
+    for (let i = -400; i < 400; i += 3) for (let j = -400; j < 400; j += 7) {
+      const a = mistMask(i * 900, j * 900, 0), b = mistMask((i + dx) * 900, (j + dy) * 900, 0);
+      sxy += a * b; sx += a; sy += b; sxx += a * a; syy += b * b; n++;
+    }
+    const r = (sxy / n - sx / n * sy / n) / Math.sqrt((sxx / n - (sx / n) ** 2) * (syy / n - (sy / n) ** 2));
+    assert.ok(Math.abs(r) < 0.3, `direction ${dx},${dy}: correlation ${r.toFixed(3)}`);
+  }
+});
+
+test('a rung change eases across fractional sample counts; pause holds, seek snaps', () => {
+  const far = [3000, 520, -9000];
+  const at = (steps) => mistAmount(cam, far, { ...params, steps });
+  // Between two counts the haze lies between their values, continuously.
+  for (const [a, b] of [[4, 5], [5, 6], [2, 3]]) {
+    const lo = Math.min(at(a), at(b)), hi = Math.max(at(a), at(b));
+    let last = at(a);
+    for (let k = 1; k <= 20; k++) {
+      const v = at(a + k / 20);
+      assert.ok(v >= lo - 1e-12 && v <= hi + 1e-12);
+      assert.ok(Math.abs(v - last) <= (hi - lo) / 10 + 1e-9, 'no jump inside the blend');
+      last = v;
+    }
+  }
+  let s = MIST_SAMPLES, t = 0;
+  const frames = [];
+  while (t < 3) { s = easeMistSteps(s, 4, 1 / 30); frames.push(s); t += 1 / 30; }
+  assert.ok(frames[0] < MIST_SAMPLES && frames[0] > 4, 'one frame moves a little');
+  assert.equal(frames.at(-1), 4);
+  const reachedAt = frames.findIndex(v => v === 4) / 30;
+  assert.ok(Math.abs(reachedAt - 2 / (MIST_SAMPLES - 1) * MIST_STEP_EASE_SEC) < 0.1);
+  assert.equal(easeMistSteps(5.2, 4, 0), 5.2, 'paused');
+  assert.equal(easeMistSteps(5.2, 4, -3), 4, 'seek back');
+  assert.equal(easeMistSteps(5.2, 4, 12), 4, 'seek forward');
+  assert.equal(easeMistSteps(undefined, 3, 1 / 30), 3, 'first frame');
+});
+
+test('the tour ceiling is continuous in time and the fog thins out instead of switching off', () => {
+  const poseAt = (t) => ({ eyeM: [0, 1500 + 400 * Math.sin(t / 7000) + (t > 24000 ? -300 * Math.min(1, (t - 24000) / 3000) : 0), 0] });
+  let last = tourMistCap(poseAt, 0, 60000), worst = 0;
+  for (let t = 50; t <= 60000; t += 50) {
+    const v = tourMistCap(poseAt, t, 60000);
+    worst = Math.max(worst, Math.abs(v - last)); last = v;
+  }
+  assert.ok(worst < 20, `ceiling jumps ${worst.toFixed(1)} m in 50 ms`);
+  assert.ok(tourMistCap(poseAt, 21000, 60000) < Math.min(poseAt(21000).eyeM[1], poseAt(27000).eyeM[1]) - 119, 'looks ahead');
+  let prev = 0;
+  for (let gap = 0; gap <= 300; gap += 5) {
+    const f = tourMistFade(500 + gap, 500);
+    assert.ok(f >= prev && f - prev < 0.08, `fade steps at ${gap} m`); prev = f;
+  }
+  assert.equal(tourMistFade(530, 500), 0); assert.equal(tourMistFade(700, 500), 1);
 });

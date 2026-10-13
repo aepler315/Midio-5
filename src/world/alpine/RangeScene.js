@@ -38,7 +38,7 @@ import { RockStageGL } from './RockStageGL.js';
 import { scenePoseAt } from '../terrain/SceneTravel.js';
 import { applyCameraMoves, rangeUserCamera } from './RangeCamera.js';
 import { BANDS, terrainFringeBytes, terrainHeightAt } from './TerrainMesh.js';
-import { mistParams, mistDrift } from './RangeAtmosphere.js';
+import { mistParams, mistDrift, easeMistSteps, tourMistCap, tourMistFade } from './RangeAtmosphere.js';
 import { mirrorSize, mirrorLevelFor, mirrorCameraFor, mirrorTextureMatrix, MIRROR_CLIP_M, MIRROR_LIFT } from './WaterMirror.js';
 import { scenicProjection, calibrateRangeMusic } from './RangeFrame.js';
 import { applyGlacierUniforms, glacierErrors, glacierSample } from './GlacierField.js';
@@ -529,11 +529,6 @@ export class RangeScene {
   }
 
   _swapTourWindow(p, window) {
-    if (p.windowIndex !== window.index || p.mistRouteCap === undefined) {
-      let minimumEye = Infinity;
-      for (let t = window.index * 8000; t <= Math.min(p.view.tour.durationMs, (window.index + 1) * 8000); t += 500) minimumEye = Math.min(minimumEye, p.view.tour.poseAt(t).eyeM[1]);
-      p.mistRouteCap = minimumEye - 120;
-    }
     if (p.activeWindow === window) return;
     const replacements = new Map();
     for (const band of BANDS) {
@@ -1217,11 +1212,19 @@ export class RangeScene {
       sea01: Math.max(frame.cloudSea01 ?? 0, amounts[2] * .3, u.uMidioCloud.value * amounts[0] * .3), cameraY: this.camera.position.y });
     const quality = rangeQuality(frame.qualityLevel);
     if (p.view.tour) {
-      mp.topM = Math.min(mp.topM, this.camera.position.y - 120, p.mistRouteCap ?? Infinity);
-      if (mp.topM - mp.baseM < 40) { mp.fill = 0; mp.density = 0; }
+      // The ceiling follows the route continuously, and the fog thins out
+      // as it closes on the valley floor instead of switching off.
+      const routeCap = tourMistCap((t) => p.view.tour.poseAt(t), frame.timeMs, p.view.tour.durationMs);
+      mp.topM = Math.min(mp.topM, this.camera.position.y - 120, routeCap);
+      const fade = tourMistFade(mp.topM, mp.baseM);
+      mp.fill *= fade; mp.density *= fade;
     }
     u.uMistDensity.value = mp.density * (n?.atmosphere ?? 1);
-    u.uMistSteps.value = quality.mistSteps;
+    // A rung change eases the fog's sampling over heard time (seek snaps).
+    const dtSec = (frame.timeMs - (p.mistEaseAtMs ?? -Infinity)) / 1000;
+    p.mistSteps = easeMistSteps(p.mistSteps, quality.mistSteps, dtSec);
+    p.mistEaseAtMs = frame.timeMs;
+    u.uMistSteps.value = p.mistSteps;
     u.uMistBase.value = mp.baseM;
     u.uMistHeight.value = mp.heightM;
     u.uMistTime.value = mp.tSec;
