@@ -184,7 +184,18 @@ export class RangeScene {
     this.pixelRatio = pixelRatio;
     const policy = rangeRenderPolicy({ widthPx: w, heightPx: h, quality, pixelated, budget: this.budget,
       capability: this.edge?.capability ?? 0, override: this.edge?.override ?? null });
-    if (w === this.size.width && h === this.size.height && this.target && policy.samples === this.edge.samples) {
+    // Everything a budget fallback depends on. The fallback is retried only
+    // when one of these changes -- never per frame, and never on routine
+    // ledger churn -- so a refused multisample target does not tear down
+    // side B, the mirror and the shafts on every resize call.
+    const request = [w, h, quality | 0, !!pixelated, this.edge?.capability ?? 0, this.edge?.override ?? null,
+      this.contextEpoch ?? 0, this.budget, this.residency?.budgetBytes ?? null].join('|');
+    const live = this.target && (!this.residency || this.residency.has('range:render-target'));
+    const sameSize = live && w === this.size.width && h === this.size.height;
+    if (sameSize && this._edgeRequest?.key === request) return;
+    this._edgeRequest = { key: request, args: { widthPx: w, heightPx: h, pixelRatio, quality, pixelated } };
+    this.edge.requestedSamples = policy.samples;
+    if (sameSize && policy.samples === this.edge.samples) {
       this.edge.reason = policy.reason;
       return;
     }
@@ -213,7 +224,11 @@ export class RangeScene {
     this.edge = { ...this.edge, samples, reason };
     this.size = { width: w, height: h };
     const target = this.target, own = this.ownership.A;
-    const dispose = (t) => { t.dispose(); own?.dispose(); if (this.ownership.A === own) this.ownership.A = null; };
+    const dispose = (t) => {
+      t.dispose(); own?.dispose();
+      if (this.ownership.A === own) this.ownership.A = null;
+      if (this.target === t) this.target = null;
+    };
     if (res) this.residency.commit(res, target, dispose);
     this.depthCache.A.frame = -1;
     this.releaseMirror('A');
@@ -242,7 +257,8 @@ export class RangeScene {
 
   /** What the scene's edge policy is doing, for diagnostics and evidence. */
   renderDiagnostics() {
-    return { size: { ...this.size }, samples: this.edge?.samples ?? 0, edgeReason: this.edge?.reason ?? null,
+    return { size: { ...this.size }, samples: this.edge?.samples ?? 0, requestedSamples: this.edge?.requestedSamples ?? 0,
+      edgeReason: this.edge?.reason ?? null,
       capability: this.edge?.capability ?? 0, override: this.edge?.override ?? null,
       ownership: { A: !!this.ownership?.A, B: !!this.ownership?.B }, sideB: !!this.sideTargets?.B,
       drawingBuffer: this.canvasSize ? { ...this.canvasSize } : null };
@@ -1575,7 +1591,7 @@ export class RangeScene {
       prepared: [...this.prepared.keys()], pending: [...this.pending.keys()], contextLost: this.contextLost,
       windows: [...this.prepared.values()].filter(p=>p.windowCache).map(p=>({id:p.view.id,index:p.windowIndex,resident:[...p.windowCache.resident.keys()],detail:p.activeWindow?.detail,note:p.windowNote,stats:p.stats})),
       size: { ...this.size }, stats: { ...this.stats }, sideB: !!this.sideTargets.B,
-      edge: { samples: this.edge?.samples ?? 0, reason: this.edge?.reason ?? null, capability: this.edge?.capability ?? 0 },
+      edge: { samples: this.edge?.samples ?? 0, requestedSamples: this.edge?.requestedSamples ?? 0, reason: this.edge?.reason ?? null, capability: this.edge?.capability ?? 0 },
     };
   }
 
