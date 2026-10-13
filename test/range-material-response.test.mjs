@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { terrainSpecular, terrainRoughness, SPEC_MAX, F0_DIELECTRIC, F0_ICE, TERRAIN_LIGHTING_GLSL } from '../src/world/alpine/TerrainLighting.js';
-import { SCENE_FRAG, sceneUniforms, WATER_REFLECT_FLOOR } from '../src/world/alpine/TerrainMaterial.js';
+import { SCENE_FRAG, sceneUniforms, WATER_REFLECT_FLOOR, SHADOW_RESIDUAL } from '../src/world/alpine/TerrainMaterial.js';
 import * as THREE from 'three';
 
 const norm = (v) => { const l = Math.hypot(...v); return v.map(x => x / l); };
@@ -42,6 +42,9 @@ test('specular anti-aliasing only ever widens the lobe, within a clamp', () => {
 test('the terrain shader uses roughness, the baked horizon and a roughness debug view', () => {
   assert.match(SCENE_FRAG, /terrainSpecular\(nShade, Vs, uLightDir, rough,/);
   assert.match(SCENE_FRAG, /sunHorizonVisibility\(vUv, uLightDir\)/);
+  assert.ok(SHADOW_RESIDUAL > 0 && SHADOW_RESIDUAL < 0.5, 'shadow keeps some bounce, not full light');
+  assert.ok(SCENE_FRAG.includes(`mix(${SHADOW_RESIDUAL.toFixed(2)}, 1.0, sunVis)`));
+  assert.match(SCENE_FRAG, /specLight = spec\.x \* sunVis/, 'no specular in shadow');
   assert.match(SCENE_FRAG, /uDebugMask == 6\) \{ outColor = vec4\(vec3\(rough\)/);
   assert.doesNotMatch(SCENE_FRAG, /pow\(max\(dot\(nShade, sheenH\), 0\.0\), 48\.0\)/, 'no fixed-exponent wet layer');
   assert.ok(SCENE_FRAG.includes(TERRAIN_LIGHTING_GLSL.trim().slice(0, 40)));

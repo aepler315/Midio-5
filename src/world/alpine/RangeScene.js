@@ -1123,10 +1123,15 @@ export class RangeScene {
     syncGustUniforms(u);
     const rung = rangeQuality(frame.qualityLevel);
     u.uForestKeep.value = rung.forestKeep;
-    p.forest?.setNearDetail?.(rung.nearDetail);
-        for (const objects of Object.values(p.forest?.byBand || {})) for (const tree of objects) tree.visible = !n || n.materials > .01;
-    for (const tree of p.forest?.depth || []) tree.visible = !n || n.materials > .01;
-    for (const objects of Object.values(p.forest?.depthByBand || {})) for (const tree of objects) tree.visible = !n || n.materials > .01;
+    // Trees show with the narrative's materials; the detail ring shows one
+    // of its two representations (RangeQuality nearDetail).
+    const treesShown = !n || n.materials > .01;
+    if (p.forest?.applyVisibility) p.forest.applyVisibility({ shown: treesShown, nearDetail: rung.nearDetail });
+    else {
+      for (const objects of Object.values(p.forest?.byBand || {})) for (const tree of objects) tree.visible = treesShown;
+      for (const tree of p.forest?.depth || []) tree.visible = treesShown;
+      for (const objects of Object.values(p.forest?.depthByBand || {})) for (const tree of objects) tree.visible = treesShown;
+    }
     const c = frame.light.celestial;
     // Unproject the celestial's stage position into a world direction.
     const ndcX = c.xFrac * 2 - 1, ndcY = 1 - c.yFrac * 2;

@@ -310,6 +310,11 @@ export const SCENE_VERT = /* glsl */`
   }
 `;
 
+/** Share of the diffuse key a slope keeps below its baked horizon (air
+ *  scatter and bounce from lit relief, which the bake does not model). The
+ *  specular lobe gets none: no glints in shadow. */
+export const SHADOW_RESIDUAL = 0.35;
+
 /** Reflectance at normal incidence the lake keeps (artistic; physical water
  *  is ~0.02). Restrained but shore-holding from a high camera; was 0.3. A
  *  compile-time constant: the terrain shader is at the mobile uniform budget. */
@@ -643,7 +648,10 @@ export const SCENE_FRAG = /* glsl */`
     // Light: the celestial as a soft wrap-diffuse key, sky hemisphere fill,
     // occlusion from curvature and drainage (gullies sit in shade).
     float wrap = mix(0.18, 0.3, farCrownWeight);
-    float key = max((dot(nShade, uLightDir) + wrap) / (1.0 + wrap), 0.0) * sunVis;
+    // A shadowed slope still receives the key's light scattered by the air
+    // and bounced off the lit relief around it (warm, directional), not only
+    // the cold sky fill: keep a residual share so relief reads in shadow.
+    float key = max((dot(nShade, uLightDir) + wrap) / (1.0 + wrap), 0.0) * mix(${SHADOW_RESIDUAL.toFixed(2)}, 1.0, sunVis);
     // The opening relief shares the physical key. A dormant direction
     // must not change even its neutral surface shading during a gap.
     float keyOn = step(1e-10, dot(uLightColor, uLightColor));

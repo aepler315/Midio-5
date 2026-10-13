@@ -110,6 +110,13 @@ test('forests batch by family/variant without regenerating or reordering trees',
     assert.ok(lite.every(m => m.visible) && detail.every(m => !m.visible));
     f.setNearDetail(true);
     assert.ok(lite.every(m => !m.visible) && detail.every(m => m.visible));
+    // Hiding and re-showing the forest (narrative materials) never brings
+    // both representations back together.
+    f.applyVisibility({ shown: false });
+    assert.ok(all.every(m => !m.visible));
+    f.applyVisibility({ shown: true, nearDetail: false });
+    assert.ok(lite.every(m => m.visible) && detail.every(m => !m.visible));
+    assert.ok(all.filter(m => !m.userData.nearLod).every(m => m.visible));
     assert.equal(f.bytes, 24 * 7 * 4, 'per-instance GPU data unchanged');
   } finally { f.dispose(); }
   const total = coniferAssetCatalog().reduce((n, a) => n + a.bytes, 0);

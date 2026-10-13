@@ -548,15 +548,18 @@ export function createForest(THREE, placed, uniforms, { partitioned = true, fore
     }
   }
   const assets = [...bases.values()].map(g => g.userData.asset);
-  const tagged = [...Object.values(byBand).flat(), ...depth, ...Object.values(depthByBand).flat()].filter(m => m.userData.nearLod);
+  const every = [...Object.values(byBand).flat(), ...depth, ...Object.values(depthByBand).flat()];
   const forest = {
-    byBand, depth, depthByBand, bytes, counts, batches, assets, uniforms: u, nearDetail: true,
-    /** Show the detail ring's full assets (true) or its lighter ones. */
-    setNearDetail(detail) {
-      if (forest.nearDetail === !!detail) return;
-      forest.nearDetail = !!detail;
-      for (const m of tagged) m.visible = (m.userData.nearLod === 'detail') === forest.nearDetail;
+    byBand, depth, depthByBand, bytes, counts, batches, assets, uniforms: u, nearDetail: true, shown: true,
+    /** Whether trees draw at all (`shown`) and which detail-ring
+     *  representation does (`nearDetail`: full assets, else the lighter
+     *  ones). Every forest mesh's visibility is decided here, so the two
+     *  representations never draw together. */
+    applyVisibility({ shown = forest.shown, nearDetail = forest.nearDetail } = {}) {
+      forest.shown = !!shown; forest.nearDetail = !!nearDetail;
+      for (const m of every) m.visible = forest.shown && (!m.userData.nearLod || (m.userData.nearLod === 'detail') === forest.nearDetail);
     },
+    setNearDetail(detail) { forest.applyVisibility({ nearDetail: detail }); },
     dispose: () => { for (const g of geos) g.dispose(); for (const g of bases.values()) g.dispose(); baseBoard.dispose(); for (const m of Object.values(materials)) m.dispose(); },
   };
   return forest;
