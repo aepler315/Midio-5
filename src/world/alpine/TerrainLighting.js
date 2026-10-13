@@ -39,7 +39,9 @@ export const TERRAIN_LIGHTING_GLSL = /* glsl */`
     float D = a2 / max(3.14159265 * d * d, 1e-6);
     float k = (rough + 1.0) * (rough + 1.0) / 8.0;
     float G = (nl / (nl * (1.0 - k) + k)) * (nv / (nv * (1.0 - k) + k));
-    float F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+    // Roughness-aware Schlick: a rough surface's grazing reflectance stays
+    // low (its microfacets shadow the glancing ray), a polished one rises.
+    float F = f0 + (max(1.0 - rough, f0) - f0) * pow(1.0 - vh, 5.0);
     float spec = D * G * F / (4.0 * nl * nv) * nl * 3.14159265;
     return vec2(min(spec, ${SPEC_MAX.toFixed(1)}), F);
   }
@@ -58,7 +60,7 @@ export function terrainSpecular(n, v, l, rough, f0 = F0_DIELECTRIC) {
   const D = a2 / Math.max(Math.PI * d * d, 1e-6);
   const k = (rough + 1) ** 2 / 8;
   const G = (nl / (nl * (1 - k) + k)) * (nv / (nv * (1 - k) + k));
-  const F = f0 + (1 - f0) * (1 - vh) ** 5;
+  const F = f0 + (Math.max(1 - rough, f0) - f0) * (1 - vh) ** 5;
   return { spec: Math.min(D * G * F / (4 * nl * nv) * nl * Math.PI, SPEC_MAX), fresnel: F };
 }
 

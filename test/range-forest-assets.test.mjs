@@ -17,7 +17,7 @@ test('every asset is finite, indexed within budget, bounded and deterministic', 
     assert.equal(a.branch.length / 4, a.position.length / 3);
     assert.ok(a.index.every(i => i < a.stats.vertices));
     // Detail goes where it has pixels: the mesh ring stays an order lighter.
-    assert.ok(a.stats.triangles <= (lod === 0 ? 2400 : 220), `lod ${lod} triangles ${a.stats.triangles}`);
+    assert.ok(a.stats.triangles <= (lod === 0 ? 2400 : 360), `lod ${lod} triangles ${a.stats.triangles}`);
     assert.ok(a.stats.bounds.min[1] >= -0.001 && a.stats.bounds.max[1] <= 1.0001, 'stays between the crown base and the top');
     assert.ok(Math.max(...a.stats.bounds.max.map(Math.abs), ...a.stats.bounds.min.map(Math.abs)) <= 1.15, 'within the species envelope');
     for (let i = 0; i < a.normal.length; i += 3) assert.ok(Math.abs(Math.hypot(a.normal[i], a.normal[i + 1], a.normal[i + 2]) - 1) < 1e-5);

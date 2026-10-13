@@ -56,9 +56,11 @@ function rng(seed) {
 // Per-LOD and per-family authoring parameters.
 const LODS = [
   // lod 0: within the detail ring (large on screen).
-  { tiers: [11, 14], branches: [4, 6], stations: 4, crossed: true, trunkSides: 8 },
+  { tiers: [11, 14], branches: [4, 6], stations: 4, crossed: true, trunkSides: 8, widthScale: 1 },
   // lod 1: the mesh ring (tens of pixels tall): fewer, simpler sprays.
-  { tiers: [6, 7], branches: [3, 4], stations: 2, crossed: false, trunkSides: 6 },
+  // Fewer, broader sprays keep the crown's mass (and the detail ring's
+  // silhouette) at a tenth of the triangles.
+  { tiers: [8, 9], branches: [4, 5], stations: 2, crossed: false, trunkSides: 6, widthScale: 1.55 },
 ];
 const FAMILIES = [
   // High-crown pine: short tufted sprays, little droop, slight upturn.
@@ -113,7 +115,7 @@ export function buildConiferAsset({ family = 1, variant = 0, lod = 0 } = {}) {
       const dx = Math.cos(azimuth), dz = Math.sin(azimuth), px = -dz, pz = dx;
       const length = range(F.length) * (u > 0.85 ? 0.7 : 1);
       const droop = range(F.droop) * (0.6 + 0.8 * (1 - u));
-      const width = range(F.width) * (u > 0.85 ? 0.75 : 1);
+      const width = range(F.width) * (u > 0.85 ? 0.75 : 1) * L.widthScale;
       // Each branch rotates and stretches per tree with its own key.
       const key = u + i * 0.0173 + 0.0003 * branchCount;
       const r0 = 0.03;
@@ -130,7 +132,7 @@ export function buildConiferAsset({ family = 1, variant = 0, lod = 0 } = {}) {
       const base = pos.length / 3;
       for (let s = 0; s <= S; s++) {
         const t = s / S, { r, y, w } = station(t);
-        const along = branchCount * 0.5 + t * 0.5;
+        const along = branchCount * 0.5 + t;
         const axisCov = 0.25 + 0.45 * t;
         for (const side of [-1, 0, 1]) {
           const x = dx * r + px * w * side, z = dz * r + pz * w * side;
@@ -149,7 +151,7 @@ export function buildConiferAsset({ family = 1, variant = 0, lod = 0 } = {}) {
         const vbase = pos.length / 3;
         for (let s = 0; s <= S; s++) {
           const t = s / S, { r, y, w } = station(t);
-          const along = branchCount * 0.5 + t * 0.5 + 0.25;
+          const along = branchCount * 0.5 + t + 0.25;
           const h = w * 0.32;
           for (const side of [-1, 0, 1]) {
             vertex(dx * r, y + h * side, dz * r, dx, 0.35 + side * 0.4, dz, key, along, side === 0 ? 0.3 + 0.4 * t : 1, 1);
@@ -167,7 +169,7 @@ export function buildConiferAsset({ family = 1, variant = 0, lod = 0 } = {}) {
   // A leader tuft above the last tier: two crossed narrow cards.
   for (let q = 0; q < 2; q++) {
     const a = q * Math.PI / 2, dx = Math.cos(a), dz = Math.sin(a), b = pos.length / 3;
-    for (const [y, half] of [[0.88, 0.45], [1.0, 0.04]]) for (const side of [-1, 1]) {
+    for (const [y, half] of [[0.9, 0.22], [1.0, 0.03]]) for (const side of [-1, 1]) {
       vertex(dx * half * side, y, dz * half * side, dx * side, 0.35, dz * side, 1.07 + q * 0.01, 9 + q * 0.5 + y, y > 0.95 ? 0.6 : 1, 1);
     }
     idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);

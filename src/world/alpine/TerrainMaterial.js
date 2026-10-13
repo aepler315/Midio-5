@@ -672,7 +672,9 @@ export const SCENE_FRAG = /* glsl */`
     float specLight = 0.0;
     if (!water) {
       float keyGain = (1.0 - uStorm.z * (1.0 - opening) * .5) + uStorm.z * opening * .85;
-      specLight = spec.x * sunVis * keyOn * moonTransmission * keyGain * (1.0 - .75 * uStorm.y);
+      // A canopy is a volume of needles, not a facet: its crowns shadow
+      // their own glancing reflection, so it keeps only a trace.
+      specLight = spec.x * sunVis * keyOn * moonTransmission * keyGain * (1.0 - .75 * uStorm.y) * (1.0 - .9 * farCrownWeight);
       lit += uLightColor * specLight;
     }
     float giantShade = 0.0;

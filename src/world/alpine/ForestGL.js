@@ -366,8 +366,10 @@ const MESH_COVERAGE = /* glsl */`
     float edge = mix(clamp(abs(facing) / max(fwidth(facing), .000001), 0.0, 1.0), 1.0, vBranch.w);
     float phase = vBranch.y * 6.283185 * 12.0 + vBranch.x * 13.0 + vId * 23.0;
     float detail = 1.0 - smoothstep(.25, .5, fwidth(phase) / 6.283185);
-    // Needle tufts: a serrated edge, deeper on the spray than on the trunk.
-    float cut = 1.0 - mix(.14, .3, vBranch.w) * detail * (.5 + .5 * sin(phase));
+    // Needle tufts: an irregular serrated edge (two incommensurate
+    // periods), deeper on the sprays than on the trunk.
+    float tuft = (.5 + .5 * sin(phase)) * (.55 + .45 * sin(phase * .37 + vBranch.x * 29.0 + vId * 7.0));
+    float cut = 1.0 - mix(.14, .26, vBranch.w) * detail * tuft;
     float fringe = clamp(.5 + (cut - vBranch.z) / max(fwidth(vBranch.z), .000001), 0.0, 1.0);
     return edge * mix(1.0, fringe, vBranch.w);
   }
