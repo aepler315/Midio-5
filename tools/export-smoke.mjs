@@ -212,7 +212,9 @@ try {
   const washState = () => page.evaluate(() => {
     const r = window.__SMW.renderer, inner = r?.inner || r;
     return { backend: inner?.backend ?? null, washFrames: inner?.washFrames ?? 0, skipped: inner?.washSkipped ?? null,
-      overlay: !!document.querySelector('#stage-webgl'), sameSource: r?.getCaptureSource?.() === document.querySelector('#stage') };
+      overlay: !!document.querySelector('#stage-webgl'),
+      // The canvas capture reads is the one the wash was composited into.
+      sameSource: !!inner?.canvasRenderer && r?.getCaptureSource?.()?.canvas === inner.canvasRenderer.canvas };
   });
   const washBefore = webgl ? await washState() : null;
   if (webgl) {
