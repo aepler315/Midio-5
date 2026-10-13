@@ -205,6 +205,57 @@ test('no WebGL2: the runtime fails once and legacy continues', async () => {
   assert.equal(p.snapshot().runtime, 'failed');
 });
 
+test('a failed renderer download is retried with a fresh module URL, and Three.js is fetched once', async () => {
+  const runtimeCalls = [], sceneCalls = [];
+  class RangeScene { constructor() { Object.assign(this, fakeScene()); } }
+  const p = new RangePresentation({
+    mode: 'v2', catalog, retryDelaysMs: [0, 0],
+    loadRuntime: async (attempt) => { runtimeCalls.push(attempt); return {}; },
+    loadScene: async (attempt) => {
+      sceneCalls.push(attempt);
+      if (attempt < 2) throw new TypeError('Failed to fetch dynamically imported module: RangeScene.js');
+      return { RangeScene };
+    },
+  });
+  await p.whenReady();
+  assert.equal(p.snapshot().runtime, 'ready');
+  assert.deepEqual(sceneCalls, [0, 1, 2]);
+  assert.deepEqual(runtimeCalls, [0]);
+  assert.equal(p.snapshot().runtimeAttempts, 3);
+});
+
+test('a download that fails every attempt is tried again by live playback after the cooldown', async () => {
+  let online = false, changed = 0;
+  class RangeScene { constructor() { Object.assign(this, fakeScene()); } }
+  const p = new RangePresentation({
+    mode: 'v2', catalog, retryDelaysMs: [0], cooldownMs: 0,
+    loadRuntime: async () => ({}),
+    loadScene: async () => { if (!online) throw new TypeError('Failed to fetch dynamically imported module'); return { RangeScene }; },
+  });
+  p.onAvailabilityChange = () => { changed++; };
+  await p.whenReady();
+  assert.equal(p.snapshot().runtime, 'failed');
+  assert.match(p.snapshot().reason, /runtime-unavailable: Failed to fetch/);
+  assert.equal(changed, 1);
+  online = true;
+  p.setFrameInputs(inputs());
+  p.beginScenic();
+  await p.whenReady();
+  assert.equal(p.snapshot().runtime, 'ready');
+  assert.equal(changed, 2, 'captions refresh once the renderer arrives');
+});
+
+test('a renderer that downloads but cannot start is not retried', async () => {
+  let built = 0;
+  class RangeScene { constructor() { built++; throw new Error('WebGL2 unavailable'); } }
+  const p = new RangePresentation({ mode: 'v2', catalog, retryDelaysMs: [0], cooldownMs: 0, loadRuntime: async () => ({}), loadScene: async () => ({ RangeScene }) });
+  await p.whenReady();
+  for (let i = 0; i < 3; i++) { p.setFrameInputs(inputs()); assert.equal(p.beginScenic(), false); }
+  await p.whenReady();
+  assert.equal(built, 1);
+  assert.equal(p.snapshot().runtime, 'failed');
+});
+
 test('a biome without an approved view stays legacy with its fallback reason', async () => {
   const p = presentationWith(fakeScene());
   p.setSong({ terrain: { sceneByBiome: new Map([['DESERT', { view: null, fallbackReason: 'no-view-for-biome' }]]) }, generation: 1 });
