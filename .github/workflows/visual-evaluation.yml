@@ -30,7 +30,10 @@ jobs:
   capture:
     needs: songs
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Range v2 natural rendering (#446: MSAA, branch-spray forest, horizon
+    # bake) roughly doubled SwiftShader capture time; contrast ran ~20 min
+    # before it and passed 30 after.
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:

@@ -53,6 +53,10 @@ try {
     aim(false); const fScene = new T.Scene(); fScene.add(...frontTree.byBand.mid);
     const bScene = new T.Scene(); bScene.add(...backTree.byBand.mid);
     const fPixels = draw(fScene), bPixels = draw(bScene);
+    // "Solid" is the front crown's core layer: fragments the pipeline itself
+    // treats as opaque. Overlapping soft spray edges can also sum to full
+    // alpha; those composite unsorted by design and are not this probe's.
+    camera.layers.set(0); const fCore = draw(fScene); camera.layers.enableAll();
     const overlapColour = new T.Scene(); overlapColour.add(...frontTree.byBand.mid, ...backTree.byBand.mid);
     const overlapDepth = new T.Scene(); overlapDepth.add(...frontTree.depth, ...backTree.depth);
     const overlapCopy = RangeScene.prototype._createCopy.call({ THREE: T });
@@ -64,7 +68,7 @@ try {
     overlapProduction.renderPartition({ frameId: 1, qualityLevel: 6 }, 'mid', 'probe');
     renderer.readRenderTargetPixels(target, 0, 0, W, W, pixels);
     let solidOverlapChecked = 0, solidOverlapError = 0; const overlapFailures = [];
-    for (let i = 0; i < pixels.length; i += 4) if (fPixels[i + 3] === 255 && bPixels[i + 3] === 255) {
+    for (let i = 0; i < pixels.length; i += 4) if (fCore[i + 3] === 255 && bPixels[i + 3] === 255) {
       solidOverlapChecked++; if (pixels[i] < 253 || pixels[i + 2] > 2) {
         solidOverlapError++; if (overlapFailures.length < 10) overlapFailures.push({ x: (i / 4) % W, y: Math.floor(i / 4 / W), front: [...fPixels.subarray(i, i + 4)], actual: [...pixels.subarray(i, i + 4)] });
       }
@@ -144,7 +148,8 @@ try {
   await fs.writeFile(path.join(output, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Near forest probe</title><style>body{background:#222;color:#ddd;font:16px sans-serif}img{background:#33443b;width:384px}</style><h1>Controlled near conifers</h1><p>Two mesh LODs, four species. This supplement does not replace the approved tour crops.</p>${panels}`);
   for (const r of report.cases) {
     assert.ok(r.occupied > 100 && r.partial > 0, `missing near tree/coverage: ${JSON.stringify(r)}`);
-    assert.ok(r.triangles <= (r.lod === 0 ? 200 : 64));
+    // Branch-spray assets (ForestSpeciesAssets): same budgets as test/range-forest-assets.
+    assert.ok(r.triangles <= (r.lod === 0 ? 2400 : 360), `LOD${r.lod} triangles ${r.triangles}`);
     assert.ok(r.premultError <= 2); assert.equal(r.pauseParity, true);
     assert.equal(r.depthDisagreement, 0); assert.equal(r.terrainHoles, 0); assert.equal(r.hiddenPixels, 0);
     if (r.gust.length) assert.ok(Math.max(...r.gust) - Math.min(...r.gust) > .5, 'heard-time gust does not lean near crowns');
