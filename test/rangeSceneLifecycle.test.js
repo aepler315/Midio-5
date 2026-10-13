@@ -334,3 +334,50 @@ test('setTourMode reuses the presentation: the next load publishes normally', as
   assert.equal(p.scene, b);
   assert.equal(p.runtimeState, 'ready');
 });
+
+test('late tour-prefetch failure cannot release a newer reservation or map entry (M9)', async () => {
+  const s = bareScene(100); s._swapTourWindow = () => {};
+  let reject;
+  const window = { key: 'w0', coarse: false }, next = { key: 'w1', coarse: false };
+  const p = { view: { id: 'tour', tour: { durationMs: 40000 } }, generation: 1,
+    activeWindow: window, lastWindowBytes: MiB,
+    windowCache: { resident: new Map([[0, window], [1, next]]), request: () => Promise.resolve(), prune() {} },
+    windowWorker: { build: () => new Promise((resolve, fail) => { reject = fail; }) }, windowOptions: {}, rawAhead: new Map() };
+  s._ensureTourWindow(p, 0);
+  const old = p.rawAhead.get(2), key = old.key;
+  s.residency.release(key);
+  const fresh = s.residency.reserve({ key, bytes: 2 * MiB, generation: 1 });
+  const newer = { key, job: Promise.resolve({}), reservation: fresh };
+  p.rawAhead.set(2, newer);
+  reject(new Error('worker failed late'));
+  await old.job.catch(() => {});
+  assert.equal(p.rawAhead.get(2), newer);
+  assert.equal(s.residency.entries.get(key).id, fresh.id);
+});
+
+test('tour windows reserve both retained CPU arrays and uploaded geometry/forest buffers (M7)', async () => {
+  const s = bareScene();
+  const raw = { built: { bands: { far: { positions: new Float32Array(12), indices: new Uint32Array(6), fringe: new Uint32Array(3) } } }, placed: { count: 100 } };
+  const p = { view: { id: 'tour' }, generation: 1, windowCache: { generation: 1, resident: new Map() }, windowWorker: { build: async () => raw }, windowOptions: {} };
+  s.prepared.set('tour', p);
+  let bytes;
+  s.residency.reserve = args => { bytes = args.bytes; return null; };
+  await assert.rejects(s._buildTourWindow(p, 0), e => e.reason === 'budget');
+  assert.ok(bytes >= 2 * (raw.built.bands.far.positions.byteLength + raw.built.bands.far.indices.byteLength + raw.built.bands.far.fringe.byteLength + 100 * 7 * 4));
+});
+
+test('a cached RangeScene holder retires and releases its material when it can make a new view fit (R1)', async () => {
+  await withNet(async () => {
+    const s = bareScene(100); s._disposePrepared = () => {};
+    const owner = { viewId: 'v', holderKey: 'gpu:v' };
+    const mat = await s._acquireMaterial(view('v'), { baseUrl: base, owner });
+    const bytes = s.residency.entries.get(mat.key).bytes;
+    const p = { gpuKey: 'gpu:v', cpuKey: 'cpu:v', materialKey: mat.key, materialOwner: owner };
+    s.residency.commit(s.residency.reserve({ key: 'gpu:v', bytes: 50 * MiB }), p, x => s._retire('v', x));
+    s.prepared.set('v', p);
+    // New view needs some of the material's bytes as well as all view bytes.
+    assert.ok(s.residency.reserve({ key: 'new', bytes: 100 * MiB - bytes / 2 }));
+    assert.equal(s.prepared.has('v'), false); assert.equal(mat.dead, true);
+    assert.equal(s.residency.has(mat.key), false); assert.equal(s.residency.overcommits || 0, 0);
+  });
+});

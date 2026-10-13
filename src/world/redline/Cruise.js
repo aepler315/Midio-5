@@ -45,8 +45,8 @@ export function cruiseRate(energy = 0, reducedFlash = false) {
 const cruisePixelsPerSecond = (energy) => TRAVEL_PX * cruiseRate(energy);
 
 /** Integrated lane travel; independent of render order and frame rate. */
-export function cruiseTravel(tSec, energyCurves = null, reducedFlash = false, response = null) {
-  return energyTravel(tSec, energyCurves, cruisePixelsPerSecond, response) * (reducedFlash ? 0.5 : 1);
+export function cruiseTravel(tSec, energyCurves = null, reducedFlash = false, response = null, reducedMotion = false) {
+  return energyTravel(reducedMotion ? 0 : tSec, energyCurves, cruisePixelsPerSecond, response) * (reducedFlash ? 0.5 : 1);
 }
 
 /**

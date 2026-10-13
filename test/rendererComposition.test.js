@@ -100,3 +100,30 @@ test('the presenting renderer finishes the same composed source that capture rea
   assert.equal(presenting.getCaptureSource(), null);
   m.dispose();
 });
+
+test('latent ground response samples heard time and excludes future speaker-latency hits (M9)', () => {
+  const { renderer, sim, m } = composedFrame();
+  sim.timeMs = 5350; sim.heardTimeMs = 5000;
+  sim.conductor = { timeline: [{ tMs: 4900, vel: .8, kick: true }, { tMs: 5200, vel: .9, kick: true }] };
+  let frame;
+  renderer._groundResponse.draw = (ctx, inputs) => { frame = inputs; };
+  renderer.draw(sim, 1);
+  assert.equal(frame.nowMs, 5000);
+  assert.deepEqual(frame.hits.map(hit => hit.tMs), [4900]);
+  m.dispose();
+});
+
+test('shedding shock quality releases its canvas outside the active drop window', () => {
+  const { renderer, sim, m } = composedFrame();
+  const { residency } = renderer._postBuffers;
+  renderer._postBuffers.makeCanvas = () => ({ width: 0, height: 0 });
+  renderer._shockCanvas = renderer._postBuffers.ensure('shock', 100, 100);
+  const shock = renderer._shockCanvas;
+  sim.perf.particleMul = .6;
+  renderer._drawDropImpact({}, { width: 100, height: 100 }, { ...sim, timeMs: 5000, hype: { dropAtMs: 0 } }, {}, 625);
+  assert.equal(shock.width, 0);
+  assert.equal(renderer._postBuffers.buffers.has('shock'), false);
+  assert.equal(renderer._shockCanvas, null);
+  assert.equal(residency.snapshot().byOwner['canvas-post'], undefined);
+  renderer.dispose(); m.dispose();
+});

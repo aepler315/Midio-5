@@ -78,13 +78,13 @@ export function summitGesture(accent = 0, energy = 0) {
 
 /** All Range dance inputs derived from one WorldMusic sample. */
 export function ridgeEnvelope({
-  energy = 0, bass = 0, accent = 0, reveal = 0, lift = 0, reducedFlash = false,
+  energy = 0, bass = 0, accent = 0, reveal = 0, lift = 0, reducedFlash = false, reducedMotion = false,
 } = {}) {
   return {
-    groove: ambientDance(energy, reducedFlash),
+    groove: reducedMotion ? 0 : ambientDance(energy, reducedFlash),
     sustain: ridgeWeight(bass),
-    scaleMul: phraseScale({ reveal, lift, reducedFlash }),
-    kickMul: kickGate(energy),
-    gesture: summitGesture(accent, energy),
+    scaleMul: reducedMotion ? 1 : phraseScale({ reveal, lift, reducedFlash }),
+    kickMul: reducedMotion ? 0 : kickGate(energy),
+    gesture: reducedMotion ? 0 : summitGesture(accent, energy),
   };
 }

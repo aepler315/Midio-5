@@ -245,3 +245,18 @@ test('far anchor uses the capped foreground heights', async () => {
   assert.equal(bm._rangeDh(canvas, far, 'L2', 1, false), before,
     'invisible height beyond the foreground cap must not inflate the back ridge');
 });
+
+test('reduced motion holds the actual legacy ridge bitmap and crest across two frames (M2)', async () => {
+  const bm = await makeManager(), strip = makeStrip(), records = [];
+  bm.reducedMotion = true; bm.reducedFlash = false;
+  const ctx = new RecordingCtx();
+  for (const name of ['drawImage', 'translate', 'transform']) ctx[name] = (...args) => records.push([name, ...args]);
+  const frames = [];
+  for (const tSec of [10, 20]) {
+    bm.tSec = tSec; bm._crestCache.clear(); records.length = 0;
+    const crest = bm._crestPoints(canvas, strip, 0, 0, 'L2', 1, 1);
+    bm._drawDancingStrip(ctx, canvas, strip, 0, 0, 'L2', 1, 1);
+    frames.push({ crest, records: [...records] });
+  }
+  assert.deepEqual(frames[1], frames[0]);
+});

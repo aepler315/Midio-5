@@ -184,3 +184,24 @@ test('chooser cards stay one-per-world and carry a description instead of a scor
   assert.equal(moveChoiceIndex(0, -1, 2), 1);
   assert.equal(moveChoiceIndex(1, 1, 2), 0);
 });
+
+test('reduced motion alone skips preview clips and participates in the still cache (M3)', async () => {
+  let created = 0, audio = 0; const preferences = [];
+  const session = new PreviewSession({ data: { durationMs: 20000 }, reducedMotion: true, reducedFlash: false,
+    worldIds: ['alpine'], schedule: fn => { fn(); return () => {}; },
+    renderStill: args => { preferences.push(args.reducedMotion); return 'data:x'; },
+    createWorld: () => { created++; return { canvas: {}, draw() {}, dispose() {} }; },
+    playAudio: () => audio++ });
+  await session.preview('alpine');
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(created, 0); assert.equal(audio, 0);
+  assert.deepEqual(preferences, [true]);
+  assert.notEqual(previewCacheKey({ worldId: 'alpine' }), previewCacheKey({ worldId: 'alpine', reducedMotion: true }));
+  session.cancel();
+});
+
+test('the Range chooser explicitly identifies its legacy illustration (M8)', () => {
+  const choices = buildWorldChoices([{ id: 'range', name: 'The Range', kind: 'alpine' }, { id: 'city', kind: 'city' }]);
+  assert.match(choices[0].previewLabel, /illustration/i);
+  assert.equal(choices[1].previewLabel, null);
+});

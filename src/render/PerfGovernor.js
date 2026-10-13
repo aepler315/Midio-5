@@ -41,8 +41,8 @@
 // 18.5ms sits clear of a 60Hz period (16.67) plus its ordinary vsync jitter,
 // and below the 20ms one bad frame is elsewhere taken to mean. Crossing it
 // means the frame period slipped past ~54fps, which is a real dropped frame.
-// A 120Hz display (8.3ms) is comfortably clean; a 30fps scene (33ms) still
-// sheds, as it should.
+// A 120Hz display is comfortably clean. At an explicit 30 FPS cap the
+// threshold follows the requested period plus this same jitter allowance.
 export const FRAME_BUDGET_MS = 18.5;
 const SHED_AFTER_FRAMES = 60; // ~1s sustained overage at 60fps, at exactly-at-budget severity
 const SHED_WEIGHT_CAP = 6; // one catastrophic frame (tab hitch, GC pause) can't shed more than ~6 "normal" frames' worth
@@ -273,7 +273,12 @@ export class PerfGovernor {
   get fixtureLevel() { return this._fixtureLevel; }
 
   /** Call once per rendered frame with the raw rAF-to-rAF delta. */
-  sample(deltaMs, nowMs) {
+  sample(deltaMs, nowMs, { capFps = 60 } = {}) {
+    const budgetMs = Math.max(FRAME_BUDGET_MS, 1000 / (Math.round(capFps) === 30 ? 30 : 60) + (FRAME_BUDGET_MS - 1000 / 60));
+    if (this._sampleBudgetMs !== budgetMs) {
+      this._sampleBudgetMs = budgetMs;
+      this.forgetRecoveryHistory();
+    }
     if (this._fixtureLevel !== null) { this.level = this._fixtureLevel; return; }
     if (this._holdQuality) { this.level = this._heldLevel; return; }
     // 8-bit mode holds the floor: neither shedding (already at the bottom)
@@ -285,8 +290,8 @@ export class PerfGovernor {
     // the first sample would quietly change the meaning of every existing
     // caller and test for the sake of one call site that can just say so.
     if (this._warmUntilMs !== null && nowMs < this._warmUntilMs) return;
-    if (deltaMs > FRAME_BUDGET_MS) {
-      const ratio = deltaMs / FRAME_BUDGET_MS;
+    if (deltaMs > budgetMs) {
+      const ratio = deltaMs / budgetMs;
       this._catastrophicRun = ratio > CATASTROPHIC_RATIO ? this._catastrophicRun + 1 : 0;
       // The cap protects against an isolated hitch; a sustained run of them
       // has earned the right to be believed at full weight.

@@ -18,19 +18,17 @@ plus a few Canvas passes around it.
 | --- | --- | --- |
 | Terrain (far / mid / near partitions) | `RangeScene`, `TerrainMaterial`, `TerrainMesh` | One shared depth pre-pass; multisampled in Natural at q0–q2 (`RangeRenderPolicy`), never in Pixel/Palette |
 | Forest | `ForestCover`, `ForestGL` | Near instanced conifers, mid silhouettes, canopy texture beyond; wind and gust fronts at heard time |
-| Water | `WaterMirror`, `WetReflection` | Lake mirror (dropped at q4; the water keeps its sky reflection) and rock-stage pool reflections (dropped at q6) |
+| Water | `WaterMirror`, `WetReflection` | Lake mirror (dropped at q4; the water keeps its sky reflection) |
 | Fog, mist, cloud sea | `RangeAtmosphere`, `ValleyAtmosphere`, `CloudSea` | Fog samples per pixel fall at q3, q5 and q6 |
 | Clouds, storm, rain, lightning | `RangeSkyComposition`, `RangeStorm` | One squall per song, evaluated at heard time; cloud lightning flickers inside the banks |
 | Sun shafts | `SunShaftGL` | Optional; dropped at q3 |
 | Lane lanterns and motes | `RangeActors`, `ActorsGL` | Drawn inside the band passes, so nearer land hides them and the mirror reflects them |
-| Ground response | `GroundResponse` (called from `Renderer.draw`) | Lights the wet receivers on conductor hits; reduced motion removes the hits |
-| Section swells and foreground | `BiomeManager.drawForeground`, `NearField`, `_drawForegroundSwell` | Fade out when a view composes its own foreground; NearField damps under reduced motion or reduced flash |
 | Finishing | `Renderer._drawBloom`, `_drawHeatDistortion`, `_drawFilmFinish` | Heat warp is skipped under reduced motion; fire colour and light remain |
 | Final presentation | `PresentingRenderer`, `PixelPresentation` | Natural, Pixel or Palette; display and capture read the same finished source |
 
 The Range quality ladder (`RangeQuality.rangeQuality`): q2 lighter near-tree
 assets and 2x MSAA, q3 fewer fog samples, no shafts and no MSAA, q4 no lake
-mirror or landscape giants, q6 no pool reflections. Landform structure,
+mirror or landscape giants. Rock-stage pools are dormant on catalog v2 views. Landform structure,
 ground contact and the musical signatures are never shed.
 
 ### Current composition order
@@ -41,11 +39,23 @@ Pinned by `test/rendererComposition.test.js`, which runs the production
 1. The Range receives this frame's viewports (`setFrameInputs`).
 2. Sky, then scenic partitions far → mid → near, with the Canvas passes
    that belong between them (`test/rangePresentation.test.js` pins those).
-3. Ground response, then the foreground (veil and NearField).
+3. Ground response and legacy foreground hooks (dormant after catalog-view arrival).
 4. Finishing on the physical backing store: bloom → heat distortion → film
    finish. HUD (when shown) and the range caption follow.
 5. `PresentingRenderer` finishes the frame (Natural/Pixel/Palette) from the
    same source the capture reads. A failed scene draw never publishes.
+
+## Dormant on v2 views (legacy and arrival only)
+
+Every catalog view resolves `foreground: 'none'` in `RangeComposition`.
+It builds no rock stage or wet receivers. Once arrival completes, legacy
+NearField, veil and section swells have zero presence.
+
+| Effect | Owner | Notes |
+| --- | --- | --- |
+| Ground response | `GroundResponse` | Dormant without wet receivers; retained for legacy or ledge compositions. Uses heard time. |
+| Rock-pool reflections | `WetReflection`, `Renderer` | No rock stage on catalog v2 views; q6 gates only a dormant capability. |
+| Section swells, veil and NearField | `BiomeManager` | Legacy fallback and arrival only; fade to zero when the v2 view arrives. |
 
 ## Dormant Canvas modules
 
@@ -147,6 +157,8 @@ deformation, damps NearField and the camera, and replans the uncommitted
 part of a Teton tour with the reduced climb/yaw limits. The per-effect flash
 helper caps alpha at `FLASH_CAP = 0.4`.
 
+- Returning-section cut flashes are removed under reduced flashing; cut
+  blends take one bar rather than 0.3 bars.
 - Impact flashes/rings, RippleFX and other flash-aware effects cap their
   transient opacity. Landing additive effects switch to `source-over`.
 - The hype echo and drop motion blur are disabled. The hype border caps its
@@ -164,11 +176,12 @@ not constitute a photosensitivity certification or exhaustive flash audit.
 ## Performance governor
 
 `PerfGovernor.sample()` receives the **rAF frame period**, including vsync
-wait, not JavaScript draw cost. Its threshold is **18.5 ms**.
+wait, not JavaScript draw cost. Its threshold is **18.5 ms at 60 FPS**, or the selected 30 FPS period plus
+the same 1.83 ms jitter allowance (about **35.17 ms**).
 
 - Song/world construction starts **2,500 ms warmup grace**; those frames do
   not vote on shedding.
-- Each period above budget adds `min(6, deltaMs / 18.5)` load units. At 60
+- Each period above budget adds `min(6, deltaMs / budgetMs)` load units. At 60
   units it sheds one level and clears the accumulator.
 - A clean period removes 0.5 load units, bounded at zero. Intermittent judder
   can accumulate evidence; one clean frame no longer erases it.
@@ -248,12 +261,13 @@ is a fresh destination state, not replay of every earlier random particle.
 | Specialized-world blit/shading argument alignment and material mode | `test/worldKindShading.test.js` |
 | Heat displacement envelope; skipped under reduced motion | `test/heatDistortionComposite.test.js` |
 | Production composition order and presentation/capture boundary | `test/rendererComposition.test.js` |
+| Composed cut flash, normal and reduced flashing | `node tools/vfx-accessibility-smoke.mjs <out> <source-root> <captured-audio.wav>` (injects a returning cut over a real v2 frame) |
 | Range capture across q0–q6, both preferences, Natural/Pixel/Palette, lake and inland | `npm run visual:eval -- --manifest test/fixtures/visual-evaluation-vfx.json --case <id>` |
 | World material light pixels | `npm run test:lighting` |
 | Static shading containment | `npm run test:shading` |
 | Whole-system effect lifecycle across seeks | `npm run test:seek` |
 | Upload/playback/replacement/stop | `npm run test:smoke` |
-| Eight-world selection/playback/seek, reduced flash and reduced motion chips, and paint checks | `npm run test:worlds` |
+| Eight-world selection/playback/seek, preference chips, paint checks and two-frame City/Redline/Understory geometry | `npm run test:worlds` |
 | Legacy Range fallback and Pixel/Palette worlds | `npm run test:retro` (kept out of the strict Range v2 capture) |
 
 The reusable `.github/workflows/test.yml` runs lint, unit tests and all five

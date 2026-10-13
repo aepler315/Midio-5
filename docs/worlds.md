@@ -84,9 +84,10 @@ chips at 1280x800 and 390x844: pointer, Enter/Space and `R` reach the same
 reduced-flash state, motion stays independent, reload and seeking keep both,
 and blocked storage falls back to the system setting.
 
-The chooser itself now renders a still of the selected world's actual
-configuration at two shared timestamps (a quiet stretch and a peak), so a
-card comparison is a comparison of worlds, not of different moments. Preview
+The chooser renders stills at two shared timestamps (a quiet stretch and a
+peak), so a card comparison uses the same moments. The Range card is labeled
+as a legacy illustration; playback uses Range v2. Other cards render their
+selected world's configuration. Preview
 plays one passage at a time and cannot leak its audio or clock into
 playback. Reduced motion keeps the still and skips the animated clip.
 `node --test test/worldPreview.test.js test/worldChooser.test.js` pins the

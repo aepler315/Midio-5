@@ -17,8 +17,8 @@
 // act only on the exact reservation they were handed, so a late commit for a
 // key that was released and reserved again disposes its stale resource
 // instead of publishing over (or deleting) the newer reservation. retain()
-// is a reference-counted hold that blocks pressure eviction for as long as
-// a dependent (a prepared view on its material) lives; explicit release,
+// is a reference-counted hold; named holders allow pressure eviction only
+// after all evictable holders have retired; explicit release,
 // context loss and generation cancellation still release it.
 //
 // These are ownership estimates, not browser process memory or exact GPU
@@ -45,7 +45,7 @@ export function residencyBudgetFor(env = globalThis) {
     const known = Number.isFinite(mem);
     const touch = (nav.maxTouchPoints || 0) > 1;
     const small = Math.min(env.screen?.width || 1920, env.screen?.height || 1080) < 820;
-    const name = (known && mem <= 4) || (touch && small) ? 'mobile' : 'desktop';
+    const name = (known && mem <= 4) || (touch && (small || !known)) ? 'mobile' : 'desktop';
     const roomy = name === 'mobile' ? known && mem >= 8 : !(known && mem < 8);
     return { name, bytes: (roomy ? RESIDENCY_BUDGETS : LOW_MEMORY_BUDGETS)[name] };
   } catch { /* default below */ }
@@ -103,8 +103,19 @@ export class GraphicsResidency {
     return s;
   }
 
-  _canEvict(k, e, protect) {
-    return e.state === 'live' && e.evictable && !e.retains && !this.pinned.has(k) && !protect.has(k);
+  _canEvict(k, e, protect, visiting = new Set()) {
+    if (e.state !== 'live' || !e.evictable || this.pinned.has(k) || protect.has(k) || visiting.has(k)) return false;
+    if (!e.retains) return true;
+    if (e.holders?.size !== e.retains) return false; // anonymous holds stay protected
+    visiting.add(k);
+    const available = [...e.holders.values()].every(hold => {
+      const holder = this.entries.get(hold.key);
+      if (!holder || (hold.id != null && holder.id !== hold.id)) return false;
+      hold.id ??= holder.id;
+      return this._canEvict(hold.key, holder, protect, visiting);
+    });
+    visiting.delete(k);
+    return available;
   }
 
   /**
@@ -123,7 +134,7 @@ export class GraphicsResidency {
     while (this.usedBytes + want > this.budgetBytes) {
       let victim = null;
       for (const [k, e] of this.entries) {
-        if (!this._canEvict(k, e, keep)) continue;
+        if (e.retains || !this._canEvict(k, e, keep)) continue;
         if (!victim || e.used < victim[1].used) victim = [k, e];
       }
       this.release(victim[0]);
@@ -190,15 +201,18 @@ export class GraphicsResidency {
    *  called (reference counted, independent of pin()). Null when the key is
    *  not live. The release function is idempotent and affects only the
    *  exact entry retained, never a later entry under the same key. */
-  retain(key) {
+  retain(key, holderKey = null) {
     const e = this.entries.get(key);
     if (!e || e.state !== 'live') return null;
     e.retains++;
+    const hold = holderKey ? { key: holderKey, id: this.entries.get(holderKey)?.id } : null;
+    if (hold) { e.holders ||= new Map(); e.holders.set(hold, hold); }
     let held = true;
     return () => {
       if (!held) return;
       held = false;
       if (e.retains > 0) e.retains--;
+      if (hold) e.holders.delete(hold);
     };
   }
 

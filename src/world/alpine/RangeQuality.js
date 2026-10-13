@@ -6,7 +6,8 @@
 // the near trees' detail assets first (rung 2), then the stable foliage
 // subset, then fog sampling and the sun shafts
 // (level 3), the lake mirror (level 4; the water keeps its sky
-// reflection), then the rock-stage pool reflections (Renderer, level 6). Landform structure (terrain meshes
+// reflection), then the dormant rock-stage pool capability (Renderer, level 6;
+// catalog views have no rock stage). Landform structure (terrain meshes
 // and their LOD budget), ground contact, performer cores and the musical
 // signatures are never touched by the ladder.
 import { forestKeepFraction } from './ForestCover.js';

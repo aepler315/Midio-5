@@ -944,6 +944,7 @@ export class BiomeManager {
 
     // The Reel (Movement VI): set externally, persisted accessibility toggle.
     this.reducedFlash = false;
+    this.reducedMotion = false;
 
     // conductor outlives every song (see main.js); dispose() must undo
     // exactly these three subscriptions or a replay stacks a fresh
@@ -1595,7 +1596,7 @@ export class BiomeManager {
   }
 
   _blend(nowMs) {
-    return blendSections(this.sections, nowMs, { travel: !!this.world?.realBiomes });
+    return blendSections(this.sections, nowMs, { travel: !!this.world?.realBiomes, reducedFlash: !!this.reducedFlash });
   }
 
   /**
@@ -1884,13 +1885,14 @@ export class BiomeManager {
    *  only a fallback (a legacy frame re-bakes them on demand), and the
    *  ledger cannot evict them itself. A frame that drew legacy while a view
    *  was still preparing baked them, and they then kept that view out. */
-  dropCoveredStrips() {
+  dropCoveredStrips({ preserveVisible = false } = {}) {
+    const visible = new Set(preserveVisible ? this._visibleStripNames() : []);
     const covered = (name) => !!name && !!this.rangePresentation?.coversBiome?.(name);
     let dropped = 0;
     for (const key of [...this.strips.entries.keys()]) {
-      if (covered(key)) { this.strips.delete(key); dropped++; }
+      if (covered(key) && !visible.has(key)) { this.strips.delete(key); dropped++; }
     }
-    if (this._bakeJob && covered(this._bakeJob.key)) this._cancelBake();
+    if (this._bakeJob && covered(this._bakeJob.key) && !visible.has(this._bakeJob.key)) this._cancelBake();
     return dropped;
   }
 
@@ -3493,7 +3495,7 @@ export class BiomeManager {
 
   /** Cut flash on a sharp boundary. The column shutter is not drawn. */
   _drawTransitionOverlays(ctx, canvas, _B) {
-    if (this._cutFlash > 0.01) {
+    if (this._cutFlash > 0.01 && !this.reducedFlash) {
       ctx.save();
       ctx.globalAlpha = capFlashAlpha(0.35 * this._cutFlash, this.reducedFlash);
       ctx.fillStyle = '#ffffff';
@@ -6119,7 +6121,7 @@ export class BiomeManager {
     if (kind !== 'alpine') return null;
     const nowMs = this.tSec * 1000;
     const cache = this._ridgeMusicCache;
-    if (cache && cache.nowMs === nowMs && cache.reducedFlash === !!this.reducedFlash) {
+    if (cache && cache.nowMs === nowMs && cache.reducedFlash === !!this.reducedFlash && cache.reducedMotion === !!this.reducedMotion) {
       return cache.env;
     }
     const section = this.sections?.[this._lastSectionIdx];
@@ -6146,9 +6148,10 @@ export class BiomeManager {
       accent: music.accent,
       reveal: music.reveal,
       lift: boundaryLift01(section, prev),
+      reducedMotion: this.reducedMotion,
       reducedFlash: this.reducedFlash,
     });
-    this._ridgeMusicCache = { nowMs, reducedFlash: !!this.reducedFlash, env };
+    this._ridgeMusicCache = { nowMs, reducedFlash: !!this.reducedFlash, reducedMotion: !!this.reducedMotion, env };
     return env;
   }
 
@@ -6193,6 +6196,7 @@ export class BiomeManager {
       curves: this.energyCurves,
       durationMs: this.durationMs,
       stripWidth: this._terrainStripWidth(layerKey),
+      reducedMotion: !!this.reducedMotion,
       reducedFlash: !!this.reducedFlash,
       response: this.world?.response,
       depth: ridgeDepth(LAYER_RATIOS[layerKey], LAYER_RATIOS.L2, this.unravel || 0),
@@ -6430,7 +6434,7 @@ export class BiomeManager {
     // Stage 2 (ridge deformation): summits sharpen on the kick, flanks swell
     // on sustained energy -- gated by terrainEnergy exactly like the offset
     // dance above, so a flat/calm biome doesn't deform either.
-    const sustain = preview ? 0 : (ridge ? ridge.sustain : (this._danceSustain || 0));
+    const sustain = (preview || this.reducedMotion) ? 0 : (ridge ? ridge.sustain : (this._danceSustain || 0));
     const groove = preview ? 0 : (ridge ? ridge.groove : this._danceGroove);
     // Slice width is the dance's sampling resolution, and a quality setting
     // (PerfGovernor.danceColumnWidth): the step between neighbouring slices
@@ -6460,8 +6464,8 @@ export class BiomeManager {
         // line floated off the fill it traces.
         const danceTime = preview ? 0 : this.tSec;
         const fever = preview ? 0 : (this.fever || 0);
-        const dyL = danceOffset(scrollX + sx, danceTime, groove, kick, cfg, fever) * terrainEnergy;
-        const dyR = danceOffset(scrollX + sx + cw, danceTime, groove, kick, cfg, fever) * terrainEnergy;
+        const dyL = this.reducedMotion ? 0 : danceOffset(scrollX + sx, danceTime, groove, kick, cfg, fever) * terrainEnergy;
+        const dyR = this.reducedMotion ? 0 : danceOffset(scrollX + sx + cw, danceTime, groove, kick, cfg, fever) * terrainEnergy;
         // Foot-anchored: this column's own foot (baseY + dh + dy, the same
         // translation the offset dance already applies) never moves: only
         // the elevation above it stretches, so a squat foothill barely
@@ -6484,8 +6488,8 @@ export class BiomeManager {
         // fill underneath them was not actually drawn on.
         // Isolated accents may still sharpen a summit when bounce is gated.
         const sharpen = preview ? 0 : (ridge ? Math.max(kick, ridge.gesture) : kick);
-        const scaleL = preview ? 1 : danceScaleSmooth(strip.ridge, scrollX + sx, sharpen, sustain, cfg, colW);
-        const scaleR = preview ? 1 : danceScaleSmooth(strip.ridge, scrollX + sx + cw, sharpen, sustain, cfg, colW);
+        const scaleL = (preview || this.reducedMotion) ? 1 : danceScaleSmooth(strip.ridge, scrollX + sx, sharpen, sustain, cfg, colW);
+        const scaleR = (preview || this.reducedMotion) ? 1 : danceScaleSmooth(strip.ridge, scrollX + sx + cw, sharpen, sustain, cfg, colW);
         const colDh = dh * (1 + (scaleL - 1) * terrainEnergy);
         const colDhR = dh * (1 + (scaleR - 1) * terrainEnergy);
         const dy = dyL;
@@ -6577,7 +6581,7 @@ export class BiomeManager {
     const tSec = preview ? 0 : this.tSec;
     const fever = preview ? 0 : (this.fever || 0);
     const groove = preview ? 0 : (ridge ? ridge.groove : this._danceGroove);
-    const sustain = preview ? 0 : (ridge ? ridge.sustain : (this._danceSustain || 0));
+    const sustain = (preview || this.reducedMotion) ? 0 : (ridge ? ridge.sustain : (this._danceSustain || 0));
 
     const pts = new Array(Math.ceil(canvas.width / CREST_STEP_PX) + 3);
     let n = 0;
@@ -6587,8 +6591,8 @@ export class BiomeManager {
       const stripX = viewScroll + x;
       const u = stripSampleX(strip, stripX);
       const yR = ridgeYSmooth(strip.ridge, u) * scale;
-      const dy = danceOffsetSmooth(stripX, tSec, groove, kick, cfg, fever, colW) * terrainEnergy;
-      const lift = (!preview && isGeo && !isTerrainStrip(strip)
+      const dy = this.reducedMotion ? 0 : danceOffsetSmooth(stripX, tSec, groove, kick, cfg, fever, colW) * terrainEnergy;
+      const lift = (!preview && !this.reducedMotion && isGeo && !isTerrainStrip(strip)
         ? geoCrestOffset(u / w, this._eqSmoothed, this._geoFeatures, tSec) : 0) * terrainEnergy;
       // Stage 2 (ridge deformation): foot-anchored per-column scale -- the
       // strip's foot (screen y = baseY + dh) never moves; only the
@@ -6601,7 +6605,7 @@ export class BiomeManager {
       // can actually paint (one straight top edge per column), so the crest
       // polyline and every overlay hung off it land ON the fill instead of on
       // a silhouette that was never drawn. See GeoCrest.danceScaleRamp.
-      const rawScale = preview ? 1 : danceScaleRamp(strip.ridge, stripX,
+      const rawScale = (preview || this.reducedMotion) ? 1 : danceScaleRamp(strip.ridge, stripX,
         ridge ? Math.max(kick, ridge.gesture) : kick, sustain, cfg, colW);
       const localScale = 1 + (rawScale - 1) * terrainEnergy;
       const heightAboveFoot = dh - yR;
