@@ -139,7 +139,11 @@ On a car head unit, the first tap after a long idle gap is spent entirely on
 waking the display and restoring fullscreen, never on a control; a screen
 wake lock is held while a song plays. See [car mode](docs/car-mode.md).
 
-Reduced motion preferences enable reduced-flash behavior automatically.
+Settings has two independent, remembered chips: **Reduced flashing** (also
+the `R` key) caps flashes and softens shake and cuts; **Reduced motion** holds
+terrain movement, stops heat shimmer and calms the camera. Until you choose,
+both follow your system's reduced-motion setting, even when browser storage
+is blocked.
 The show can contain flashing lights, camera shake, and sudden cuts.
 Playback controls fade after inactivity; tap the canvas to bring them back.
 

@@ -3548,7 +3548,10 @@ export class BiomeManager {
       const ratio = CodaDirector.delaminateRatio(NEARFIELD_RATIO, this.unravel);
       const kick = planeKick(this.tSec * 1000, this._danceKickMs, 'near', this._danceKickAmp);
       withNarrativeAlpha(ctx, legacyFg, (ctx) => this.nearField.draw(ctx, canvas, worldX, {
-        tSec: this.tSec, kick, biomeName: dominantLandmarkKey, silhouette: this._profile(dominant)?.silhouette, reducedMotion: !!this.reducedFlash, ratio,
+        tSec: this.tSec, kick, biomeName: dominantLandmarkKey, silhouette: this._profile(dominant)?.silhouette,
+        // Either preference damps the landmarks: motion for its own sake,
+        // flash for the existing flash-related damping.
+        reducedMotion: !!(this.reducedMotion || this.reducedFlash), ratio,
       }));
 
       // Ground scatter: the frontmost plane's small detail, drawn after

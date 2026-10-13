@@ -138,3 +138,26 @@ test('a drop leaves the Range unwarped: there is no performer to radiate from', 
     { width: 1280, height: 720 }, sim, { midioDrawX: 300 }, { width: 1280, height: 720 });
   assert.equal(blits.length, 0);
 });
+
+// A2: reduced motion removes the animated whole-frame warp at any time,
+// under either flash setting; reduced flash alone keeps a halved shimmer.
+test('heat warp honours reduced motion and reduced flash independently', () => {
+  const sweep = (reducedFlash, reducedMotion, timeMs) => {
+    const blits = [];
+    const ctx = makeCtx([]);
+    let maxShift = 0;
+    ctx.drawImage = (_src, sx, sy, _sw, _sh, dx, dy) => { blits.push(1); maxShift = Math.max(maxShift, Math.hypot(dx - sx, dy - sy)); };
+    const sim = { ...makeSim(), hype: null, fire: { active: true, intensity01: 1 }, reducedFlash, reducedMotion, timeMs };
+    Renderer.prototype._drawHeatDistortion.call({ _heatCanvas: makeHeatCanvas() }, ctx,
+      { width: 1280, height: 720 }, sim, { midioDrawX: 300 }, { width: 1280, height: 720 });
+    return { blits: blits.length, maxShift };
+  };
+  for (const t of [1000, 1730]) {
+    const normal = sweep(false, false, t), flash = sweep(true, false, t);
+    assert.ok(normal.blits > 10 && flash.blits > 10, `t=${t}: shimmer runs without reduced motion`);
+    assert.ok(flash.maxShift < normal.maxShift, `t=${t}: reduced flash halves the shove`);
+    for (const reducedFlash of [false, true]) {
+      assert.equal(sweep(reducedFlash, true, t).blits, 0, `t=${t}, flash=${reducedFlash}: no animated resampling under reduced motion`);
+    }
+  }
+});

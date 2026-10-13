@@ -157,7 +157,98 @@ if (process.env.WORLD_CAPTURE_REVISION) {
   for (const world of WORLDS) world.mustPaint = world.mustPaint.filter(name => name !== '_drawSignature');
 }
 const failures = [];
+
+// Accessibility preferences (A1/A2): reduced flashing and reduced motion are
+// separate, persisted, and reachable by pointer, keyboard (Enter/Space on
+// the chip and the R shortcut) and assistive technology (aria-pressed). Run
+// at a desktop and a phone viewport, and once with storage blocked while
+// the OS asks for reduced motion.
+async function preferenceSmoke(viewport) {
+  const context = await browser.newContext({ viewport, reducedMotion: 'no-preference' });
+  try {
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route('**/soundfonts/', route => route.fulfill({ json: [] }));
+    await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }));
+    const entry = new URL(url);
+    entry.searchParams.set('seed', '315');
+    const open = async () => {
+      await page.goto(withAllWorlds(entry.href));
+      await page.locator('#titleSettings').evaluate((node) => { node.open = true; });
+    };
+    const state = () => page.evaluate(() => ({
+      flashPressed: document.querySelector('#reducedFlashBtn').getAttribute('aria-pressed'),
+      motionPressed: document.querySelector('#reducedMotionBtn').getAttribute('aria-pressed'),
+      flashLabel: document.querySelector('#reducedFlashBtn').textContent,
+      storedFlash: localStorage.getItem('smw:reducedFlash'), storedMotion: localStorage.getItem('smw:reducedMotion'),
+      simFlash: window.__SMW?.sim ? !!window.__SMW.sim.reducedFlash : null,
+      simMotion: window.__SMW?.sim ? !!window.__SMW.sim.reducedMotion : null,
+    }));
+    await open();
+    const flash = page.locator('#reducedFlashBtn'), motion = page.locator('#reducedMotionBtn');
+    assert.ok(await flash.isVisible(), `reduced-flash chip is visible at ${viewport.width}x${viewport.height}`);
+    let s = await state();
+    assert.deepEqual([s.flashPressed, s.motionPressed], ['false', 'false']);
+    await flash.click();
+    s = await state();
+    assert.deepEqual([s.flashPressed, s.flashLabel, s.storedFlash, s.motionPressed], ['true', 'Reduced flashing: on', '1', 'false'], 'pointer toggles reduced flash only');
+    await flash.focus();
+    await page.keyboard.press('Enter');
+    assert.equal((await state()).flashPressed, 'false', 'Enter toggles the chip');
+    await page.keyboard.press(' ');
+    assert.equal((await state()).flashPressed, 'true', 'Space toggles the chip');
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.keyboard.press('r');
+    s = await state();
+    assert.deepEqual([s.flashPressed, s.storedFlash], ['false', '0'], 'R reaches the same toggle, chip included');
+    await page.keyboard.press('r');
+    await motion.click();
+    s = await state();
+    assert.deepEqual([s.flashPressed, s.motionPressed, s.storedMotion], ['true', 'true', '1'], 'motion is independent of flash');
+    // Reload: both persist. A song then starts with both applied, and seeking keeps them.
+    await open();
+    s = await state();
+    assert.deepEqual([s.flashPressed, s.motionPressed], ['true', 'true'], 'reload preserves both preferences');
+    await page.locator('#fileInput').setInputFiles(wav);
+    await page.locator('#worldSelect:not(.hidden)').waitFor({ timeout: 90000 });
+    await page.locator('.worldCard').filter({ has: page.getByText('After Hours', { exact: true }) }).click();
+    await page.waitForFunction(() => window.__SMW?.sim?.timeMs > 500, null, { timeout: 60000 });
+    s = await state();
+    assert.deepEqual([s.simFlash, s.simMotion], [true, true], 'a started song receives both preferences');
+    await page.evaluate(() => { document.querySelector('#pauseBtn').click(); window.__SMW.seek(8000); window.__SMW.seek(2000); });
+    s = await state();
+    assert.deepEqual([s.simFlash, s.simMotion], [true, true], 'seeking preserves both preferences');
+    await page.keyboard.press('r');
+    s = await state();
+    assert.deepEqual([s.simFlash, s.simMotion, s.flashPressed], [false, true, 'false'], 'R during playback changes flash only, and the chip follows');
+    assert.deepEqual(errors, [], 'preference smoke has no browser errors');
+  } finally { await context.close(); }
+
+  // Blocked storage with the OS asking for reduced motion: both default on,
+  // and the chip still toggles for this session.
+  const blocked = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+  try {
+    await blocked.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } });
+    });
+    const page = await blocked.newPage();
+    await page.route('**/soundfonts/', route => route.fulfill({ json: [] }));
+    await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }));
+    await page.goto(withAllWorlds(new URL(url).href));
+    await page.locator('#titleSettings').evaluate((node) => { node.open = true; });
+    const pressed = () => page.evaluate(() => ['#reducedFlashBtn', '#reducedMotionBtn'].map(q => document.querySelector(q).getAttribute('aria-pressed')));
+    assert.deepEqual(await pressed(), ['true', 'true'], 'OS reduction applies to both when storage is blocked');
+    await page.locator('#reducedFlashBtn').click();
+    assert.deepEqual(await pressed(), ['false', 'true'], 'the chip works without storage');
+  } finally { await blocked.close(); }
+}
+
 try {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await preferenceSmoke(viewport);
+    console.log(`PASS preferences ${viewport.width}x${viewport.height}: reduced flash (pointer, Enter, Space, R), reduced motion, persistence, blocked storage`);
+  }
   for (const world of WORLDS) {
     const { name, kind } = world;
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -193,6 +284,7 @@ try {
       // Pause after real playback, then verify an actual backward seek in
       // one page task. A wall-clock wait for 4.5–12s could miss that entire
       // interval on a loaded software renderer and fail after song end.
+      // R is the reduced-FLASH shortcut; reduced motion is its own chip.
       await page.keyboard.press('r');
       const seekTimes = await page.evaluate(() => {
         window.__SMW.seek(8000);
@@ -202,12 +294,21 @@ try {
       });
       assert.ok(Math.abs(seekTimes.before - 8000) < 20, name + ' reaches the first seek destination');
       assert.ok(Math.abs(seekTimes.after - 4000) < 20, name + ' seeks backward to the requested destination');
-      assert.equal(await page.evaluate(() => window.__SMW.sim.biomes.reducedFlash), true);
-      await saveStage(page, path.join(out, `${kind}-reduced.png`));
-      // Keep reduced-motion assertions isolated from the per-world paint and
+      assert.equal(await page.evaluate(() => window.__SMW.sim.biomes.reducedFlash), true, name + ' reduced flash survives seeking');
+      await saveStage(page, path.join(out, `${kind}-reduced-flash.png`));
+      // Keep reduced-flash assertions isolated from the per-world paint and
       // dynamics checks below.
       await page.keyboard.press('r');
       assert.equal(await page.evaluate(() => window.__SMW.sim.biomes.reducedFlash), false);
+      // Reduced motion: its own chip, independent of flash, reaching the
+      // running world.
+      await page.locator('#reducedMotionBtn').evaluate((b) => b.click());
+      const motionState = await page.evaluate(() => ({ motion: window.__SMW.sim.biomes.reducedMotion, flash: window.__SMW.sim.biomes.reducedFlash }));
+      assert.deepEqual(motionState, { motion: true, flash: false }, name + ' reduced motion applies without reduced flash');
+      await page.evaluate(renderWorldFrame, { atMs: 6000, quality: 0 });
+      await saveStage(page, path.join(out, `${kind}-reduced-motion.png`));
+      await page.locator('#reducedMotionBtn').evaluate((b) => b.click());
+      assert.equal(await page.evaluate(() => window.__SMW.sim.biomes.reducedMotion), false);
       assert.equal(await page.locator('#pauseBtn').getAttribute('aria-pressed'), 'true');
       const samples = [];
       for (const [label, atMs] of [['quiet', 6000], ['energetic', 18000], ['return', 27000]]) {
@@ -250,7 +351,7 @@ try {
         assert.equal(paint[pass]?.missing, undefined, `${name}: missing ${pass} audit target`);
         assert.equal(paint[pass]?.paintedPx, 0, `${name}: ${pass} must not paint this world`);
       }
-      // Same destination at deepest supported quality and reduced motion.
+      // Same destination at deepest supported quality and reduced flash.
       await page.keyboard.press('r');
       const degradedConfiguration = await page.evaluate(renderWorldFrame, { atMs: 18000, quality: 6 });
       assert.equal(degradedConfiguration.reducedFlash, true);
@@ -296,7 +397,7 @@ try {
       const painted = paint
         ? Object.entries(paint).filter(([, s]) => s.paintedPx > 0).map(([k]) => k).join(', ')
         : 'pixel renderer';
-      console.log(`PASS ${name}: selection, 3 passages, rhythm, dynamic response, backward seek, reduced motion`);
+      console.log(`PASS ${name}: selection, 3 passages, rhythm, dynamic response, backward seek, reduced flash, reduced motion`);
       console.log(`     painted: ${painted}`);
     } finally { await context.close(); }
   }

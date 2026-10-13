@@ -306,6 +306,16 @@ let rafHandle = null; // tracks the pending frame() call so a mid-song file
 let fontModalView = 'list'; // 'list' (visible fonts, click-to-hide) | 'hidden' (hidden fonts, click-to-unhide)
 let reducedFlash = getReducedFlash(); // The Reel (Movement VI): persisted accessibility toggle
 let reducedMotion = getReducedMotion();
+const reducedFlashBtn = document.getElementById('reducedFlashBtn');
+/** Pointer, Enter/Space (native button) and R all reach toggleReducedFlash,
+ *  so the chip, persistence and the running sim never disagree. */
+function syncFlashButton() {
+  if (!reducedFlashBtn) return;
+  reducedFlashBtn.textContent = `Reduced flashing: ${reducedFlash ? 'on' : 'off'}`;
+  reducedFlashBtn.setAttribute('aria-pressed', String(reducedFlash));
+}
+syncFlashButton();
+reducedFlashBtn?.addEventListener('click', () => toggleReducedFlash());
 const reducedMotionBtn = document.getElementById('reducedMotionBtn');
 function syncMotionButton() {
   if (!reducedMotionBtn) return;
@@ -4149,6 +4159,7 @@ function toggleReducedFlash() {
   reducedFlash = !reducedFlash;
   setReducedFlash(reducedFlash);
   sim?.setReducedFlash(reducedFlash);
+  syncFlashButton();
   if (worldSelectEl?.open && previewSession) {
     // Rebuild stills and stop any live animation/audio using the old setting.
     const worldId = previewSession.activePreviewId;

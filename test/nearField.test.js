@@ -255,3 +255,27 @@ test('artificial foreground props remain absent for every queried sector', () =>
     for (let i = 0; i < 100; i++) assert.equal(near._sector(i, 'JADE'), null);
   }
 });
+
+// A2: the call boundary. BiomeManager hands NearField `reducedMotion ||
+// reducedFlash`: the motion preference for itself, flash for the damping
+// it always had.
+import { BiomeManager } from '../src/world/BiomeManager.js';
+
+test('drawForeground damps the landmarks under either preference', () => {
+  const seen = [];
+  for (const [reducedMotion, reducedFlash] of [[false, false], [true, false], [false, true], [true, true]]) {
+    const m = new BiomeManager({
+      conductor: { barGrid: [], onBar: () => () => {}, on: () => () => {} },
+      durationMs: 60000, canvasWidth: 1280, canvasHeight: 720, groundY: 625, songSeed: 3, worldId: 'range',
+    });
+    m.currentBlend = { from: 'TAIGA', to: 'TAIGA', t: 1 };
+    m.reducedMotion = reducedMotion;
+    m.reducedFlash = reducedFlash;
+    m.nearField.draw = (_c, _cv, _x, env) => seen.push(env.reducedMotion);
+    const noop = () => {};
+    const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'createRadialGradient' ? () => ({ addColorStop: noop }) : noop), set: (t, k, v) => { t[k] = v; return true; } });
+    m.drawForeground(ctx, { width: 1280, height: 720 }, 0, true);
+    m.dispose();
+  }
+  assert.deepEqual(seen, [false, true, true, true]);
+});

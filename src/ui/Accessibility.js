@@ -1,8 +1,9 @@
 // The Reel (Movement VI): a persisted reduced-flash accessibility toggle.
 // Guarded against environments with no localStorage (Node's test runner,
 // most notably) -- a ReferenceError there is caught exactly like a
-// disabled/blocked storage API in a locked-down browser, and both fall
-// back to "off" rather than throwing.
+// disabled/blocked storage API in a locked-down browser. Both fall back to
+// the OS reduced-motion preference (and "off" when that is unavailable),
+// never throwing.
 const STORAGE_KEY = 'smw:reducedFlash';
 const MOTION_KEY = 'smw:reducedMotion';
 const NO_LYRICS_KEY = 'smw:noLyrics';
@@ -20,8 +21,8 @@ export function getReducedFlash() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored !== null) return stored === '1';
-    return prefersReducedMotion();
-  } catch { return false; }
+  } catch { /* OS preference is available even when storage is blocked. */ }
+  return prefersReducedMotion();
 }
 
 export function setReducedFlash(v) {
