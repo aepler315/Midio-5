@@ -121,32 +121,33 @@ export function sunVisibility(horizonRad, lightElevationRad, { penumbraLo = 0.02
   return t * t * (3 - 2 * t);
 }
 
-/** The two RGBA8 textures (azimuths 0-3 and 4-7) for the shader. */
-export function createHorizonTextures(THREE, bake) {
-  const n = bake.width * bake.height;
-  const a = new Uint8Array(n * 4), b = new Uint8Array(n * 4);
-  for (let p = 0; p < n; p++) for (let c = 0; c < 4; c++) {
-    a[p * 4 + c] = bake.data[p * HORIZON_AZIMUTHS + c];
-    b[p * 4 + c] = bake.data[p * HORIZON_AZIMUTHS + 4 + c];
+/** One RGBA8 texture, two halves side by side: azimuths 0-3 in the left
+ *  half, 4-7 in the right (one sampler: the terrain shader is near the
+ *  mobile uniform budget). */
+export function createHorizonTexture(THREE, bake) {
+  const W = bake.width, H = bake.height;
+  const bytes = new Uint8Array(W * 2 * H * 4);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const src = (j * W + i) * HORIZON_AZIMUTHS;
+    for (let c = 0; c < 4; c++) {
+      bytes[(j * W * 2 + i) * 4 + c] = bake.data[src + c];
+      bytes[(j * W * 2 + W + i) * 4 + c] = bake.data[src + 4 + c];
+    }
   }
-  const make = (bytes) => {
-    const t = new THREE.DataTexture(bytes, bake.width, bake.height, THREE.RGBAFormat, THREE.UnsignedByteType);
-    t.colorSpace = THREE.NoColorSpace;
-    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    t.magFilter = t.minFilter = THREE.LinearFilter;
-    t.generateMipmaps = false;
-    t.flipY = false;
-    t.needsUpdate = true;
-    return t;
-  };
-  return { textures: [make(a), make(b)], bytes: n * 8 };
+  const t = new THREE.DataTexture(bytes, W * 2, H, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.colorSpace = THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.flipY = false;
+  t.needsUpdate = true;
+  return { texture: t, bytes: bytes.byteLength };
 }
 
 export const HORIZON_GLSL = /* glsl */`
-  uniform sampler2D uHorizonA;
-  uniform sampler2D uHorizonB;
+  uniform sampler2D uHorizon;
+  // Bake size in texels; x < 2 means no bake (direct light unshadowed).
   uniform vec2 uHorizonSize;
-  uniform float uHorizonEnabled;
   float horizonChannel(int k, vec4 a, vec4 b) {
     vec4 v = k < 4 ? a : b;
     int c = k - (k < 4 ? 0 : 4);
@@ -154,10 +155,12 @@ export const HORIZON_GLSL = /* glsl */`
   }
   // Direct-light visibility at grid uv for light direction L (world).
   float sunHorizonVisibility(vec2 gridUv, vec3 L) {
-    if (uHorizonEnabled < .5) return 1.0;
-    vec2 uv = gridUv * (1.0 - 1.0 / uHorizonSize) + .5 / uHorizonSize;
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 1.0;
-    vec4 a = texture(uHorizonA, uv), b = texture(uHorizonB, uv);
+    if (uHorizonSize.x < 2.0) return 1.0;
+    if (any(lessThan(gridUv, vec2(0.0))) || any(greaterThan(gridUv, vec2(1.0)))) return 1.0;
+    // Texel centres of one half; the halves never filter into each other.
+    vec2 uv = gridUv * (uHorizonSize - 1.0) / uHorizonSize + .5 / uHorizonSize;
+    uv.x *= .5;
+    vec4 a = texture(uHorizon, uv), b = texture(uHorizon, uv + vec2(.5, 0.0));
     float phi = atan(L.z, L.x);
     float f = fract(phi / 6.2831853) * ${HORIZON_AZIMUTHS}.0;
     int k0 = int(floor(f)) % ${HORIZON_AZIMUTHS};

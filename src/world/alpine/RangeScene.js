@@ -29,7 +29,7 @@ import { rangeQuality } from './RangeQuality.js';
 import { hashSeed } from '../../utils/math.js';
 import { createForest } from './ForestGL.js';
 import { forestAssetBytes } from './ForestSpeciesAssets.js';
-import { bakeHorizonAsync, createHorizonTextures, horizonBytes } from './TerrainOcclusion.js';
+import { bakeHorizonAsync, createHorizonTexture, horizonBytes } from './TerrainOcclusion.js';
 import { planTerrainWindow, TourWindowCache } from './TerrainWindow.js';
 import { TerrainWindowWorker, shareTerrainLanes } from './TerrainWindowWorker.js';
 import { buildTerrainGeometry } from './TerrainMesh.js';
@@ -191,9 +191,9 @@ export class RangeScene {
     this.releaseShafts();
     const key = 'range:render-target';
     if (this.residency) this.residency.release(key);
-    else { this.target?.dispose(); this.ownership.A?.dispose(); }
+    else { this.target?.dispose(); this.ownership?.A?.dispose(); }
     this.target = null;
-    this.ownership.A = null;
+    if (this.ownership) this.ownership.A = null;
     // Colour RGBA8 + 24/8 depth-stencil ~ 8 bytes per pixel, plus the
     // drawing buffer (4), plus any multisample renderbuffers and the band
     // ownership image -- reserved before creation. A refused multisample
@@ -208,6 +208,7 @@ export class RangeScene {
     this.renderer.setPixelRatio(1);
     this._setCanvasSize(w, h);
     this.target = this._scenicTarget(w, h, samples);
+    this.ownership ??= { A: null, B: null };
     this.ownership.A = samples > 0 ? this._ownershipTarget(w, h) : null;
     this.edge = { ...this.edge, samples, reason };
     this.size = { width: w, height: h };
@@ -265,6 +266,7 @@ export class RangeScene {
     const t = this._scenicTarget(w, h, samples);
     const own = samples > 0 ? this._ownershipTarget(w, h) : null;
     this.sideTargets.B = t;
+    this.ownership ??= { A: null, B: null };
     this.ownership.B = own;
     if (res) this.residency.commit(res, t, (x) => {
       x.dispose(); own?.dispose();
@@ -283,9 +285,9 @@ export class RangeScene {
     this.releaseShafts();
     const t = this.sideTargets.B;
     if (this.residency) this.residency.release('range:render-target-B');
-    else { t.dispose(); this.ownership.B?.dispose(); }
+    else { t.dispose(); this.ownership?.B?.dispose(); }
     this.sideTargets.B = null;
-    this.ownership.B = null;
+    if (this.ownership) this.ownership.B = null;
   }
 
   /** Optional attachments are admitted only after all active base targets,
@@ -710,11 +712,9 @@ export class RangeScene {
           try {
             const bake = await bakeHorizonAsync(cpu.data, { ...horizonOptions, signal });
             if (stale()) throw new RangeAssetError('stale', `stale ${view.id}`);
-            horizon = createHorizonTextures(THREE, bake);
-            uniforms.uHorizonA.value = horizon.textures[0];
-            uniforms.uHorizonB.value = horizon.textures[1];
+            horizon = createHorizonTexture(THREE, bake);
+            uniforms.uHorizon.value = horizon.texture;
             uniforms.uHorizonSize.value.set(bake.width, bake.height);
-            uniforms.uHorizonEnabled.value = 1;
           } catch (err) {
             if (err instanceof RangeAssetError || signal?.aborted) throw err;
             console.warn(`[range v2] ${view.id}: horizon bake failed; direct light unshadowed`, err);
@@ -870,7 +870,7 @@ export class RangeScene {
           material?.dispose();
           depthMaterial?.dispose();
           for (const m of Object.values(ownershipMaterials || {})) m.dispose();
-          for (const t of horizon?.textures || []) t.dispose();
+          horizon?.texture?.dispose();
           featureMaterial?.dispose();
           for (const g of Object.values(featureGeometries)) g.dispose();
           surface?.texture?.dispose();
@@ -1015,7 +1015,7 @@ export class RangeScene {
     p.material?.dispose();
     p.depthMaterial?.dispose();
     for (const m of Object.values(p.ownershipMaterials || {})) m.dispose();
-    for (const t of p.horizon?.textures || []) t.dispose();
+    p.horizon?.texture?.dispose();
   }
 
   /** Release one view's GPU and CPU ownership. */
@@ -1547,8 +1547,8 @@ export class RangeScene {
     this.releaseMirror('A');
     this.releaseMirror('B');
     if (this.residency) this.residency.release('range:render-target');
-    else { this.target?.dispose(); this.ownership.A?.dispose(); }
-    this.ownership.A = null;
+    else { this.target?.dispose(); this.ownership?.A?.dispose(); }
+    if (this.ownership) this.ownership.A = null;
     this.releaseGroundTarget();
     this._copy?.mesh.geometry.dispose();
     this._copy?.mesh.material.dispose();

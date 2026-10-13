@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { bakeHorizon, bakeHorizonAsync, horizonGrid, horizonBytes, horizonAt, sunVisibility, createHorizonTextures,
+import { bakeHorizon, bakeHorizonAsync, horizonGrid, horizonBytes, horizonAt, sunVisibility, createHorizonTexture,
   encodeHorizon, decodeHorizon, HORIZON_AZIMUTHS, HORIZON_MAX_RAD } from '../src/world/alpine/TerrainOcclusion.js';
 
 // A synthetic 10 km package: a 1500 m north-south ridge at x = 0 (wall),
@@ -62,12 +62,15 @@ test('encoding, interpolation and the visibility edge are monotone and bounded',
 test('the async bake matches the synchronous one, and textures pack the azimuths', async () => {
   const again = await bakeHorizonAsync(data, { sample: ridge, maxSize: 101, minCellM: 100, sliceMs: 0, yieldTo: async () => {} });
   assert.deepEqual(again.data, bake.data);
-  const { textures, bytes } = createHorizonTextures(THREE, bake);
+  const { texture, bytes } = createHorizonTexture(THREE, bake);
   try {
+    // One texture, two halves: azimuths 0-3 left, 4-7 right.
     assert.equal(bytes, bake.width * bake.height * 8);
-    assert.equal(textures[0].image.data[4 * 7 + 2], bake.data[7 * HORIZON_AZIMUTHS + 2]);
-    assert.equal(textures[1].image.data[4 * 7 + 1], bake.data[7 * HORIZON_AZIMUTHS + 5]);
-  } finally { for (const t of textures) t.dispose(); }
+    assert.equal(texture.image.width, bake.width * 2);
+    const row = 3, col = 7, W = bake.width, src = (row * W + col) * HORIZON_AZIMUTHS;
+    assert.equal(texture.image.data[(row * W * 2 + col) * 4 + 2], bake.data[src + 2]);
+    assert.equal(texture.image.data[(row * W * 2 + W + col) * 4 + 1], bake.data[src + 5]);
+  } finally { texture.dispose(); }
   const controller = new AbortController(); controller.abort();
   await assert.rejects(bakeHorizonAsync(data, { sample: ridge, maxSize: 101, minCellM: 100, sliceMs: 0, yieldTo: async () => {}, signal: controller.signal }));
 });

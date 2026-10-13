@@ -49,7 +49,7 @@ test('the terrain shader uses roughness, the baked horizon and a roughness debug
   assert.doesNotMatch(SCENE_FRAG, /gl_FragCoord\.y \/ max\(uViewportPx\.y, 1\.0\) \* 260\.0/);
   assert.match(SCENE_FRAG, /waterSlope\(vWorld\.xz, uTime\)/);
   const u = sceneUniforms(THREE, {});
-  assert.equal(u.uWaterReflectFloor.value, WATER_REFLECT_FLOOR);
+  assert.ok(SCENE_FRAG.includes(`clamp(${WATER_REFLECT_FLOOR.toFixed(3)} +`), 'the floor is a named constant in the shader');
   assert.ok(WATER_REFLECT_FLOOR < 0.3, 'Natural keeps a more restrained floor than the old fixed 0.3');
-  assert.equal(u.uHorizonEnabled.value, 0, 'no horizon until a bake lands');
+  assert.equal(u.uHorizonSize.value.x, 0, 'no horizon until a bake lands');
 });

@@ -310,7 +310,9 @@ export const SCENE_VERT = /* glsl */`
   }
 `;
 
-/** Natural default for uWaterReflectFloor (was a fixed 0.3). */
+/** Reflectance at normal incidence the lake keeps (artistic; physical water
+ *  is ~0.02). Restrained but shore-holding from a high camera; was 0.3. A
+ *  compile-time constant: the terrain shader is at the mobile uniform budget. */
 export const WATER_REFLECT_FLOOR = 0.2;
 
 export const SCENE_FRAG = /* glsl */`
@@ -359,7 +361,6 @@ export const SCENE_FRAG = /* glsl */`
   uniform float uMirrorAmount;
   uniform float uMirrorLevel;
   uniform float uMirrorRipple;
-  uniform float uWaterReflectFloor;
   uniform float uClipBelow;
   uniform vec2 uViewportPx;
   // The 2D backdrop (sky, aurora, distant ranges) as the stage shows it,
@@ -774,7 +775,7 @@ export const SCENE_FRAG = /* glsl */`
       // above still holds its shores (magical naturalism, like the lift).
       // The floor keeps a believable shore relationship from a high camera
       // (physical water would show almost none); a cat's paw roughens it.
-      float reflectance = clamp(uWaterReflectFloor + (1.0 - uWaterReflectFloor) * waterFres, 0.0, 0.88) * (1.0 - 0.4 * paw);
+      float reflectance = clamp(${WATER_REFLECT_FLOOR.toFixed(3)} + ${(1 - WATER_REFLECT_FLOOR).toFixed(3)} * waterFres, 0.0, 0.88) * (1.0 - 0.4 * paw);
       color = mix(color, mirrored * 0.9, reflectance * have * clear * uNarrative.z * uNarrative.w);
     }
     if (water) {
@@ -856,7 +857,7 @@ export function sceneUniforms(THREE, base) {
     uAmbientScale: { value: 2.5 },
     uDebugMask: { value: 0 },
     // Baked horizon (TerrainOcclusion.js): off until a view's bake lands.
-    uHorizonA: { value: null }, uHorizonB: { value: null }, uHorizonSize: { value: new THREE.Vector2(1, 1) }, uHorizonEnabled: { value: 0 },
+    uHorizon: { value: null }, uHorizonSize: { value: new THREE.Vector2(0, 0) },
     uTime: { value: 0 },
     // Gust fronts in flight: age (s), strength, and way across the frame.
     ...gustUniforms(),
@@ -870,9 +871,6 @@ export function sceneUniforms(THREE, base) {
     // Lake mirror (WaterMirror.js), off until the scene draws one.
     uMirror: { value: null }, uMirrorMatrix: { value: new THREE.Matrix4() }, uMirrorAmount: { value: 0 },
     uMirrorLevel: { value: 0 }, uMirrorRipple: { value: 0 }, uClipBelow: { value: -1e9 },
-    // Reflectance at normal incidence the lake keeps (artistic; physical
-    // water is ~0.02). Natural default: restrained but shore-holding.
-    uWaterReflectFloor: { value: WATER_REFLECT_FLOOR },
     uViewportPx: { value: new THREE.Vector2(1, 1) },
     uBackdrop: { value: null }, uBackdropAmount: { value: 0 }, uViewProj: { value: new THREE.Matrix4() },
     tRock: { value: null }, sRock: { value: 150 }, tRockNear: { value: null }, sRockNear: { value: 6 },

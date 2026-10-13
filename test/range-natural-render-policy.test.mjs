@@ -172,3 +172,16 @@ test('a multisampled pre-pass records ownership once; copies correct coverage ex
   s.renderPartition({ ...frame, frameId: 8 }, 'far', 'v', { bandColumns: { far: [0, 8] } });
   assert.deepEqual(log.filter(r => r[0] === 'copy').map(r => r.slice(0, 3)), [['copy', 'screen', 0]]);
 });
+
+// --- Task 5: the legacy sea plane behind inland Range views -----------------
+import { rangeDrawsSea } from '../src/world/alpine/LandscapePolicy.js';
+
+test('inland v2 views drop the legacy sea plane; legacy biomes and opted-in views keep it', () => {
+  assert.equal(rangeDrawsSea([]), true);
+  assert.equal(rangeDrawsSea([null, null]), true, 'legacy scenery keeps its ocean');
+  assert.equal(rangeDrawsSea([{ id: 'teton-jackson-lake' }]), false);
+  assert.equal(rangeDrawsSea([{ id: 'coast', seaHorizon: true }]), true);
+  assert.equal(rangeDrawsSea([{ id: 'coast', seaHorizon: true }, { id: 'inland' }]), false, 'either side inland: no strip');
+  assert.equal(rangeDrawsSea([{ id: 'ice', glacier: {}, seaHorizon: true }]), false, 'glacier views never had one');
+  assert.equal(rangeDrawsSea([null, { id: 'inland' }]), false);
+});

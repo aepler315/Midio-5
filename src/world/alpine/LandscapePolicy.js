@@ -149,3 +149,13 @@ export function landscapeLayerColor(silhouetteHex, skyHex, layerKey, biomeKey) {
   void biomeKey;
   return shiftLightness(hexLerp(silhouetteHex, skyHex || silhouetteHex, mix), lift);
 }
+
+/** Whether the legacy sea plane belongs behind the Range v2 views on screen
+ *  (natural-rendering Task 5). It is a stylised background ocean at a fixed
+ *  horizon; behind an inland catalog view it showed through the gaps between
+ *  real ridges as a flat teal strip. Only a view that opts in with
+ *  `seaHorizon: true` keeps it; glacier views never did. `views` are the
+ *  caption views v2 draws (null entries are legacy biomes, which keep it). */
+export function rangeDrawsSea(views = []) {
+  return !views.some(v => v && (v.glacier || !v.seaHorizon));
+}
