@@ -188,3 +188,67 @@ test('evaluateCorpus --split tune never peeks at holdout tracks', () => {
   assert.ok(report.sheets.every((s) => s.track.split === 'tune'));
   assert.equal(report.summary.split, 'tune');
 });
+
+// --- E1: acceptance needs valid holdout evidence -----------------------------
+const good = { appeal: 5, musicalTiming: 4, identity: 4, quietInterest: 4, climaxHeadroom: 4, clutter: 5, blockingDefect: false };
+const reviewAll = (sheets, pick) => sheets.map((s, i) => {
+  const r = pick(s, i);
+  return r ? applyReviews(s, { [s.heuristic.recommendedId]: r }) : s;
+});
+
+test('eight passing tune reviews never certify holdout acceptance', () => {
+  const all = evaluateCorpus(corpus, { split: 'all' }).sheets;
+  const tuneReviewed = reviewAll(all, (s) => (s.track.split === 'tune' ? good : null));
+  assert.equal(tuneReviewed.filter((s) => s.track.split === 'tune').length, 8);
+  const overall = summarizeAcceptance(tuneReviewed, { split: 'all' });
+  assert.deepEqual([overall.met, overall.calibration, overall.reviewed], [null, 'empty-holdout', 0]);
+  const tune = summarizeAcceptance(tuneReviewed, { split: 'tune' });
+  assert.equal(tune.met, null, 'tune reviews are diagnostics only');
+  assert.equal(tune.calibration, 'tune-reviews');
+  assert.equal(tune.reviewed, 8);
+  assert.equal(summarizeAcceptance(all, { split: 'tune' }).calibration, 'empty-tune');
+});
+
+test('one blocked holdout case fails acceptance, even beside seven passing or when incomplete', () => {
+  const holdout = evaluateCorpus(corpus, { split: 'holdout' }).sheets;
+  assert.equal(holdout.length, 8);
+  const sevenAndBlocked = summarizeAcceptance(reviewAll(holdout, (_s, i) => (i === 0 ? { ...good, blockingDefect: true } : good)), { split: 'holdout' });
+  assert.equal(sevenAndBlocked.met, false);
+  assert.equal(sevenAndBlocked.blocking.length, 1);
+  assert.equal(sevenAndBlocked.claimed, false);
+  const incompleteBlocked = summarizeAcceptance(reviewAll(holdout, (_s, i) => (i === 0 ? { blockingDefect: true, notes: 'blank frame' } : good)), { split: 'holdout' });
+  assert.equal(incompleteBlocked.met, false, 'a known blocker vetoes even an incomplete review');
+  assert.deepEqual(incompleteBlocked.blocking[0].complete, false);
+});
+
+test('empty reviews are unknown; out-of-range, fractional and non-finite ratings are invalid', () => {
+  const holdout = evaluateCorpus(corpus, { split: 'holdout' }).sheets;
+  const empty = summarizeAcceptance(holdout, { split: 'holdout' });
+  assert.deepEqual([empty.met, empty.calibration, empty.coverage], [null, 'empty-holdout', { reviewed: 0, total: 8, complete: false }]);
+  for (const bad of [0, 6, 99, NaN, Infinity, 4.5, '5']) {
+    const s = summarizeAcceptance(reviewAll(holdout, () => ({ ...good, appeal: bad })), { split: 'holdout' });
+    assert.equal(s.met, null, `appeal ${String(bad)} never passes`);
+    assert.equal(s.reviewed, 0);
+    assert.equal(s.invalid.length, 8);
+    assert.equal(s.calibration, 'empty-holdout');
+  }
+  // One malformed review among passing ones keeps the result unknown.
+  const mixed = summarizeAcceptance(reviewAll(holdout, (_s, i) => (i === 0 ? { ...good, clutter: 99 } : good)), { split: 'holdout' });
+  assert.deepEqual([mixed.met, mixed.reviewed, mixed.invalid.length], [null, 7, 1]);
+});
+
+test('partial holdout coverage is explicit; >=80% of reviewed cases meets only that target', () => {
+  const holdout = evaluateCorpus(corpus, { split: 'holdout' }).sheets;
+  const low = { ...good, appeal: 3 };
+  // Five reviewed (four passing, one low), three unreviewed.
+  const partial = summarizeAcceptance(reviewAll(holdout, (_s, i) => (i < 4 ? good : i === 4 ? low : null)), { split: 'holdout' });
+  assert.deepEqual(partial.coverage, { reviewed: 5, total: 8, complete: false });
+  assert.equal(partial.share, 0.8);
+  assert.equal(partial.met, true, 'meets the reviewed-case target');
+  assert.equal(partial.claimed, false);
+  const short = summarizeAcceptance(reviewAll(holdout, (_s, i) => (i < 3 ? good : i < 5 ? low : null)), { split: 'holdout' });
+  assert.equal(short.met, false);
+  // Null axes are an incomplete (not invalid) review: not counted.
+  const incomplete = summarizeAcceptance(reviewAll(holdout, () => ({ ...good, identity: null })), { split: 'holdout' });
+  assert.deepEqual([incomplete.met, incomplete.reviewed, incomplete.invalid.length], [null, 0, 0]);
+});

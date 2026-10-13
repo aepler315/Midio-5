@@ -303,51 +303,91 @@ export function evaluateCorpus(corpus, { split = 'all', worlds = listWorlds() } 
   };
 }
 
+/** Why a review cannot count, or [] when it is well formed. Missing or null
+ *  axes are an incomplete review, not an invalid one; a present axis must
+ *  be an integer from 1 to 5. */
+export function reviewErrors(review) {
+  if (!review || typeof review !== 'object') return ['review is not an object'];
+  const errors = [];
+  for (const axis of RATING_AXES) {
+    const v = review[axis];
+    if (v == null) continue;
+    if (!Number.isInteger(v) || v < 1 || v > 5) errors.push(`${axis} must be an integer 1-5 or null (got ${JSON.stringify(v) ?? String(v)})`);
+  }
+  if (review.blockingDefect !== undefined && typeof review.blockingDefect !== 'boolean') errors.push('blockingDefect must be a boolean');
+  if (review.notes !== undefined && typeof review.notes !== 'string') errors.push('notes must be a string');
+  return errors;
+}
+
 function ratingComplete(review) {
-  return RATING_AXES.every((axis) => Number.isFinite(review?.[axis]));
+  return RATING_AXES.every((axis) => Number.isInteger(review?.[axis]));
 }
 
 function reviewPasses(review) {
-  if (!review || review.blockingDefect) return false;
   return review.appeal >= ACCEPTANCE_TARGET.appealMin
     && review.musicalTiming >= ACCEPTANCE_TARGET.timingMin;
 }
 
+function recommendedReviews(pool) {
+  return pool.map((s) => {
+    const id = s.heuristic?.recommendedId;
+    return { sheet: s, worldId: id, review: (s.reviews || []).find((r) => r.worldId === id) || null };
+  });
+}
+
 /**
- * Acceptance is computed only from filled ratings on the recommended world.
- * Missing ratings yield met: null — never a claimed pass.
+ * Acceptance comes only from valid ratings of the recommended world on
+ * HOLDOUT tracks. Tune reviews are diagnostics (met: null). A known blocking
+ * defect on any recommended holdout case fails acceptance even when that
+ * review is otherwise incomplete. A malformed review is reported and keeps
+ * the result unknown; it never counts. The 80% share is over reviewed
+ * holdout cases, with coverage reported beside it. Never `claimed`.
  */
 export function summarizeAcceptance(sheets, { split = 'all' } = {}) {
   const relevant = (sheets || []).filter((s) => split === 'all' || s.track.split === split);
-  const holdout = relevant.filter((s) => s.track.split === HOLDOUT);
-  const pool = split === TUNE ? relevant.filter((s) => s.track.split === TUNE) : holdout;
-  const recommended = pool.map((s) => {
-    const id = s.heuristic?.recommendedId;
-    return (s.reviews || []).find((r) => r.worldId === id) || null;
-  });
-  const filled = recommended.filter(ratingComplete);
+  const tuneOnly = split === TUNE;
+  const pool = relevant.filter((s) => s.track.split === (tuneOnly ? TUNE : HOLDOUT));
+  const cases = recommendedReviews(pool);
+  const invalid = [], blocking = [], filled = [];
+  for (const c of cases) {
+    if (!c.review) continue;
+    const errors = reviewErrors(c.review);
+    if (errors.length) { invalid.push({ trackId: c.sheet.track.id, worldId: c.worldId, errors }); continue; }
+    if (c.review.blockingDefect === true) blocking.push({ trackId: c.sheet.track.id, worldId: c.worldId, complete: ratingComplete(c.review) });
+    else if (ratingComplete(c.review)) filled.push(c.review);
+  }
   const passing = filled.filter(reviewPasses);
   const share = filled.length ? passing.length / filled.length : null;
+  let met = null;
+  if (!tuneOnly) {
+    if (blocking.length) met = false;
+    else if (filled.length && !invalid.length) met = share >= ACCEPTANCE_TARGET.holdoutShare;
+  }
+  const evidence = filled.length + blocking.length > 0;
   return {
     target: ACCEPTANCE_TARGET,
-    split: split === TUNE ? TUNE : HOLDOUT,
+    split: tuneOnly ? TUNE : HOLDOUT,
     tracks: pool.length,
     reviewed: filled.length,
     passing: passing.length,
     share,
-    met: filled.length ? share >= ACCEPTANCE_TARGET.holdoutShare : null,
+    coverage: { reviewed: filled.length + blocking.length, total: pool.length, complete: pool.length > 0 && filled.length + blocking.length === pool.length },
+    blocking,
+    invalid,
+    met,
     claimed: false,
-    calibration: filled.length ? 'holdout-reviews' : 'empty-holdout',
+    calibration: tuneOnly ? (evidence ? 'tune-reviews' : 'empty-tune') : (evidence ? 'holdout-reviews' : 'empty-holdout'),
     exclusions: autoExclusions(sheets),
   };
 }
 
-/** Worlds with a blocking-defect review stay out of auto-suggest for that pair. */
+/** Track/world pairs with a blocking-defect review. Exported diagnostics:
+ *  nothing wires them into Choose-for-me automatically. */
 export function autoExclusions(sheets) {
   const out = [];
   for (const s of sheets || []) {
     for (const r of s.reviews || []) {
-      if (r.blockingDefect) {
+      if (r.blockingDefect === true) {
         out.push({ trackId: s.track.id, worldId: r.worldId, reason: 'blocking-defect' });
       }
     }
@@ -364,4 +404,48 @@ export function applyReviews(sheet, reviewsByWorld) {
       return next ? { ...r, ...next, worldId: r.worldId } : r;
     }),
   };
+}
+
+const REVIEW_FIELDS = [...RATING_AXES, 'blockingDefect', 'notes'];
+
+/**
+ * Merge a filled review book (this module's own report envelope:
+ * {protocol, split, sheets:[{track:{id,split}, reviews:[...]}]}) into freshly
+ * generated sheets. Only review fields are taken: heuristics, ordering and
+ * metadata in the book are never authoritative. Returns {sheets, errors};
+ * any error means nothing should be reported from the merge.
+ */
+export function mergeReviewBook(sheets, book) {
+  const errors = [];
+  if (!book || typeof book !== 'object') return { sheets, errors: ['review book is not a JSON object'] };
+  if (book.protocol !== EVAL_VERSION) errors.push(`protocol must be ${EVAL_VERSION} (got ${JSON.stringify(book.protocol)})`);
+  if (!['all', TUNE, HOLDOUT].includes(book.split)) errors.push(`split must be all, tune or holdout (got ${JSON.stringify(book.split)})`);
+  if (!Array.isArray(book.sheets)) errors.push('sheets must be an array');
+  if (errors.length) return { sheets, errors };
+  const fresh = new Map(sheets.map((s) => [s.track.id, s]));
+  const byTrack = new Map();
+  for (const [i, entry] of book.sheets.entries()) {
+    const id = entry?.track?.id;
+    const at = `sheets[${i}]`;
+    if (typeof id !== 'string') { errors.push(`${at}: track.id missing`); continue; }
+    const sheet = fresh.get(id);
+    if (!sheet) { errors.push(`${at}: unknown track ${id} for this corpus/split`); continue; }
+    if (entry.track.split !== sheet.track.split) { errors.push(`${at}: track ${id} is ${sheet.track.split}, book says ${JSON.stringify(entry.track.split)}`); continue; }
+    if (byTrack.has(id)) { errors.push(`${at}: duplicate track ${id}`); continue; }
+    if (!Array.isArray(entry.reviews)) { errors.push(`${at}: reviews must be an array`); continue; }
+    const worlds = new Set(sheet.reviews.map((r) => r.worldId));
+    const reviews = {};
+    for (const [j, r] of entry.reviews.entries()) {
+      const where = `${at}.reviews[${j}]`;
+      if (typeof r?.worldId !== 'string' || !worlds.has(r.worldId)) { errors.push(`${where}: unknown world ${JSON.stringify(r?.worldId)}`); continue; }
+      if (reviews[r.worldId]) { errors.push(`${where}: duplicate world ${r.worldId}`); continue; }
+      const bad = reviewErrors(r);
+      if (r.blockingDefect === undefined) bad.push('blockingDefect must be a boolean');
+      if (bad.length) { errors.push(...bad.map((e) => `${where} (${id}/${r.worldId}): ${e}`)); continue; }
+      reviews[r.worldId] = Object.fromEntries(REVIEW_FIELDS.filter((k) => k in r).map((k) => [k, r[k] ?? null]));
+    }
+    byTrack.set(id, reviews);
+  }
+  if (errors.length) return { sheets, errors };
+  return { sheets: sheets.map((s) => (byTrack.has(s.track.id) ? applyReviews(s, byTrack.get(s.track.id)) : s)), errors };
 }
