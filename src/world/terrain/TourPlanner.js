@@ -102,11 +102,15 @@ export function planTour(data,{sections=[],roles=null,durationMs=0,energyAt=null
       notes.push(`${b.name||b.id}: no legal outgoing turn; visit deferred`);
       anchors.splice(i,1);i--;continue;
     }
-    if(i===1&&startContinuation){
-      const prefix=trimPath(startContinuation.samples,0,travel.startFillet?.trimM||0);
+    // The first leg starts on the committed road: prepend it (and drop the
+    // junction fillet, which has no earlier segment to trim). Applied again
+    // if a hero substitution below replaces this leg.
+    const continueFrom=route=>{
+      const prefix=trimPath(startContinuation.samples,0,route.startFillet?.trimM||0);
       const length=prefix.reduce((n,p,k)=>n+(k?Math.hypot(p[0]-prefix[k-1][0],p[1]-prefix[k-1][1]):0),0);
-      travel={...travel,lengthM:length+travel.lengthM,samples:[...prefix,...travel.samples.slice(1)],startFillet:null};
-    }
+      return{...route,lengthM:length+route.lengthM,samples:[...prefix,...route.samples.slice(1)],startFillet:null};
+    };
+    if(i===1&&startContinuation)travel=continueFrom(travel);
     if(anchors[i].hero&&travel.lengthM>Math.max(0,anchors[i].timeMs-actualStart)*.001*90){
       const limit=Math.max(0,anchors[i].timeMs-actualStart)*.001*90;
       const pool=stations.filter(p=>p.id!==a.id&&(p.role===anchors[i].role||(data.fallback?.[anchors[i].role]||[]).includes(p.role)))
@@ -114,6 +118,7 @@ export function planTour(data,{sections=[],roles=null,durationMs=0,energyAt=null
         .filter(c=>c.route&&c.route.lengthM<=limit&&(hasOrbits?graph.canReachOrbit(c.p.station.nodeId,c.route.steps.at(-1)):graph.canContinue(c.p.station.nodeId,c.route.steps.at(-1)))).sort((x,y)=>(x.p.role!==anchors[i].role)-(y.p.role!==anchors[i].role)||(x.p.tier==='backup')-(y.p.tier==='backup')||x.route.lengthM-y.route.lengthM||x.p.id.localeCompare(y.p.id));
       if(pool.length){
         b=pool[0].p;travel=graph.shortestPath(a.station.nodeId,b.station.nodeId,{incoming});
+        if(i===1&&startContinuation)travel=continueFrom(travel);
         anchors[i].pointId=b.id;anchors[i].hero.pointId=b.id;
         notes.push(`Section ${anchors[i].sectionIndex}: substituted reachable ${b.tier} ${b.name||b.id}`);
       }else{

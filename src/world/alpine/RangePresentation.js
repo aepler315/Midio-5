@@ -155,6 +155,7 @@ export class RangePresentation {
     this.tour = null;
     this.tourData = null;
     this._tourSections = mgr?.sections;
+    this._tourMotion = !!mgr?.reducedMotion; // the preference the tour is planned with
     this._tourManager = mgr;
     this._replanAbort?.abort();
     // Export draws frames on request and waits for readiness: never fades,
@@ -476,8 +477,13 @@ export class RangePresentation {
     const inputs = this.frameInputs;
     if (!inputs?.sim?.biomes) { this.reason = 'no-frame-inputs'; return false; }
     const mgr = inputs.sim.biomes;
-    if (this.tourMode && this.tour && mgr.sections !== this._tourSections) {
+    // Replan the uncommitted tail when the song's sections or the listener's
+    // motion preference change. The newest request wins: an older worker is
+    // aborted, so its late reply never lands.
+    const tourMotion = !!mgr.reducedMotion;
+    if (this.tourMode && this.tour && (mgr.sections !== this._tourSections || tourMotion !== this._tourMotion)) {
       this._tourSections = mgr.sections;
+      this._tourMotion = tourMotion;
       this._replanAbort?.abort();
       const controller = new AbortController(), generation = this.generation;
       this._replanAbort = controller;
