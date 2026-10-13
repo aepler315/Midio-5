@@ -318,6 +318,8 @@ try {
         const [normal, reduced] = reducedMotionSamples.samples;
         assert.ok(normal.geometryCount > 0 && normal.geometryChanged, name + ' geometry moves between the two normal frames');
         assert.equal(reduced.geometryChanged, false, name + ' reduced motion holds the same drawn geometry');
+        assert.ok(normal.changedPixels > 0, name + ' normal movement reaches rendered pixels');
+        if (kind !== 'city') assert.equal(reduced.changedPixels, 0, name + ' reduced motion holds rendered pixels');
       }
       const samples = [];
       for (const [label, atMs] of [['quiet', 6000], ['energetic', 18000], ['return', 27000]]) {

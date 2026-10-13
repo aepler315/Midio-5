@@ -7,7 +7,8 @@ export async function worldMotionAudit() {
   const { drawRoad } = await import('/src/world/redline/drawRedline.js');
   const { drawCanopy } = await import('/src/world/understory/drawUnderstory.js');
   const old = { tSec: mgr.tSec, reducedMotion: mgr.reducedMotion, reducedFlash: mgr.reducedFlash };
-  const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 360;
+  const canvas = document.createElement('canvas');
+  canvas.width = window.__SMW.sim.stageW || 1280; canvas.height = window.__SMW.sim.stageH || 720;
   const raw = canvas.getContext('2d', { willReadFrequently: true });
   let geometry = [];
   const ctx = new Proxy(raw, {
@@ -37,9 +38,9 @@ export async function worldMotionAudit() {
       const frames = [];
       for (const tSec of [10, 20]) {
         mgr.tSec = tSec; geometry = [];
-        raw.setTransform(1, 0, 0, 1, 0, 0); raw.clearRect(0, 0, 640, 360);
+        raw.setTransform(1, 0, 0, 1, 0, 0); raw.clearRect(0, 0, canvas.width, canvas.height);
         draw();
-        frames.push({ geometry, pixels: raw.getImageData(0, 0, 640, 360).data });
+        frames.push({ geometry, pixels: raw.getImageData(0, 0, canvas.width, canvas.height).data });
       }
       let changedPixels = 0;
       for (let i = 0; i < frames[0].pixels.length; i += 4) {
