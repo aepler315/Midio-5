@@ -101,6 +101,7 @@ export class RangePresentation {
     this._waitedFor = null; // incoming view id a travel frame drew without
     this.scene = null;
     this.runtimeState = mode === 'v2' ? 'idle' : 'off'; // idle | loading | ready | failed | off
+    this._runtimeEpoch = 0; // see _ensureRuntime
     this.generation = 0;
     this.sceneByBiome = null;
     this.forced = forcedViewId ? forcedSceneChoice(catalog, forcedViewId) : null;
@@ -236,23 +237,41 @@ export class RangePresentation {
     return [...(this.sceneByBiome?.values?.() || [])].map((c) => c?.view?.id).filter(Boolean);
   }
 
+  /** Load the GPU runtime. Each load belongs to a runtime epoch (distinct
+   *  from the song generation); dispose() starts a new one, so a load that
+   *  settles after its presentation was disposed or reloaded never
+   *  publishes: a late scene is disposed exactly once and a late failure is
+   *  ignored. */
   async _ensureRuntime() {
     if (this.runtimeState !== 'idle') return;
+    const epoch = ++this._runtimeEpoch;
+    const current = () => epoch === this._runtimeEpoch;
     this.runtimeState = 'loading';
+    let scene;
     try {
-      if (this._sceneFactory) this.scene = await this._sceneFactory();
+      if (this._sceneFactory) scene = await this._sceneFactory();
       else {
         const THREE = await this._loadRuntime();
         const { RangeScene } = await import('./RangeScene.js');
-        this.scene = new RangeScene({ THREE, residency: this.residency, budget: this.budget, diag: this.diag });
+        if (!current()) return;
+        scene = new RangeScene({ THREE, residency: this.residency, budget: this.budget, diag: this.diag });
       }
-      this.runtimeState = 'ready';
     } catch (err) {
+      if (!current()) return;
       this.runtimeState = 'failed';
       this.reason = `runtime-unavailable: ${err?.message || err}`;
       this._availabilityChanged();
       console.warn('[range v2] renderer unavailable; legacy Range continues', err);
+      return;
     }
+    if (!current()) {
+      if (scene && scene !== this.scene) {
+        try { scene.dispose?.(); } catch (err) { console.warn('[range v2] stale runtime dispose failed', err); }
+      }
+      return;
+    }
+    this.scene = scene;
+    this.runtimeState = 'ready';
   }
 
   _prepare(view, now = Date.now()) {
@@ -906,6 +925,7 @@ export class RangePresentation {
     if (this.residency && this.generation) this.residency.cancelGeneration(this.generation);
     this.scene?.dispose();
     this.scene = null;
+    this._runtimeEpoch++; // a load still in flight must not publish
     this.runtimeState = this.enabled ? 'idle' : 'off';
   }
 }

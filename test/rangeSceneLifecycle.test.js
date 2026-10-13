@@ -7,6 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { RangeScene } from '../src/world/alpine/RangeScene.js';
 import { GraphicsResidency, MiB } from '../src/render/GraphicsResidency.js';
+import { RangePresentation } from '../src/world/alpine/RangePresentation.js';
 
 const dir = path.resolve('src/assets/range/v2/materials');
 const manifest = JSON.parse(await fs.readFile(path.join(dir, 'wet-conifer.json'), 'utf8'));
@@ -255,4 +256,81 @@ test('cancelling one consumer keeps the shared fetch for the other; cancelling a
     assert.equal(s.residency.get(materialKey), fresh);
     assert.equal(s.residency.snapshot().byOwner['range-material'].count, 1);
   }, { gate: async (u, init) => { if (u === materialUrl) { seen.push(init.signal); if (seen.length === 1) await wait; } } });
+});
+
+// --- G3: late runtime initialization never revives a disposed runtime -------
+const runtimeCatalog = { catalogVersion: 1, views: [] };
+function deferredRuntime() {
+  const calls = [];
+  const factory = () => new Promise((resolve, reject) => calls.push({ resolve, reject }));
+  const scene = (name) => ({ name, disposed: 0, dispose() { this.disposed++; }, snapshot: () => ({}) });
+  return { calls, factory, scene };
+}
+
+test('disposing during runtime load drops the late scene, disposing it exactly once', async () => {
+  const d = deferredRuntime();
+  const p = new RangePresentation({ mode: 'v2', catalog: runtimeCatalog, sceneFactory: d.factory });
+  const loading = p._ensureRuntime();
+  assert.equal(p.runtimeState, 'loading');
+  p.dispose();
+  const late = d.scene('late');
+  d.calls[0].resolve(late);
+  await loading;
+  assert.equal(p.scene, null, 'a disposed runtime is not revived');
+  assert.equal(p.runtimeState, 'idle');
+  assert.equal(late.disposed, 1);
+});
+
+for (const order of ['old-first', 'new-first']) {
+  test(`dispose then reload: only the current load publishes (${order})`, async () => {
+    const d = deferredRuntime();
+    const p = new RangePresentation({ mode: 'v2', catalog: runtimeCatalog, sceneFactory: d.factory });
+    const first = p._ensureRuntime();
+    p.dispose();
+    const second = p._ensureRuntime();
+    const oldScene = d.scene('old'), newScene = d.scene('new');
+    if (order === 'old-first') { d.calls[0].resolve(oldScene); await first; d.calls[1].resolve(newScene); await second; }
+    else { d.calls[1].resolve(newScene); await second; d.calls[0].resolve(oldScene); await first; }
+    assert.equal(p.scene, newScene);
+    assert.equal(p.runtimeState, 'ready');
+    assert.equal(oldScene.disposed, 1);
+    assert.equal(newScene.disposed, 0);
+  });
+}
+
+test('an obsolete rejection after a newer success leaves the runtime ready', async () => {
+  const d = deferredRuntime();
+  const p = new RangePresentation({ mode: 'v2', catalog: runtimeCatalog, sceneFactory: d.factory });
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const first = p._ensureRuntime();
+    p.dispose();
+    const second = p._ensureRuntime();
+    const current = d.scene('current');
+    d.calls[1].resolve(current);
+    await second;
+    d.calls[0].reject(new Error('WebGL2 unavailable'));
+    await first;
+    assert.equal(p.scene, current);
+    assert.equal(p.runtimeState, 'ready');
+    assert.doesNotMatch(String(p.reason), /runtime-unavailable/);
+  } finally { console.warn = warn; }
+});
+
+test('setTourMode reuses the presentation: the next load publishes normally', async () => {
+  const d = deferredRuntime();
+  const p = new RangePresentation({ mode: 'v2', catalog: runtimeCatalog, sceneFactory: d.factory });
+  const first = p._ensureRuntime();
+  const a = d.scene('a');
+  d.calls[0].resolve(a);
+  await first;
+  p.setTourMode(false);
+  assert.equal(a.disposed, 1);
+  assert.equal(p.runtimeState, 'idle');
+  const again = p._ensureRuntime();
+  const b = d.scene('b');
+  d.calls[1].resolve(b);
+  await again;
+  assert.equal(p.scene, b);
+  assert.equal(p.runtimeState, 'ready');
 });
