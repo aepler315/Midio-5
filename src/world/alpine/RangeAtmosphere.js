@@ -241,10 +241,10 @@ export const MIST_GLSL = /* glsl */`
   float mistMeanLayer(float y0, float y1) {
     float dy = y1 - y0;
     float ym = (y0 + y1) * 0.5;
-    bool flat = abs(dy) < 1e-3;
-    float e = flat ? exp(-max(0.0, ym - uMistBase) / uMistHeight) : (mistExpInt(y1) - mistExpInt(y0)) / dy;
+    bool level = abs(dy) < 1e-3;
+    float e = level ? exp(-max(0.0, ym - uMistBase) / uMistHeight) : (mistExpInt(y1) - mistExpInt(y0)) / dy;
     if (uMistFill <= 0.0) return e;
-    float slab = flat ? clamp((uMistTop + ${SEA_TOP_SOFT_ABOVE_M.toFixed(1)} - ym) / ${(SEA_TOP_SOFT_BELOW_M + SEA_TOP_SOFT_ABOVE_M).toFixed(1)}, 0.0, 1.0)
+    float slab = level ? clamp((uMistTop + ${SEA_TOP_SOFT_ABOVE_M.toFixed(1)} - ym) / ${(SEA_TOP_SOFT_BELOW_M + SEA_TOP_SOFT_ABOVE_M).toFixed(1)}, 0.0, 1.0)
       : (mistSlabInt(y1) - mistSlabInt(y0)) / dy;
     return mix(e, slab, uMistFill);
   }

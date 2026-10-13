@@ -321,3 +321,14 @@ test('the tour ceiling is continuous in time and the fog thins out instead of sw
   }
   assert.equal(tourMistFade(530, 500), 0); assert.equal(tourMistFade(700, 500), 1);
 });
+
+test('the fog GLSL declares no identifier that GLSL ES 3.00 reserves', () => {
+  // A reserved word (flat, smooth, sample, input, output, ...) as a variable
+  // name fails the terrain shader's compile and drops Range v2 to legacy.
+  const reserved = ['flat', 'smooth', 'centroid', 'sample', 'patch', 'layout', 'input', 'output', 'filter', 'common', 'partition',
+    'active', 'superp', 'noperspective', 'resource', 'buffer', 'shared', 'coherent', 'volatile', 'restrict', 'readonly', 'writeonly',
+    'fixed', 'half', 'long', 'short', 'double', 'unsigned', 'cast', 'namespace', 'using', 'sizeof', 'typedef', 'union', 'enum',
+    'class', 'template', 'this', 'goto', 'inline', 'noinline', 'public', 'static', 'extern', 'external', 'interface'];
+  const code = MIST_GLSL.replace(/\/\/[^\n]*/g, '');
+  for (const word of reserved) assert.doesNotMatch(code, new RegExp(`\\b${word}\\b`), `GLSL uses reserved word ${word}`);
+});
