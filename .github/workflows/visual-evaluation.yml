@@ -30,7 +30,11 @@ jobs:
   capture:
     needs: songs
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Each job captures its recording twice (the identical-input check).
+    # Range v2 natural rendering (#446: MSAA, branch-spray forest, horizon
+    # bake) roughly doubled SwiftShader capture time: kicks, the longest,
+    # went from ~20 min to ~26 min per pass (~52 min for both).
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:

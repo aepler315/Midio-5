@@ -91,7 +91,8 @@ jobs:
   # Motion captures are retained as records, not an acceptance gate.
   motion:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Up to ~82 min observed since #446's heavier forest (SwiftShader).
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -142,7 +143,8 @@ jobs:
 
   flicker:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # pr-base ran 54-60 min before #446 and 108-120+ after (SwiftShader).
+    timeout-minutes: 210
     strategy:
       fail-fast: false
       matrix:
