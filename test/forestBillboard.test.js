@@ -46,3 +46,66 @@ test('partitioned forest colour blends coverage beneath narrative ink', () => {
     assert.equal(trees.bytes, 56, 'seven GPU floats per tree');
   } finally { trees.dispose(); standalone.dispose(); }
 });
+
+// These guards enforce GLSL ES derivative semantics that SwiftShader can mask.
+// Read the actual material and follow helper calls rather than shader spelling.
+function shaderFunction(shader, name) {
+  const marker = new RegExp(`\\b(?:void|float|vec[234])\\s+${name}\\s*\\([^)]*\\)\\s*\\{`).exec(shader);
+  assert.ok(marker, `Missing shader function ${name}`);
+  const start = marker.index + marker[0].length;
+  let depth = 1, end = start;
+  while (depth && end < shader.length) {
+    if (shader[end] === '{') depth++;
+    if (shader[end] === '}') depth--;
+    end++;
+  }
+  return shader.slice(start, end - 1).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '');
+}
+function calls(body) { return [...body.matchAll(/\b(\w+)\s*\(/g)].map(m => m[1]); }
+function assertDerivativeOrder(shader) {
+  const names = [...shader.matchAll(/\b(?:void|float|vec[234])\s+(\w+)\s*\([^)]*\)\s*\{/g)].map(m => m[1]);
+  const derivative = new Set(['dFdx', 'dFdy', 'fwidth']);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const name of names) if (!derivative.has(name) && calls(shaderFunction(shader, name)).some(c => derivative.has(c))) {
+      derivative.add(name); changed = true;
+    }
+  }
+  const main = shaderFunction(shader, 'main'), discard = main.indexOf('discard');
+  assert.ok(discard >= 0, 'Expected alpha cut');
+  assert.deepEqual(calls(main.slice(discard)).filter(c => derivative.has(c)), [], 'Explicit derivatives must precede nonuniform discard');
+}
+function assertFirstOrder(body) {
+  const assignments = [...body.matchAll(/(?=\b(\w+)\s*=(?!=)\s*([^;]+);)/g)].map(m => [m[1], m[2]]);
+  const tainted = new Set();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [name, expression] of assignments) if (!tainted.has(name) &&
+      (/\b(?:dFdx|dFdy|fwidth)\s*\(/.test(expression) || [...expression.matchAll(/\b\w+\b/g)].some(m => tainted.has(m[0])))) {
+      tainted.add(name); changed = true;
+    }
+  }
+  for (const m of body.matchAll(/\b(?:dFdx|dFdy|fwidth)\s*\(/g)) {
+    let depth = 1, end = m.index + m[0].length;
+    const start = end;
+    while (depth && end < body.length) { if (body[end] === '(') depth++; if (body[end] === ')') depth--; end++; }
+    const input = body.slice(start, end - 1);
+    assert.ok(!/\b(?:dFdx|dFdy|fwidth)\s*\(/.test(input) && ![...input.matchAll(/\b\w+\b/g)].some(x => tainted.has(x[0])), `Higher-order derivative input: ${input}`);
+  }
+}
+function actualBillboardShader() {
+  const trees = forest.createForest(THREE, { mesh: new Float32Array(), billboard: new Float32Array([0, 0, 0, 20, 8, 0, .5, 1]), stride: 8, count: 1 }, {});
+  try { return trees.byBand.mid[0].material.fragmentShader; } finally { trees.dispose(); }
+}
+test('billboard explicit derivative helpers execute before the alpha discard', () => {
+  const shader = actualBillboardShader();
+  assertDerivativeOrder(shader);
+  assert.throws(() => assertDerivativeOrder(shader.replace('void main() {', 'void main() { if (vLocal.x > 0.0) discard;')), /Explicit derivatives/);
+});
+test('overhead coverage uses only first-order derivatives', () => {
+  const body = shaderFunction(actualBillboardShader(), 'topCoverage');
+  assertFirstOrder(body);
+  assert.throws(() => assertFirstOrder('vec2 pixel = dFdx(q); float rate = length(pixel); float bad = fwidth(rate);'), /Higher-order derivative/);
+});
