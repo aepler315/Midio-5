@@ -8,7 +8,7 @@ export function syntheticWav({ durationSeconds = 0.05, sampleRate = 8000, channe
   for (let i = 0; i < frames; i++) for (let c = 0; c < channels; c++) wav.writeInt16LE(Math.round(Math.sin(i * 2 * Math.PI * 440 / sampleRate) * 12000), 44 + (i * channels + c) * 2);
   return wav;
 }
-export async function createFakePms({ overrides = {}, tracks = null, mediaBody = null, mediaMode = null } = {}) {
+export async function createFakePms({ overrides = {}, tracks = null, mediaBody = null, mediaMode = null, validateSort = false } = {}) {
   const wav = mediaBody || syntheticWav(), requests = [];
   const artist = { ratingKey: '10', key: '/library/metadata/10', type: 'artist', librarySectionID: 1, title: 'Artist <&> 🎵', thumb: '/library/metadata/10/thumb/1' };
   const album = { ratingKey: '20', type: 'album', librarySectionID: 1, parentRatingKey: '10', title: 'Fixture album', parentTitle: artist.title };
@@ -18,6 +18,7 @@ export async function createFakePms({ overrides = {}, tracks = null, mediaBody =
   const directories = [{ id: '1', key: '/library/sections/1', type: 'artist', title: 'Music' }, { id: '2', key: '/library/sections/2', type: 'artist', title: 'Private music' }, { id: '3', key: '/library/sections/3', type: 'movie', title: 'Movies' }];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://fixture'); requests.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), headers: { ...req.headers } });
+    if (validateSort && /\/(all|children)$/.test(url.pathname) && /(?:ratingKey|parentIndex):/.test(url.searchParams.get('sort') || '')) { res.writeHead(500); res.end('Unsupported sort field'); return; }
     if (overrides[url.pathname]) { await overrides[url.pathname](req, res, url); return; }
     const json = body => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ MediaContainer: body })); };
     if (url.pathname === '/media/providers') return json({ machineIdentifier: 'fixture-machine-private', MediaProvider: [{ identifier: 'com.plexapp.plugins.library', protocols: 'stream', Feature: [{ type: 'content', key: '/library/sections', Directory: directories }, { type: 'metadata', key: '/library/metadata' }, { type: 'search', key: '/hubs/search' }] }] });
@@ -25,7 +26,7 @@ export async function createFakePms({ overrides = {}, tracks = null, mediaBody =
     if (url.pathname === '/hubs/search') return json({ Hub: [{ type: 'artist', size: 1, Metadata: [artist] }, { type: 'album', size: 1, Metadata: [album] }, { type: 'track', size: entries.length, Metadata: entries }] });
     const match = url.pathname.match(/^\/library\/metadata\/(\d+)(\/children)?$/);
     if (match) { const item = items.get(match[1]); if (!item) { res.writeHead(404); res.end(); return; } if (!match[2]) return json({ Metadata: [item] }); const children = item.type === 'artist' ? [album] : entries.filter(x => x.parentRatingKey === item.ratingKey); return page(children); }
-    function page(list) { const offset = Number(url.searchParams.get('X-Plex-Container-Start') || 0), size = Number(url.searchParams.get('X-Plex-Container-Size') || 50); json({ offset, totalSize: list.length, size: Math.min(size, list.length - offset), Metadata: list.slice(offset, offset + size) }); }
+    function page(list) { if (validateSort) list = [...list].sort((a, b) => (url.searchParams.get('sort')?.startsWith('absoluteIndex:') ? ((a.parentIndex || 1) * 1000 + (a.index || 0)) - ((b.parentIndex || 1) * 1000 + (b.index || 0)) : String(a.title || '').localeCompare(String(b.title || ''))) || Number(a.ratingKey) - Number(b.ratingKey)); const offset = Number(url.searchParams.get('X-Plex-Container-Start') || 0), size = Number(url.searchParams.get('X-Plex-Container-Size') || 50); json({ offset, totalSize: list.length, size: Math.min(size, list.length - offset), Metadata: list.slice(offset, offset + size) }); }
     if (url.pathname === '/library/sections/1/all') return page(url.searchParams.get('type') === '8' ? [artist] : url.searchParams.get('type') === '9' ? [album] : entries.filter(x => x.librarySectionID === 1 && x.type === 'track'));
     if (/^\/library\/metadata\/\d+\/thumb\/1$/.test(url.pathname)) { res.setHeader('Content-Type', 'image/png'); res.end(Buffer.from([137,80,78,71,13,10,26,10])); return; }
     if (/^\/library\/parts\//.test(url.pathname)) {

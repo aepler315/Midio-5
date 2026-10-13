@@ -67,3 +67,15 @@ test('fresh-part-size-rejects-self-consistent-short-file',async t=>{const f=awai
 test('fresh-part-size-rejects-short-file-without-declared-length',async t=>{const f=await fixture(t,{overrides:{'/library/parts/301/123/fixture.wav':(_req,res)=>{res.setHeader('Content-Type','audio/wav');res.write(Buffer.alloc(100,1));res.end();}}});const r=await trackAudio(f);assert.equal(r.status,200);await assert.rejects(r.arrayBuffer());});
 test('unknown-part-size-allows-complete-bounded-file',async t=>{const f=await fixture(t);delete f.pms.tracks[0].Media[0].Part[0].size;const r=await trackAudio(f);assert.equal(r.status,200);assert.deepEqual(Buffer.from(await r.arrayBuffer()),f.pms.wav);});
 test('shutdown-cleans-up-coalesced-catalog-read-and-downstream-sockets',async t=>{let upstreamClosed=false;const f=await fixture(t,{overrides:{'/library/metadata/10':(_req,res)=>{res.writeHead(200,{'Content-Type':'application/json'});res.write('{');res.on('close',()=>{upstreamClosed=true;});}}},{metadataTimeoutMs:1000});const a=f.get('/artwork/10').catch(()=>null),b=f.get('/artwork/10').catch(()=>null);await new Promise(r=>setTimeout(r,20));assert.equal(f.pms.requests.filter(x=>x.path==='/library/metadata/10').length,1);const closed=new Promise(resolve=>f.server.close(()=>resolve(true)));assert.equal(await Promise.race([closed,new Promise(resolve=>setTimeout(()=>resolve(false),150))]),true);assert.deepEqual(await Promise.all([a,b]),[null,null]);await new Promise(resolve=>setTimeout(resolve,20));assert.equal(upstreamClosed,true);});
+
+test('PMS-supported-sort-fields-cover-browse-and-disc-pagination',async t=>{
+  const f=await fixture(t,{validateSort:true});
+  for(const query of ['kind=artist','kind=album','kind=track','kind=album&parentId=10'])assert.equal((await json(f,'/items?libraryId=1&'+query)).status,200,query);
+  for(const row of f.pms.tracks.filter(x=>x.librarySectionID!==1))row.parentRatingKey='99';
+  f.pms.tracks[0].parentIndex=2;f.pms.tracks[0].index=1;
+  f.pms.tracks[1].parentIndex=1;f.pms.tracks[1].index=2;
+  const first=await json(f,'/items?libraryId=1&kind=track&parentId=20&limit=1');
+  assert.equal(first.status,200);assert.equal(first.body.nextOffset,1);assert.equal(first.body.items[0].ratingKey,'31');
+  const second=await json(f,'/items?libraryId=1&kind=track&parentId=20&limit=1&offset=1');
+  assert.equal(second.status,200);assert.equal(second.body.items[0].ratingKey,'30');assert.equal(second.body.nextOffset,null);
+});

@@ -317,10 +317,12 @@ export function createPlexCatalog(client, config) {
         type: { artist: 8, album: 9, track: 10 }[kind],
         "X-Plex-Container-Start": offset,
         "X-Plex-Container-Size": limit,
+        // PMS sorts by database id; ratingKey and parentIndex are response fields.
+        // absoluteIndex preserves disc/track order before server-side pagination.
         sort:
           kind === "track" && parentId
-            ? "parentIndex:asc,index:asc,ratingKey:asc"
-            : "titleSort:asc,ratingKey:asc",
+            ? "absoluteIndex:asc,id:asc"
+            : "titleSort:asc,id:asc",
       },
       signal,
     });
