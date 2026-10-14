@@ -335,11 +335,13 @@ export async function audioToTimeline(audioBuffer, {
   return {
     timeline, barGrid, durationMs,
     firstBarMs: tempo.firstBarMs,
-    localTempo: (tempo.curve || []).map(c => ({ tMs: c.startFrame / rate * 1000, beatPeriodMs: c.tau / rate * 1000, confidence: c.confidence })),
+    localTempo: (tempo.curve || []).map(c => ({ tMs: c.startFrame / rate * 1000, beatPeriodMs: c.tau / rate * 1000, confidence: c.confidence, firstBeatMs: c.phaseFrame / rate * 1000, phaseConfidence: c.phaseConfidence })),
+    phaseConfidence: tempo.phaseConfidence, downbeatConfidence: tempo.downbeatConfidence, meterConfidence: tempo.meterConfidence,
     bpm: tempo.bpm, beatPeriodMs: tempo.beatPeriodMs, confidence: tempo.confidence, freeTime: tempo.freeTime,
     energyCurves, analysis, tonalityTimeline: keyTimeline, structure, stems: stemsSummary,
     songProfile: buildSongProfile({
       timeline, barGrid, durationMs,
+      phaseConfidence: tempo.phaseConfidence, downbeatConfidence: tempo.downbeatConfidence, meterConfidence: tempo.meterConfidence,
       bpm: tempo.bpm, beatPeriodMs: tempo.beatPeriodMs, confidence: tempo.confidence, freeTime: tempo.freeTime,
       energyCurves, analysis, structure,
     }),

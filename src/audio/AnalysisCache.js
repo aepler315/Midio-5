@@ -1,3 +1,4 @@
+import { ANALYSIS_REVISION } from './AnalysisRevision.js';
 import { fingerprintBuffer } from './SongFingerprint.js';
 
 // Where analysed songs are remembered.
@@ -187,6 +188,6 @@ export function analysisCacheKey(fingerprint, { stems = [], groove = null } = {}
     return { name, key: fp.key, durationMs: fp.durationMs, signal: fp.signal };
   });
   if (stemKeys.some((stem) => !stem.key)) return null;
-  return JSON.stringify(['analysis-v2', fingerprint.key, fingerprint.durationMs, fingerprint.signal,
+  return JSON.stringify([ANALYSIS_REVISION, fingerprint.key, fingerprint.durationMs, fingerprint.signal,
     stemKeys, groove?.toJSON() ?? null]);
 }

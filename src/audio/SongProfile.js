@@ -332,6 +332,9 @@ export function buildSongProfile(data = {}) {
     contrast: contrastRead,
     confidence: {
       tempo: tempoConf,
+      phase: freeTime ? 0 : clamp01(data.phaseConfidence ?? 0),
+      downbeat: freeTime ? 0 : clamp01(data.downbeatConfidence ?? 0),
+      meter: freeTime ? 0 : clamp01(data.meterConfidence ?? 0),
       key: tonalConfidence,
       structure: structureConf,
       onset: onsetConfidence,
@@ -370,6 +373,7 @@ export function validSongProfileSnapshot(snap) {
   if (!numeric(snap.watch, ['centroid','bass','air','spread','dyn','energyMean','phrase','landmarks','onset','pulse','contrast','groove','warmth','texture','form','arc','drive','bpm','tempoHeat','trend'])) return false;
   if (!numeric(snap.pulse,['bpm','beatPeriodMs','confidence','regularity']) || typeof snap.pulse.freeTime !== 'boolean') return false;
   if (!snap.confidence || !['tempo','key','structure','onset','overall'].every(k => unit(snap.confidence[k]))) return false;
+  if (['phase','downbeat','meter'].some(k => snap.confidence[k] != null && !unit(snap.confidence[k]))) return false;
   if (!snap.tonal || !unit(snap.tonal.confidence) || !['midi','audio-chroma','spectral-fallback'].includes(snap.tonal.source)) return false;
   if (snap.tonal.tonic !== null && (!Number.isInteger(snap.tonal.tonic) || snap.tonal.tonic < 0 || snap.tonal.tonic > 11)) return false;
   if (snap.tonal.mode !== null && !['major','minor'].includes(snap.tonal.mode)) return false;

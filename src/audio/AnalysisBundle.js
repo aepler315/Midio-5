@@ -29,6 +29,7 @@
 //   name for every note. Stored as parallel typed arrays -- all the times,
 //   then all the pitches -- the field names are paid for once.
 import { EnergyCurves } from './EnergyCurves.js';
+import { ANALYSIS_REVISION } from './AnalysisRevision.js';
 import { BANDS } from './bands.js';
 import { Role } from '../core/NoteEvent.js';
 import { Lane } from '../core/Casting.js';
@@ -144,11 +145,15 @@ export function packBundle(data, { fingerprint, name = '', identity = null } = {
     identity: identity ? { artist: identity.artist || '', title: identity.title || '' } : null,
     createdMs: Date.now(),
 
+    analysisRevision: ANALYSIS_REVISION,
     durationMs: data.durationMs || 0,
     bpm: data.bpm || 0,
     beatPeriodMs: data.beatPeriodMs || 0,
     firstBarMs: data.firstBarMs ?? data.barGrid?.[0]?.ms ?? 0,
     localTempo: data.localTempo || [],
+    phaseConfidence: data.phaseConfidence ?? 0,
+    downbeatConfidence: data.downbeatConfidence ?? 0,
+    meterConfidence: data.meterConfidence ?? 0,
     confidence: data.confidence ?? 0,
     freeTime: !!data.freeTime,
     // Restoring only bar times used to silently turn a detected 3/4 audio
@@ -258,7 +263,7 @@ export function packBundle(data, { fingerprint, name = '', identity = null } = {
  *   is slow but always correct.
  */
 export function unpackBundle(bundle) {
-  if (!bundle || bundle.v !== BUNDLE_VERSION) return null;
+  if (!bundle || bundle.v !== BUNDLE_VERSION || bundle.analysisRevision !== ANALYSIS_REVISION) return null;
   try {
     const encoded = (value, byteLength = null) => typeof value === 'string'
       && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
@@ -268,13 +273,14 @@ export function unpackBundle(bundle) {
     for (const snapshot of [bundle.songProfile,bundle.songIdentity?.songProfile]) {
       if (snapshot?.version === PROFILE_VERSION && !validSongProfileSnapshot(snapshot)) return null;
     }
+    if (['phaseConfidence', 'downbeatConfidence', 'meterConfidence'].some(k => !Number.isFinite(bundle[k]) || bundle[k] < 0 || bundle[k] > 1)) return null;
     if (!Number.isFinite(bundle.firstBarMs) || bundle.firstBarMs < 0 || bundle.firstBarMs > duration) return null;
     if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(bundle.bpm) || !Number.isFinite(bundle.beatPeriodMs) || !Number.isFinite(bundle.confidence)) return null;
     if (!encoded(bundle.barGrid?.ms) || b64ToBytes(bundle.barGrid.ms).length % 4) return null;
     const barCount = b64ToBytes(bundle.barGrid.ms).length / 4;
     if (!encoded(bundle.barGrid.tick, barCount * 4) || !encoded(bundle.barGrid.numerator, barCount) || !encoded(bundle.barGrid.denominator, barCount)) return null;
     if (!ordered(unpackF32(bundle.barGrid.ms), duration, true) || !ordered(unpackF32(bundle.barGrid.tick), Infinity, true)) return null;
-    if (bundle.localTempo && (!Array.isArray(bundle.localTempo) || !ordered(bundle.localTempo.map(t => t.tMs), duration) || bundle.localTempo.some(t => !Number.isFinite(t.beatPeriodMs) || t.beatPeriodMs <= 0 || !Number.isFinite(t.confidence)))) return null;
+    if (bundle.localTempo && (!Array.isArray(bundle.localTempo) || !ordered(bundle.localTempo.map(t => t.tMs), duration) || bundle.localTempo.some(t => !Number.isFinite(t.beatPeriodMs) || t.beatPeriodMs <= 0 || !Number.isFinite(t.confidence) || t.firstBeatMs != null && !Number.isFinite(t.firstBeatMs) || t.phaseConfidence != null && (!Number.isFinite(t.phaseConfidence) || t.phaseConfidence < 0 || t.phaseConfidence > 1)))) return null;
     if (bundle.tonalityTimeline && (!Array.isArray(bundle.tonalityTimeline) || !ordered(bundle.tonalityTimeline.map(k => k.tMs), duration) || bundle.tonalityTimeline.some(k => !Number.isFinite(k.tonic) || k.tonic < 0 || k.tonic > 11 || !['major','minor'].includes(k.mode) || !Number.isFinite(k.confidence)))) return null;
     if (bundle.curves) {
       const c = bundle.curves;
@@ -358,6 +364,9 @@ export function unpackBundle(bundle) {
       localTempo: bundle.localTempo || [],
       bpm: bundle.bpm || 0,
       beatPeriodMs: bundle.beatPeriodMs || 0,
+      phaseConfidence: bundle.phaseConfidence,
+      downbeatConfidence: bundle.downbeatConfidence,
+      meterConfidence: bundle.meterConfidence,
       confidence: bundle.confidence ?? 0,
       freeTime: !!bundle.freeTime,
       energyCurves,
