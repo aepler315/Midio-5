@@ -9,15 +9,16 @@ test('whole-song captures wait for full analysis and its live scene adoption', (
   const openingSim = { analysisOpening: data.opening, energyCurves: data.energyCurves, biomes: { energyCurves: data.energyCurves } };
   globalThis.window = { __SMW: { sim: openingSim } };
   try {
-    assert.equal(worldAnalysisReady({ durationMs: 32000 }), false, 'later passages would still clamp to the opening tail');
-    const full = { durationMs: 32000, energyCurves: new EnergyCurves(32000) };
+    assert.equal(worldAnalysisReady({ throughMs: 27000 }), false, 'later passages would still clamp to the opening tail');
+    // FFT framing rounds the analyzed endpoint down from the media duration.
+    const full = { durationMs: 31985, energyCurves: new EnergyCurves(31985) };
     adoptFullAnalysis(data, full);
-    assert.equal(worldAnalysisReady({ durationMs: 32000 }), false, 'data adoption alone does not replace the captured scene');
+    assert.equal(worldAnalysisReady({ throughMs: 27000 }), false, 'data adoption alone does not replace the captured scene');
     const fullSim = { analysisOpening: data.opening, energyCurves: data.energyCurves, biomes: { energyCurves: data.energyCurves } };
     window.__SMW.sim = fullSim;
-    assert.equal(worldAnalysisReady({ durationMs: 32000 }), true);
+    assert.equal(worldAnalysisReady({ throughMs: 27000 }), true);
     fullSim.biomes.energyCurves = openingSim.energyCurves;
-    assert.equal(worldAnalysisReady({ durationMs: 32000 }), false, 'the manager must sample the same admitted analysis');
+    assert.equal(worldAnalysisReady({ throughMs: 27000 }), false, 'the manager must sample the same admitted analysis');
   } finally { delete globalThis.window; }
 });
 

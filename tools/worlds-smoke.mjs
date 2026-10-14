@@ -286,7 +286,7 @@ try {
       assert.ok(Number.isFinite(liveState.rhythmMs), name + ' receives detected rhythm during live playback');
       // This fixture exceeds the opening-analysis threshold. Do not compare
       // later passages against its clamped 15-second tail or mix admissions.
-      await page.waitForFunction(worldAnalysisReady, { durationMs: 32000 }, { timeout: 180000 });
+      await page.waitForFunction(worldAnalysisReady, { throughMs: 27000 }, { timeout: 180000 });
       const analysisState = await page.evaluate(() => {
         const { sim } = window.__SMW;
         const curves = sim.energyCurves;
