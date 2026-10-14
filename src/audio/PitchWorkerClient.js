@@ -15,6 +15,9 @@ import { audioAbortError } from './loadLimits.js';
 // Songs shorter than this gain too little from a second worker to pay for
 // starting it.
 const SPLIT_MIN_SECONDS = 90;
+// The supported input reaches 20 minutes. Give slow devices 120s per worker
+// before replacing a silent/failed worker with the cooperative calculation.
+export const PITCH_WORKER_DEADLINE_MS = 120000;
 
 function startWorker() {
   if (typeof Worker !== 'function' || typeof URL !== 'function') return null;
@@ -46,7 +49,8 @@ export function frameRanges(numFrames, parts) {
 /** Run one worker over already-copied channels. Resolves with its
  *  features, or null when the worker could not run (the caller falls
  *  back). Rejects only on abort. */
-function runWorker(copies, sampleRate, options, signal) {
+function runWorker(copies, sampleRate, options, signal, deadlineMs) {
+  if (signal?.aborted) return Promise.reject(audioAbortError());
   const worker = startWorker();
   if (!worker) return Promise.resolve(null);
   return new Promise((resolve, reject) => {
@@ -54,11 +58,14 @@ function runWorker(copies, sampleRate, options, signal) {
     const finish = (fn, value) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timeout);
       signal?.removeEventListener?.('abort', onAbort);
+      worker.onmessage = worker.onerror = worker.onmessageerror = null;
       worker.terminate();
       fn(value);
     };
     const onAbort = () => finish(reject, audioAbortError());
+    const timeout = setTimeout(() => finish(resolve, null), deadlineMs);
     signal?.addEventListener?.('abort', onAbort, { once: true });
     worker.onmessage = (e) => finish(resolve, e.data?.ok ? e.data.features : null);
     // A worker that cannot load its module (a WebView without module
@@ -67,7 +74,10 @@ function runWorker(copies, sampleRate, options, signal) {
       e?.preventDefault?.();
       finish(resolve, null);
     };
-    worker.postMessage({ channels: copies, sampleRate, options }, copies.map((c) => c.buffer));
+    worker.onmessageerror = () => finish(resolve, null);
+    if (signal?.aborted) { onAbort(); return; }
+    try { worker.postMessage({ channels: copies, sampleRate, options }, copies.map((c) => c.buffer)); }
+    catch { finish(resolve, null); }
   });
 }
 
@@ -78,6 +88,7 @@ function runWorker(copies, sampleRate, options, signal) {
  */
 export async function computePitchFeaturesOffThread(channels, sampleRate, {
   signal = null, win = DEFAULT_WIN, hop = DEFAULT_HOP, parts = null,
+  deadlineMs = PITCH_WORKER_DEADLINE_MS,
 } = {}) {
   if (signal?.aborted) throw audioAbortError();
   const options = { win, hop };
@@ -94,7 +105,8 @@ export async function computePitchFeaturesOffThread(channels, sampleRate, {
     const from = start * hop;
     const to = Math.min(length, (end - 1) * hop + win);
     const copies = channels.map((c) => c.slice(from, to));
-    return runWorker(copies, sampleRate, options, signal);
+    return runWorker(copies, sampleRate, options, signal,
+      Number.isFinite(deadlineMs) && deadlineMs > 0 ? deadlineMs : PITCH_WORKER_DEADLINE_MS);
   }));
   if (signal?.aborted) throw audioAbortError();
   if (results.some((r) => !r)) return fallback();

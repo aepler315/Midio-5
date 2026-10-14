@@ -2684,9 +2684,11 @@ async function loadAudioFiles(files, { selection = null, sourceMetadata = null, 
     // whole-song analysis, ready-made.
     const lookUp = async () => {
       try {
-        fingerprint = await fingerprintBufferOffThread(audioBuffer);
+        fingerprint = await fingerprintBufferOffThread(audioBuffer, { signal });
+        if (!canUpdatePrepared()) throw audioAbortError();
         cacheKey = analysisCacheKey(fingerprint, { stems: isStemDrop ? decoded : [], groove: analysisGroove });
         const cached = cacheKey ? await getBundle(cacheKey) : null;
+        if (!canUpdatePrepared()) throw audioAbortError();
         // An unreadable bundle (older layout, truncated, hand-edited) is not
         // an error worth surfacing: unpackBundle returns null and we analyse
         // from scratch, which is slow but always correct.
@@ -2694,6 +2696,7 @@ async function loadAudioFiles(files, { selection = null, sourceMetadata = null, 
         if (restored) console.info('[analysis] restored from cache:', fingerprint.key);
         return restored;
       } catch (err) {
+        if (err?.name === 'AbortError' || !canUpdatePrepared()) throw audioAbortError();
         // Fingerprinting must never be able to stop a song from playing.
         console.warn('[analysis] fingerprint/cache lookup failed', err);
         return null;
