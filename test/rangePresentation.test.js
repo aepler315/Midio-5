@@ -717,3 +717,67 @@ test('one slow failed asset preparation consumes one retry attempt across many f
   assert.equal(p.failures.has('v'), false);
   assert.ok(p.deferred.get('v') > Date.now() + 1500, 'backoff starts at settlement');
 });
+
+test('a restored context prepares immediately instead of inheriting a time-based refusal', async () => {
+  const scene = fakeScene(), prepare = scene.prepare;
+  let calls = 0;
+  scene.prepare = (...args) => {
+    calls++;
+    if (calls === 1) {
+      scene.contextLost = true;
+      return Promise.reject(Object.assign(new Error('context changed during prepare'), { reason: 'context-lost' }));
+    }
+    return prepare(...args);
+  };
+  const p = presentationWith(scene);
+  p.setSong({ terrain: { sceneByBiome: new Map([['RAINFOREST', { view: catalog.views[0] }]]) }, generation: 1 });
+  await p.whenReady();
+  assert.equal(calls, 1);
+  scene.contextLost = false;
+  await p.whenReady();
+  assert.equal(calls, 2, 'restore starts a fresh preparation without waiting a second');
+  p.setFrameInputs(inputs());
+  assert.equal(p.beginScenic(), true);
+});
+
+test('a known lost context starts no preparations and readiness returns without polling', async () => {
+  const scene = fakeScene(); let calls = 0;
+  scene.prepare = () => { calls++; return Promise.reject(Object.assign(new Error('context lost'), { reason: 'context-lost' })); };
+  scene.contextLost = true;
+  const p = presentationWith(scene);
+  p.setSong({ terrain: { sceneByBiome: new Map([['RAINFOREST', { view: catalog.views[0] }]]) }, generation: 1 });
+  await p.whenReady({ timeoutMs: 100 });
+  p._prepare(catalog.views[0]);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(calls, 0);
+  assert.equal(p.deferred.size, 0, 'context availability is the gate, so no retry deadline is created');
+});
+
+test('readiness exits promptly when context is lost during tour planning', async () => {
+  const scene = fakeScene(); let calls = 0;
+  scene.prepare = () => { calls++; return Promise.resolve(); };
+  const { GraphicsResidency } = await import('../src/render/GraphicsResidency.js');
+  const residency = new GraphicsResidency(); residency.pin(['old-view']);
+  const p = presentationWith(scene, { residency });
+  p.setSong({ terrain: { sceneByBiome: new Map([['RAINFOREST', { view: catalog.views[0] }]]) }, generation: 1 });
+  await p._ensureRuntime();
+  p.tourMode = 'tetons';
+  p._tourPromise = Promise.resolve().then(() => { scene.contextLost = true; });
+  const start = performance.now();
+  await p.whenReady({ timeoutMs: 500 });
+  assert.ok(performance.now() - start < 200, 'context loss ends the wait instead of consuming its timeout');
+  assert.equal(calls, 0);
+  assert.deepEqual(residency.snapshot().pinned, []);
+});
+
+test('readiness stops polling a pending preparation when the context is lost', async () => {
+  const scene = fakeScene(); let complete;
+  scene.prepare = () => new Promise(resolve => { complete = resolve; setTimeout(() => { scene.contextLost = true; }, 0); });
+  const p = presentationWith(scene);
+  p.setSong({ terrain: { sceneByBiome: new Map([['RAINFOREST', { view: catalog.views[0] }]]) }, generation: 1 });
+  const start = performance.now();
+  try {
+    await p.whenReady({ timeoutMs: 500 });
+    assert.ok(performance.now() - start < 200, 'a still-pending asset job cannot hold readiness across context loss');
+  } finally { complete(); }
+});

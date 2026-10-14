@@ -341,7 +341,7 @@ export class RangePresentation {
   _prepare(view, now = Date.now()) {
     if (view.tourManifestUrl && !this.tour) return;
     if (view.tourManifestUrl) view = { ...view, tour: this.tour };
-    if (!this.scene || this.failures.has(view.id) || this.scene.isReady(view.id) || this._preparing.has(view.id)) return;
+    if (!this.scene || this.scene.contextLost || this.failures.has(view.id) || this.scene.isReady(view.id) || this._preparing.has(view.id)) return;
     const retryAt = this.deferred.get(view.id);
     if (retryAt != null && now < retryAt) return;
     this.deferred.delete(view.id);
@@ -353,9 +353,9 @@ export class RangePresentation {
         if (gen !== this.generation) return; // stale: the new song decides again
         const settledAt = Date.now();
         if (err?.reason === 'context-lost') {
-          // Built across a context loss/restore: nothing is wrong with the
-          // view; prepare it again once the context is back.
-          this.deferred.set(view.id, Date.now() + BUDGET_RETRY_MS);
+          // Context availability gates preparation. A restored context can
+          // retry immediately; it must not inherit the budget cooldown.
+          this.deferred.set(view.id, settledAt);
           return;
         }
         if (err?.reason === 'http') {
@@ -408,19 +408,23 @@ export class RangePresentation {
     if (!this.enabled) return this.snapshot();
     if (this.runtimeState === 'idle') await this._ensureRuntime();
     else while (this.runtimeState === 'loading') await new Promise((r) => setTimeout(r, 20));
-    if (this.runtimeState !== 'ready') return this.snapshot();
+    if (this.runtimeState !== 'ready' || this.scene.contextLost) return this.snapshot();
     if (this.tourMode) await this._tourPromise;
     const unique = this._songViews();
     const deadline = Date.now() + timeoutMs;
     const ready = [];
     for (const v of unique) {
-      if (Date.now() >= deadline) break;
+      if (Date.now() >= deadline || this.scene.contextLost) break;
       this._prepare(v);
-      while (Date.now() < deadline && !this.scene.isReady(v.id) && !this.failures.has(v.id) && !this.deferred.has(v.id)) {
+      while (Date.now() < deadline && !this.scene.contextLost && !this.scene.isReady(v.id) && !this.failures.has(v.id)
+        && (!this.deferred.has(v.id) || this.deferred.get(v.id) <= Date.now())) {
         await new Promise((r) => setTimeout(r, 25));
+        // A preparation can retire just after a context restores. Retry
+        // due work once its old job settles; HTTP/budget backoff stays put.
+        this._prepare(v);
       }
-      if (this.deferred.has(v.id)) {
-        // Full: this and later views prepare on demand, not now.
+      if (this.scene.contextLost || this.deferred.has(v.id)) {
+        // Unavailable: this and later views prepare on demand, not now.
         break;
       }
       if (this.scene.isReady(v.id)) ready.push(v.id);
