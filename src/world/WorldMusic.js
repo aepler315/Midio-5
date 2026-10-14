@@ -13,7 +13,7 @@ const LIFT_FULL = 0.22;
 // into a quiet section. This is the floor such a boundary keeps.
 const REL_FLOOR = 0.45;
 
-export function sampleWorldMusic({ nowMs = 0, energyCurves = null, rhythm = null, section = null, reducedFlash = false, response = null, glowTame01 = 0 } = {}) {
+export function sampleWorldMusic({ nowMs = 0, energyCurves = null, rhythm = null, section = null, reducedFlash = false, reducedMotion = false, response = null, glowTame01 = 0 } = {}) {
   nowMs = Number.isFinite(nowMs) ? Math.max(0, nowMs) : 0;
   const windowMs = Number.isFinite(response?.smoothingMs) ? response.smoothingMs : 1200;
   const n = Math.max(8, Math.round(windowMs / 20));
@@ -53,7 +53,9 @@ export function sampleWorldMusic({ nowMs = 0, energyCurves = null, rhythm = null
     bass, energy, accent, reveal,
     glowTame: tame,
     group: rhythm && Number.isFinite(rhythm.tMs) ? Math.abs(Math.round(rhythm.tMs * 0.013)) % 4 : 0,
-    current: reducedFlash ? 0 : Math.sin(nowMs / macroMs) * (0.35 + 0.35 * bass) * ambientScale,
+    // Spatial consumers use motionScale; light retains the raw evidence above.
+    motionScale: reducedMotion ? 0 : 1,
+    current: reducedFlash || reducedMotion ? 0 : Math.sin(nowMs / macroMs) * (0.35 + 0.35 * bass) * ambientScale,
     cityLight: cityFloor + 0.45 * energyGlow * ambientScale,
     waterLight: waterFloor + 0.22 * bass * ambientScale,
   };
@@ -68,6 +70,7 @@ export function sampleManagerMusic(mgr, extra = {}) {
     rhythm: mgr?.worldRhythm,
     section,
     reducedFlash: !!mgr?.reducedFlash,
+    reducedMotion: !!mgr?.reducedMotion,
     response: mgr?.world?.response,
     glowTame01: extra.glowTame01 ?? section?.glowTame01 ?? mgr?.buildGlowTame ?? 0,
     ...extra,

@@ -27,3 +27,15 @@ Broader run overlapped newly introduced WP04 red tests: 4,239/4,241 passed; expe
 Baseline follow-up: isolated yield test **4/4 passed**; root lint passed; Ridgeview **24/24 passed**. Immutable detached baseline worktree `/workspace/midio-audit-baseline` at `6a84c04` preserves pre-change sources for captures. Dependencies are linked to the existing lockfile installation. Captures are software-renderer evidence, independent of branch edits.
 
 Ruling: disjoint correctness streams may execute concurrently as the roadmap specifies; stage and commit files explicitly, serialize shared main.js integration and inspect the combined branch before final acceptance. This avoids cross-package ownership collisions; an integration error would require a separately verified fix.
+
+### WP03 — Atomic library metadata transactions
+
+Commit `cf951dc`. One readwrite get/reduce/put transaction with commit/abort settlement now owns single, batch and scanner merge paths. Duplicate-key patches compose in input order; play increments read the durable row. Failed saves retain usable session edits with an explicit in-memory `unsaved` marker; committed updates reconcile displayed replacement rows without claiming unrelated unsaved tags persisted. Schema and original audio are preserved.
+
+65 focused owner tests and 16 real Chromium checks passed: disjoint single/single and single/batch races, duplicate-key batches, scan/tag/play overlap, two increments, late abort, synchronous clone failure rollback, failed-memory policy and connection closure. The browser regression repeats 30 race cases and observed 178 opens/178 closes with no page errors. Regression tool: `node tools/library-transactions-smoke.mjs --out .smoke/master-implementation/WP03-browser-green.json`. Scoped lint/diff checks passed. Coordinator re-run and final common checks are recorded in final validation.
+
+### WP04 — Independent reduced-motion consumers
+
+Shared musical sampling now receives reducedMotion independently: moving current and spatial `motionScale` neutralize, while bass, energy, accent, reveal and musical light retain their evidence. Foundry mills/rams suppress displacement; Fathom shafts/colonies and Understory spores suppress musical drift/radius expansion. Existing world-anchored travel/parallax and slow ambient identity remain; City/Redline and OS/storage behavior are preserved.
+
+Nine new actual-consumer/sample regressions first failed against baseline. Focused motion/accessibility/world/City/Redline/Foundry/Understory suite: **85/85 passed**. Scoped ESLint and diff checks passed. Immutable all-eight-world baseline completed, including desktop/narrow preference flows and actual pass liveness. Inspected Foundry, Fathom and Understory reduced-motion images from `worlds-fixture.wav` at the report's 18-second passage; these establish baseline composition only, not motion improvement or audible/visual acceptance. Candidate clips and final source-pinned comparison remain due; software rendering cannot certify physical GPU or accessibility device quality.

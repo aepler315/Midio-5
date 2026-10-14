@@ -95,7 +95,7 @@ function drawWaterLight(ctx, canvas, music, reducedFlash, full) {
   const depth = canvas.height * 0.78;
   // Broad shafts breathe with sustained low frequencies. A slow opening
   // at a measured section boundary reveals more of the water column.
-  const spread = 1 + music.reveal * (reducedFlash ? 0.08 : 0.3);
+  const spread = 1 + music.reveal * music.motionScale * (reducedFlash ? 0.08 : 0.3);
   const gradient = ctx.createLinearGradient(0, 0, 0, depth);
   gradient.addColorStop(0, '#a4e7df');
   gradient.addColorStop(0.35, 'rgba(91,190,196,0.5)');
@@ -131,7 +131,7 @@ function drawLivingLight(ctx, canvas, worldX, music, reducedFlash, particleMul) 
     ctx.globalAlpha = Math.min(1, particleMul) * (0.16 + accent * 0.5);
     for (let dot = 0; dot < 3; dot++) {
       ctx.beginPath();
-      ctx.arc(x + dot * 9, y + Math.sin(dot * 2 + group) * 7, 1.5 + accent, 0, Math.PI * 2);
+      ctx.arc(x + dot * 9, y + Math.sin(dot * 2 + group) * 7, 1.5 + accent * music.motionScale, 0, Math.PI * 2);
       ctx.fill();
     }
   }

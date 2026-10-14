@@ -131,7 +131,7 @@ function drawSpores(ctx, canvas, worldX, music, reducedFlash, particleMul) {
     ctx.globalAlpha = capFlashAlpha(Math.min(1, particleMul) * (0.12 + burst * 0.55), reducedFlash);
     for (let dot = 0; dot < 3; dot++) {
       ctx.beginPath();
-      ctx.arc(x + dot * 8, y + Math.sin(dot * 2 + colony) * 6, 1.4 + burst * 1.6, 0, Math.PI * 2);
+      ctx.arc(x + dot * 8, y + Math.sin(dot * 2 + colony) * 6, 1.4 + burst * 1.6 * music.motionScale, 0, Math.PI * 2);
       ctx.fill();
     }
   }

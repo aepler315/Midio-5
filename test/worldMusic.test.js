@@ -68,12 +68,25 @@ test('only measured section boundaries produce a slow opening in the water light
   assert.equal(sample({ nowMs: 6000, section: { ...section, provenance: 'decorative' } }).reveal, 0);
 });
 
-test('reduced motion suppresses moving currents and tempers local accents', () => {
+test('reduced flashing suppresses moving currents and tempers local accents', () => {
   const full = sample({ nowMs: 1000, rhythm });
   const reduced = sample({ nowMs: 1000, rhythm, reducedFlash: true });
   assert.equal(reduced.current, 0);
   assert.ok(reduced.accent < full.accent / 2);
   assert.equal(reduced.waterLight, full.waterLight);
+});
+
+test('WP04 motion-only current suppression preserves independent musical light', () => {
+  for (const reducedFlash of [false, true]) {
+    const mgr = { tSec: 4, worldRhythm: { tMs: 4000, vel: 0.9 }, reducedFlash };
+    const full = music.sampleManagerMusic(mgr);
+    const reduced = music.sampleManagerMusic({ ...mgr, reducedMotion: true });
+    assert.equal(reduced.current, 0);
+    for (const field of ['bass', 'energy', 'accent', 'reveal', 'cityLight', 'waterLight']) {
+      assert.equal(reduced[field], full[field], `${field} remains musical`);
+    }
+    if (!reducedFlash) assert.notEqual(full.current, 0);
+  }
 });
 
 test('sampling the same passage is deterministic and does not consume events', () => {
