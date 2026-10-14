@@ -40,6 +40,7 @@ import {
 import { RecalibrationOverlay } from './ui/RecalibrationOverlay.js';
 import { rangeCaptionFor, sceneCaptionFor, captionAt, CAPTION_DELAY_MS } from './ui/RangeCaption.js';
 import { setCaptionDetails } from './ui/PixelCaption.js';
+import { pixelRenderPolicy } from './render/PixelRenderPolicy.js';
 import { realBiomeByName, ecoregionOfRange } from './world/RealBiomes.js';
 import { travelMs } from './world/BiomeSchedule.js';
 import { noteRangeShown } from './world/terrain/RangeHistory.js';
@@ -3513,15 +3514,16 @@ function titleFrame(tRaf) {
   // was constructed with, so one built for a 1920x1080 buffer draws almost
   // entirely off-frame after a switch to 320x180 -- and the control that
   // makes that switch lives on this very screen.
-  if (!titleBackdrop || titleBackdrop.width !== canvas.width || titleBackdrop.height !== canvas.height) {
-    titleBackdrop = new TitleBackdrop({ seed: 1, width: canvas.width, height: canvas.height });
-  }
   titlePresentation ??= new PixelPresentation({ canvas, presentation: effectivePresentation(), residency: sharedResidency() });
+  titlePresentation.setFrameContext({ worldKind: null });
   const source = titlePresentation.beginFrame();
   if (!source) { titleRafHandle = requestAnimationFrame(titleFrame); return; }
+  if (!titleBackdrop || titleBackdrop.width !== source.width || titleBackdrop.height !== source.height) {
+    titleBackdrop = new TitleBackdrop({ seed: 1, width: source.width, height: source.height });
+  }
   const ctx = source.getContext('2d');
   ctx.clearRect(0, 0, source.width, source.height);
-  titleBackdrop.draw(ctx, tRaf / 1000);
+  titleBackdrop.draw(ctx, tRaf / 1000, { pixelPolicy: pixelRenderPolicy({ ...effectivePresentation(), reducedMotion, reducedFlash }), reducedFlash });
   titlePresentation.finishFrame();
   // 8-bit intensive quantizes the title screen too. The song path runs this
   // from Renderer.draw(); doing it here as well means choosing the mode

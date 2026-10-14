@@ -11,6 +11,7 @@
 // Everything is seeded (mulberry32) so the composition is deterministic
 // per page load and unit-testable without a canvas.
 import { mulberry32, clamp } from '../utils/math.js';
+import { pixelStarShape } from '../render/PixelEffects.js';
 
 export const STAR_COUNT = 140;
 export const NEBULA_COUNT = 3;
@@ -52,11 +53,11 @@ export class TitleBackdrop {
   }
 
   /** Draw one frame at time tSec. Pure-ish: only reads this.layout + tSec. */
-  draw(ctx, tSec) {
+  draw(ctx, tSec, { pixelPolicy = null, reducedFlash = false } = {}) {
     const { width: w, height: h } = this;
     ctx.save();
     this._drawNebula(ctx, tSec);
-    this._drawStars(ctx, tSec);
+    this._drawStars(ctx, tSec, pixelPolicy, reducedFlash);
     ctx.restore();
   }
 
@@ -71,13 +72,19 @@ export class TitleBackdrop {
     }
   }
 
-  _drawStars(ctx, tSec) {
+  _drawStars(ctx, tSec, pixelPolicy = null, reducedFlash = false) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const s of this.layout.stars) {
+    for (let i = 0; i < this.layout.stars.length; i++) {
+      const s = this.layout.stars[i];
       const tw = 0.5 + 0.5 * Math.sin(tSec * s.speed * 2 + s.phase);
-      const alpha = 0.25 + 0.55 * tw;
+      const alpha = pixelPolicy?.active ? Math.min(0.25 + 0.55 * tw, reducedFlash ? .5 : .8) : 0.25 + 0.55 * tw;
       ctx.fillStyle = `hsla(${s.hue.toFixed(0)},70%,${(70 + 20 * tw).toFixed(0)}%,${alpha.toFixed(3)})`;
+      if (pixelPolicy?.active) {
+        const unit = pixelPolicy.unit, x = Math.round(s.x / unit) * unit, y = Math.round(s.y / unit) * unit;
+        for (const p of pixelStarShape(i, s.r / 1.7, unit)) ctx.fillRect(x + p.x, y + p.y, p.size, p.size);
+        continue;
+      }
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r * (0.7 + 0.5 * tw), 0, Math.PI * 2);
       ctx.fill();
