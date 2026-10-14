@@ -56,6 +56,19 @@ test('the mirror camera sees a point where the real camera sees its reflection, 
   }
 });
 
+test('off-axis zoom retains reflected coverage on both sides of the visible lake', () => {
+  const cam = camera(), level = 2055;
+  cam.setViewOffset(1280, 720, 512, 144, 512, 288);
+  cam.updateMatrixWorld();
+  const mirror = mirrorCameraFor(THREE, cam, level, new THREE.PerspectiveCamera());
+  for (const point of [[8000, 4100, 20000], [4000, level, 6000], [9000, 2600, 14000]]) {
+    const a = ndc(mirror, point), b = ndc(cam, [point[0], 2 * level - point[1], point[2]]);
+    assert.ok(Math.abs(a.x + b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6, 'the crop must reflect with the camera basis');
+  }
+  const identity = mirror.projectionMatrix.clone().multiply(mirror.projectionMatrixInverse);
+  assert.ok(identity.elements.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-9));
+});
+
 test('a water point samples the mirror image where the ground above it lies', () => {
   const cam = camera(), level = 2055;
   const mirror = mirrorCameraFor(THREE, cam, level, new THREE.PerspectiveCamera());

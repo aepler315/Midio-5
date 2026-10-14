@@ -62,7 +62,10 @@ export function mirrorCameraFor(THREE, camera, levelM, out, lift = 1) {
   out.up.copy(up);
   out.lookAt(out.position.clone().add(fwd));
   out.projectionMatrix.copy(camera.projectionMatrix);
-  out.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+  // Reflection reverses the camera's horizontal basis. Reflect an off-axis
+  // crop too, or one side of the visible lake samples beyond the mirror.
+  out.projectionMatrix.elements[8] *= -1;
+  out.projectionMatrixInverse.copy(out.projectionMatrix).invert();
   out.updateMatrixWorld();
   out.matrixWorldInverse.copy(out.matrixWorld).invert();
   return out;

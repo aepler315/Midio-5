@@ -1300,7 +1300,8 @@ export class RangeScene {
       pose = applyCameraMoves(rail, frame.cameraMove, frame.userCamera, {
         heightAt: p?.data ? this._renderedGround(view, frame, p.data) : null, waterLevelM: p?.waterLevelM,
         sampleStepM: p?.data?.grid?.cellSizeM, cone: { tanX, tanY },
-        heightRangeM: p?.uniforms ? [p.uniforms.uHeightRange.value.x, p.uniforms.uHeightRange.value.y] : null });
+        heightRangeM: p?.uniforms ? [p.uniforms.uHeightRange.value.x, p.uniforms.uHeightRange.value.y] : null,
+        zoomMode: 'projection' });
       poses.set(view.id, pose);
     }
     return { rail, proj, pose, tanX, tanY };
@@ -1315,6 +1316,14 @@ export class RangeScene {
     cam.position.set(pose.eyeM[0], pose.eyeM[1], pose.eyeM[2]);
     cam.up.set(0, 1, 0);
     cam.lookAt(pose.targetM[0], pose.targetM[1], pose.targetM[2]);
+    cam.clearViewOffset();
+    if (pose.viewOffset) {
+      const { fx, rx, uy } = pose.viewOffset;
+      const fullY = Math.tan(cam.fov * Math.PI / 360), fullX = fullY * cam.aspect;
+      const { logicalWidth: width, logicalHeight: height } = frame.scenicViewport;
+      cam.setViewOffset(width, height, (fx + rx / fullX) * width / 2,
+        (fx - uy / fullY) * height / 2, (1 - fx) * width, (1 - fx) * height);
+    }
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     return pose;
@@ -1490,7 +1499,7 @@ export class RangeScene {
     const e = this.camera.matrixWorld.elements;
     const right = [e[0], e[1], e[2]], up = [e[4], e[5], e[6]], forward = [-e[8], -e[9], -e[10]];
     const eyeM = this.camera.position.toArray();
-    const pose = { eyeM, targetM: eyeM.map((v,k) => v + forward[k]), fovYDeg: this.camera.fov };
+    const pose = { eyeM, targetM: eyeM.map((v,k) => v + forward[k]), fovYDeg: this.camera.fov, view: this.camera.view };
     const puffs = cloudPuffs(this.skyClouds.banks, { ...this.skyClouds.options, pose });
     u.uCloudRight.value.set(...right); u.uCloudUp.value.set(...up); u.uCloudForward.value.set(...forward);
     u.uCloudCount.value = puffs.length;
@@ -1515,7 +1524,8 @@ export class RangeScene {
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
     // Metres per stage pixel (the looks are sized for a 720 px stage).
-    const tanHalf = Math.tan((cam.fov * Math.PI) / 360);
+    const tanHalf = Math.tan((cam.fov * Math.PI) / 360)
+      * (cam.view?.enabled ? cam.view.height / cam.view.fullHeight : 1);
     const materials = frame.narrative?.materials ?? 1;
     const tSec = frame.reducedMotion ? 0 : frame.timeMs / 1000;
     // The lights carry the dark: brightest before dawn and after sunset,

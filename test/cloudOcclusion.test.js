@@ -40,3 +40,22 @@ test('rendered cloud puffs reach receiver uniforms only for moonlight and clear 
  RangeScene.prototype._setCloudUniforms.call(scene,p,{light:{celestial:{body:'moon'}}});
  assert.equal(p.uniforms.uCloudCount.value,0);
 });
+
+test('painted cloud centers and radii retain their screen positions under off-axis zoom', async () => {
+ const THREE=await import('three');
+ const {RangeScene}=await import('../src/world/alpine/RangeScene.js');
+ const camera=new THREE.PerspectiveCamera(35,1280/720,20,150000);
+ camera.position.set(100,1500,20000);camera.lookAt(0,2000,0);camera.updateMatrixWorld();
+ const scene={camera,skyClouds:{banks:[{x:640,y:150,w:100,h:20,alpha:.4,puffs:1}],options:{width:1280,height:720}}};
+ const p={uniforms:cloud.cloudUniforms(THREE)}, frame={light:{celestial:{body:'moon'}}};
+ const projected=()=>{
+  RangeScene.prototype._setCloudUniforms.call(scene,p,frame);
+  const center=new THREE.Vector3(...p.uniforms.uCloudCenterRadius.value[0].toArray().slice(0,3));
+  const edge=center.clone().addScaledVector(p.uniforms.uCloudRight.value,p.uniforms.uCloudCenterRadius.value[0].w);
+  return [center.project(camera),edge.project(camera)];
+ };
+ const before=projected();
+ camera.setViewOffset(1280,720,512,144,512,288);
+ const after=projected();
+ for(let i=0;i<before.length;i++) assert.ok(Math.abs(before[i].x-after[i].x)<1e-9 && Math.abs(before[i].y-after[i].y)<1e-9,'cloud shadow geometry must match the painted puff');
+});

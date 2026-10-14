@@ -10,6 +10,10 @@ export function cloudPuffs(banks, { width, height, pose, light = null, allowPoin
   if (!pose || !(width > 0 && height > 0)) return [];
   const {forward,right,up} = cameraBasis(pose);
   const mpp = 2 * DEPTH_M * Math.tan(pose.fovYDeg * Math.PI / 360) / height;
+  const view = pose.view?.enabled ? pose.view : null;
+  const scaleX = view ? view.width / view.fullWidth : 1, scaleY = view ? view.height / view.fullHeight : 1;
+  const offsetX = view ? ((view.offsetX + view.width / 2) / view.fullWidth - .5) * width : 0;
+  const offsetY = view ? ((view.offsetY + view.height / 2) / view.fullHeight - .5) * height : 0;
   const result = [];
   for (const b of banks) {
     const lx = light ? Math.sign(light.x - b.x) : 0, ly = light ? (light.y < b.y ? -1 : 1) : -1;
@@ -19,9 +23,9 @@ export function cloudPuffs(banks, { width, height, pose, light = null, allowPoin
       if (allowPoint && !allowPoint(x,y)) continue;
       const rx = b.h*(1.3+.9*Math.sin(t*Math.PI)), ry = b.h*(.55+.35*Math.sin(t*Math.PI));
       // Same dark-body offset and radial opacity as drawRangeClouds.
-      const sx = (x-lx*rx*.06-width/2)/lensScale, sy = (y-ly*ry*.06-height/2)/lensScale;
+      const sx = (x-lx*rx*.06-width/2)/lensScale * scaleX + offsetX, sy = (y-ly*ry*.06-height/2)/lensScale * scaleY + offsetY;
       const centerM = pose.eyeM.map((v,k)=>v+forward[k]*DEPTH_M+right[k]*sx*mpp-up[k]*sy*mpp);
-      result.push({centerM,radiusXM:rx*mpp/lensScale,radiusYM:ry*mpp/lensScale,opacity:Math.max(0,Math.min(1,b.alpha*alpha))});
+      result.push({centerM,radiusXM:rx*mpp/lensScale*scaleX,radiusYM:ry*mpp/lensScale*scaleY,opacity:Math.max(0,Math.min(1,b.alpha*alpha))});
     }
   }
   return result;

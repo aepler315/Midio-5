@@ -7,20 +7,19 @@
 //                         pause and export land on the same shot). The song
 //                         opens risen in the dark and ends wide and risen.
 //   RangeUserCamera       the listener's zoom (scroll wheel, two-finger
-//                         pinch). The eye flies along the ray under the
-//                         pointer, so the place under the cursor stays put.
+//                         pinch). The place under the cursor stays put.
 //   applyCameraMoves()    both applied to a rail pose, clamped so the eye
-//                         never sinks into terrain, trees or water and the frame
-//                         never shows more than the authored frame does.
+//                         stays clear of terrain, trees or water.
 //
-// The zoom is a dolly (the eye moves), not a lens zoom: the canvas sky,
-// sun and aurora sit at infinity, so they correctly stay put while the
-// land comes closer, and the terrain renders sharp at every zoom.
+// Production static-view zoom crops the authored frustum. Those packages
+// omit occluded tiles: moving the eye forward can reveal absent terrain,
+// even inside the original view cone. Full-coverage consumers may still
+// request a dolly; both modes keep the point under the pointer fixed.
 //
-// Why the frame stays on the map: the user offset is kept inside the
-// authored view cone (|right| <= forward * tanX, same for up). A cone moved
-// along a vector inside itself is a subset of the original cone, so a
-// zoomed frame only ever shows land the authored frame already covers.
+// The pointer offset stays inside the authored view cone (|right| <=
+// forward * tanX, same for up), keeping the projection crop inside the
+// original frame. A dolly's cone can fit while exposing hidden terrain;
+// that mode therefore needs a package with coverage beyond visible tiles.
 import { cameraBasis } from '../terrain/SceneTravel.js';
 import { hashSeed, mulberry32 } from '../../utils/math.js';
 
@@ -48,7 +47,7 @@ export const MOVE_LIMITS = Object.freeze({ dolly: [0, 0.16], yaw: [-0.06, 0.06],
 export const OPENING_MOVE = Object.freeze({ dolly: 0, yaw: 0, crane: 0.03, truck: 0, kind: 'rest' });
 const FINALE = Object.freeze({ dolly: 0, crane: 0.03, truck: 0 });
 
-// User zoom: each unit of `fx` moves the eye one rail distance D forward.
+// User zoom: fx is the cropped fraction (or rail-distance fraction in dolly mode).
 export const USER_FX_MAX = 0.72;
 const USER_EASE_SEC = 0.18;
 // Eye clearance over the static ground or water, metres. The rendered land
@@ -191,9 +190,10 @@ function groundAt(heightAt, waterLevelM, x, z) {
  *          forward/right/up, or null
  *   heightAt(x, z) -> metres (NaN off the map), waterLevelM: the floor.
  * Returns { eyeM, targetM, fovYDeg, userScale } where userScale (0..1) is
- * how much of the user offset the terrain allowed.
+ * how much of the user offset the terrain allowed. Projection mode keeps
+ * the eye in place and adds viewOffset { fx, rx, uy } for an off-axis crop.
  */
-export function applyCameraMoves(pose, move, user, { heightAt = null, waterLevelM = null, sampleStepM = DEFAULT_SAMPLE_STEP_M, cone = null, heightRangeM = null } = {}) {
+export function applyCameraMoves(pose, move, user, { heightAt = null, waterLevelM = null, sampleStepM = DEFAULT_SAMPLE_STEP_M, cone = null, heightRangeM = null, zoomMode = 'dolly' } = {}) {
   if (pose?.tour) return pose;
   const T0 = pose.targetM;
   const d0 = sub(T0, pose.eyeM);
@@ -244,6 +244,12 @@ export function applyCameraMoves(pose, move, user, { heightAt = null, waterLevel
     // a narrower view, before the listener camera hears of it.
     const cx = cone ? user.fx * cone.tanX * 0.98 : Infinity, cy = cone ? user.fx * cone.tanY * 0.98 : Infinity;
     const rx = clamp(user.rx, -cx, cx), uy = clamp(user.uy, -cy, cy);
+    if (zoomMode === 'projection') {
+      // An off-axis crop changes magnification without revealing land that
+      // was hidden from this eye when the terrain package was baked.
+      return { eyeM: eye, targetM: target, fovYDeg: pose.fovYDeg, userScale: 1,
+        viewOffset: { fx: clamp(user.fx, 0, USER_FX_MAX), rx, uy } };
+    }
     const v = add(add(add([0, 0, 0], forward, user.fx * D), right, rx * D), up, uy * D);
     // Fly as far along the offset as the ground allows: the first sample
     // that would put the eye under its clearance stops the flight there.
