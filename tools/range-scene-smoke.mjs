@@ -219,7 +219,8 @@ export function assertLandscapeOwnership(state) {
   assert.equal(state.capture, false, 'no performer capture resource');
   assert.equal(state.brush, false, 'no actor trails');
   assert.equal(state.reflections, 0, 'no actor reflections');
-  assert.equal(state.inhabitedShoreDraws, 0, 'no visible resident/sea pass');
+  // Midio, Broshi and Midasus live on the inhabited shore: one pass per frame.
+  assert.ok(state.inhabitedShoreDraws <= 1, 'the resident/sea pass draws at most once per frame');
 }
 
 async function writePng(dir, name, b64) {

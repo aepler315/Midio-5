@@ -66,10 +66,15 @@ test('a kick lifts Broshi briefly and lands him again', () => {
   assert.equal(kickHop01([], 1000), 0);
 });
 
-test('listening excludes shore residents in every surviving world', () => {
-  assert.equal(resolveLandscapePresentation('alpine').inhabitants, false);
+test('listening shows the shore residents but not the retired performer effects', () => {
+  // Midio, Broshi and Midasus live on the inhabited shore; the performer
+  // effects anchor to the retired standalone Midio, which is not drawn.
+  assert.equal(resolveLandscapePresentation('alpine').inhabitants, true);
   assert.equal(resolveLandscapePresentation('alpine').performers, false);
-  assert.equal(resolveLandscapePresentation('fathom').inhabitants, false);
+  assert.equal(resolveLandscapePresentation('fathom').performers, false);
+  // Their owners were removed; enabling these dereferences null.
+  assert.equal(resolveLandscapePresentation('alpine').decorativeActors, false);
+  assert.equal(resolveLandscapePresentation('alpine').artificialNearProps, false);
 });
 
 test('a second kick mid-hop never drops Broshi back to the sand', () => {

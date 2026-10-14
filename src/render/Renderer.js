@@ -430,7 +430,7 @@ export class Renderer {
     // The inhabited shore: near sea over the bottom third, with Midio's
     // ship, Broshi on the beach and Midasus in the sky. Nominal stage space
     // on the fixed-ground transform, so it shakes and rolls with the land.
-    if (biomeManager && biomeManager.inhabitedShore) {
+    if (biomeManager && biomeManager.inhabitedShore && biomeManager._pass?.('inhabited-shore') !== false) {
       this.inhabitedShoreDraws++;
       // Heard time, like the rest of the world, so latency compensation
       // keeps the residents (and Broshi's kick hop) on the audible beat.
