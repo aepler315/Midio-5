@@ -35,3 +35,25 @@ test('local swarms still gather at musical peaks at full and reduced quality',()
  }
  actors.dispose();
 });
+
+test('off-axis terrain zoom preserves the prescribed cast size in screen pixels',()=>{
+ const shared=actorUniforms(THREE), actors=new ActorsGL(THREE,shared);
+ const camera=new THREE.PerspectiveCamera(35,16/9,1,100000);
+ camera.position.set(0,1000,0);camera.lookAt(0,1000,-10000);camera.updateMatrixWorld();
+ const route={kind:'air',points:[[0,1000,-5000],[100,1000,-5000]],lengths:[100],total:100};
+ const p={actors,uniforms:shared,actorRoutes:Object.fromEntries(ACTOR_IDS.map(id=>[id,route])),data:null,scenes:{far:new THREE.Scene()}};
+ const scene={THREE,camera,_tileAt:()=>null};
+ const cast={presence:1,...Object.fromEntries(ACTOR_IDS.map(id=>[id,{peak:1,glow:1,travel:1}]))};
+ const sizes=()=>{
+  RangeScene.prototype._setActors.call(scene,p,{actors:cast,timeMs:20000,qualityLevel:0,light:{night01:1}});
+  return ACTOR_IDS.map(id=>{
+   const u=actors.uniforms[id], center=u.uCenter.value.clone();
+   const edge=center.clone().addScaledVector(u.uUp.value,u.uMpp.value);
+   return edge.project(camera).y-center.project(camera).y;
+  });
+ };
+ try {
+  const before=sizes();camera.setViewOffset(1280,720,512,144,512,288);
+  sizes().forEach((size,i)=>assert.ok(Math.abs(size-before[i])<1e-9,'lanterns and motes keep their authored pixel scale'));
+ } finally {actors.dispose();}
+});

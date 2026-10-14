@@ -5,6 +5,8 @@ import { RangeAssetError } from './RangeAssets.js';
 import { MIRROR_LIFT } from './WaterMirror.js';
 import { ACTOR_GLSL, WAKE_GLSL, actorUniforms } from './ActorsGL.js';
 import { STORM_GLSL } from './RangeStorm.js';
+import { MATERIAL_DETAIL_DOMAIN_GLSL } from './MaterialDetailDomain.js';
+export { materialDetailPosition } from './MaterialDetailDomain.js';
 // Range v2 production terrain material (GLSL3 via the local Three.js
 // bundle). Task 8 ships the neutral-material pilot: real geometry, the
 // surface texture's full-grid normals, the frame's resolved celestial light
@@ -404,6 +406,7 @@ export const SCENE_FRAG = /* glsl */`
     float a = hash12(i), b = hash12(i + vec2(1.0, 0.0)), c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
   }
+  ${MATERIAL_DETAIL_DOMAIN_GLSL}
   // Triplanar sample of a data texture (RG normal, B, A height) around the
   // geometric normal; returns the world-space normal offset in .xyz via
   // whiteout blending and the blended B/A in .ba of the second output.
@@ -497,10 +500,12 @@ export const SCENE_FRAG = /* glsl */`
       albedo = mix(vec3(0.34), vec3(0.24), clamp(curv * 3.0, 0.0, 1.0));
       if (water) albedo = vec3(0.10, 0.13, 0.16);
     } else {
-      // Macro rock detail everywhere (two rotated scales break tiling); the
-      // near CC0 scan fades in only where a texel can still be resolved.
-      Tri macro = triplanarRib(tRock, vWorld, n, sRock, 0.0, 0.35);
-      Tri macro2 = triplanarRib(tRock, vWorld, n, sRock * 0.37, 1.1, 0.5);
+      // Macro rock detail everywhere: vary tile phase continuously so the
+      // two rotated scales do not stamp a recurring pattern on broad faces.
+      vec3 detailPosition = materialDetailPosition(vWorld);
+      // The near CC0 scan fades in only where a texel can still be resolved.
+      Tri macro = triplanarRib(tRock, detailPosition, n, sRock, 0.0, 0.35);
+      Tri macro2 = triplanarRib(tRock, detailPosition, n, sRock * 0.37, 1.1, 0.5);
       float nearFade = 1.0 - smoothstep(600.0, 2200.0, dist);
       // Skipped where it cannot contribute (nearFade 0): three fetches saved
       // on every distant pixel, the result identical.
@@ -588,8 +593,8 @@ export const SCENE_FRAG = /* glsl */`
       farCrownNormal = normalize(mix(normalize(towardEyeHorizontal * .6 + vec3(0.0, .5, 0.0)),dotNormal,dotCrownWeight));
       // Two snow scales at unrelated sizes and angles: a single 60 m tile
       // repeats visibly as a grid across a wide snowy flat.
-      Tri sn = triplanar(tSnow, vWorld, n, sSnow, 0.7);
-      Tri sn2 = triplanar(tSnow, vWorld, n, sSnow * 3.7, 2.1);
+      Tri sn = triplanar(tSnow, detailPosition, n, sSnow, 0.7);
+      Tri sn2 = triplanar(tSnow, detailPosition, n, sSnow * 3.7, 2.1);
       sn.h = mix(sn.h, sn2.h, 0.5);
       sn.dn = mix(sn.dn, sn2.dn, 0.5);
       vec3 snowCol = mix(pSnowShade, pSnow, 0.7 + 0.3 * sn.h);

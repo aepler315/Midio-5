@@ -588,6 +588,14 @@ export class RangePresentation {
     const to = this._choiceFor(name(blend.to) ?? name(blend.from));
     const now = Date.now();
     const wanted = [...new Map([from, to].map((c) => c?.view).filter(Boolean).map((v) => [v.id, v])).values()];
+    // Reservations below must be able to evict a completed section's view.
+    // Otherwise an unready replacement returns before pinView below, leaving
+    // the previous frame's pins through every budget retry. Keep both travel
+    // sides, including an outgoing side still finishing its late-join fade.
+    const hold = this._handoff, join = this._incomingJoin, tNow = Number(mgr.tSec);
+    const fading = !!join && join.id === hold?.incoming.id && tNow >= join.tSec && tNow - join.tSec < ARRIVAL_SEC;
+    const retained = fading && wanted.some(v => v.id === hold.incoming.id) ? [hold.outgoing.id] : [];
+    this.scene.pinView?.([...wanted.map(v => v.id), ...retained], [TRAVEL_SCRATCH_KEY]);
     for (const v of wanted) this._prepare(v, now);
     // What this frame would draw but cannot yet (export settles these).
     this._wants = wanted;
@@ -631,10 +639,6 @@ export class RangePresentation {
     // keeps the A/B handoff (seam fully across, B at its fade) until the fade
     // completes, instead of replacing A in one frame.
     let holding = false;
-    const hold = this._handoff;
-    const join = this._incomingJoin;
-    const tNow = Number(inputs.sim.biomes.tSec);
-    const fading = !!join && join.id === hold?.incoming.id && tNow >= join.tSec && tNow - join.tSec < ARRIVAL_SEC;
     if (!incoming && hold && fading && view.id === hold.incoming.id && hold.outgoing.id !== view.id
       && !this.failures.has(hold.outgoing.id) && this.scene.isReady(hold.outgoing.id)) {
       incoming = view;

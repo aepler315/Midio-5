@@ -416,6 +416,23 @@ function evictingScene(cap) {
   return s;
 }
 
+test('a completed section releases the old view before admitting its replacement under a one-view budget', async () => {
+  const scene = evictingScene(1);
+  const p = presentationWith(scene, { catalog: { ...catalog, views: views4 } });
+  p.setSong({ terrain: song4(), generation: 1 });
+  await p.whenReady();
+  p.setFrameInputs(inputs('RAINFOREST'));
+  assert.equal(p.beginScenic(), true);
+  p.deferred.set('v1', 0); // The prefetch refusal's cooldown has elapsed.
+  p.setFrameInputs(inputs('CONIFER'));
+  p.beginScenic();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  p.setFrameInputs(inputs('CONIFER'));
+  assert.equal(p.beginScenic(), true, 'the previous section must not remain pinned while its replacement waits');
+  assert.equal(p.snapshot().viewId, 'v1');
+  assert.equal(p.deferred.size, 0);
+});
+
 test('export: settling a travel keeps the side already prepared while the other is built', async () => {
   const scene = evictingScene(2);
   const makeCanvas = (w, h) => ({ width: w, height: h, getContext: () => anyCtx() });
