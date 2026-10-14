@@ -58,7 +58,10 @@ export async function fingerprintBufferOffThread(buffer, {
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) { onAbort(); return; }
     const prepare = async () => {
-      const inputs = await fingerprintInputsAsync(buffer, { signal: cancellation.signal });
+      const inputs = await fingerprintInputsAsync(buffer, {
+        signal: cancellation.signal,
+        forTransfer: typeof Worker === 'function' && typeof URL === 'function',
+      });
       if (settled) return;
       worker = startWorker();
       if (!worker) {

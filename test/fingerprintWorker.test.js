@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Worker as NativeWorker } from 'node:worker_threads';
 import { fingerprintBufferOffThread } from '../src/audio/FingerprintWorkerClient.js';
 import { fingerprintBuffer, fingerprintSignals } from '../src/audio/SongFingerprint.js';
 
@@ -143,5 +144,74 @@ test('fingerprint deadline also bounds cooperative preparation before worker cre
   await fixture(async workers => {
     await assert.rejects(bounded(fingerprintBufferOffThread(recording(44100, 8), { deadlineMs: 1 })), { name: 'TimeoutError' });
     assert.equal(workers.length, 0);
+  });
+});
+
+// Unlike the lifecycle mocks above, this bridge performs the native transfer
+// list. A successful fingerprint must not consume the decoded input channels.
+for (const mode of ['success', 'error after transfer', 'abort after transfer']) {
+  test(`already-8k fingerprint preserves input ownership on native ${mode}`, async () => {
+    const original = globalThis.Worker, workers = [], terminations = [];
+    const controller = new AbortController();
+    const buffer = recording(8000), channels = [0, 1].map(c => buffer.getChannelData(c));
+    const expected = fingerprintBuffer(buffer);
+    const before = channels.map(c => ({ length: c.length, byteLength: c.byteLength, value: c[123] }));
+    const bridge = `
+      const { parentPort, workerData } = require('node:worker_threads');
+      globalThis.self = { postMessage(data, transfer) { parentPort.postMessage(data, transfer); } };
+      import(workerData.module).then(() => parentPort.on('message', data => self.onmessage({ data })));
+    `;
+    globalThis.Worker = class {
+      constructor(module) {
+        this.native = new NativeWorker(bridge, { eval: true, workerData: { module: module.href } });
+        this.native.on('message', data => this.onmessage?.({ data }));
+        this.native.on('error', error => this.onerror?.(error));
+        this.terminations = 0;
+        workers.push(this);
+      }
+      postMessage(data, transfer) {
+        this.aliases = data.signals.map((signal, i) => signal.buffer === channels[i].buffer);
+        this.native.postMessage(data, transfer);
+        if (mode === 'error after transfer') queueMicrotask(() => this.onerror?.({ preventDefault() {} }));
+        if (mode === 'abort after transfer') controller.abort();
+      }
+      terminate() { this.terminations++; terminations.push(this.native.terminate()); }
+    };
+    try {
+      const pending = fingerprintBufferOffThread(buffer, { signal: controller.signal, deadlineMs: 5000 });
+      if (mode === 'success') assert.deepEqual(await pending, expected);
+      else await assert.rejects(pending, error => mode.startsWith('abort') ? error.name === 'AbortError' : error.name !== 'AbortError');
+      assert.equal(workers.length, 1);
+      cleaned(workers[0]);
+      channels.forEach((channel, i) => {
+        assert.equal(channel.length, before[i].length, 'input sample count survives worker transfer');
+        assert.equal(channel.byteLength, before[i].byteLength, 'input buffer survives worker transfer');
+        assert.equal(channel[123], before[i].value, 'input samples remain readable');
+      });
+      assert.deepEqual(workers[0].aliases, [false, false], 'only privately owned signal buffers transfer');
+    } finally {
+      globalThis.Worker = original;
+      await Promise.all(terminations);
+    }
+  });
+}
+
+test('already-8k private signal preparation can abort before worker construction', async () => {
+  await fixture(async workers => {
+    const controller = new AbortController();
+    const pending = fingerprintBufferOffThread(recording(8000, 8), { signal: controller.signal });
+    setTimeout(() => controller.abort(), 0);
+    await assert.rejects(bounded(pending), { name: 'AbortError' });
+    assert.equal(workers.length, 0);
+  });
+});
+
+test('already-8k private signal copy is covered by the preparation deadline', async () => {
+  await fixture(async workers => {
+    const buffer = recording(8000, 8);
+    const before = [0, 1].map(c => buffer.getChannelData(c).byteLength);
+    await assert.rejects(bounded(fingerprintBufferOffThread(buffer, { deadlineMs: 1 })), { name: 'TimeoutError' });
+    assert.equal(workers.length, 0);
+    assert.deepEqual([0, 1].map(c => buffer.getChannelData(c).byteLength), before);
   });
 });

@@ -233,15 +233,30 @@ export function fingerprintInputs(buffer) {
 
 /** Preparation yields during resampling and signal measurements so a replaced
  * selection can cancel before a worker is created. Summation order is shared
- * with the synchronous path to preserve fingerprint bytes and cache identity. */
-export function fingerprintInputsAsync(buffer, { signal = null } = {}) {
-  return exhaustCooperatively(fingerprintInputSteps(buffer), signal);
+ * with the synchronous path to preserve fingerprint bytes and cache identity.
+ * forTransfer privately copies only a resampled signal that aliases input. */
+export function fingerprintInputsAsync(buffer, { signal = null, forTransfer = false } = {}) {
+  return exhaustCooperatively(fingerprintInputSteps(buffer, forTransfer), signal);
 }
 
-function* fingerprintInputSteps(buffer) {
+function* fingerprintInputSteps(buffer, forTransfer = false) {
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
   const signals = [];
-  for (const channel of channels) signals.push(yield* resampleSteps(channel, buffer.sampleRate, FP_RATE));
+  for (const channel of channels) {
+    let sampled = yield* resampleSteps(channel, buffer.sampleRate, FP_RATE);
+    // Already-8k input is returned unchanged by resampling. A worker may
+    // transfer only its private signals, never the decoded audio channels.
+    // Chunk this exceptional copy so preparation remains abortable/bounded.
+    if (forTransfer && sampled.buffer === channel.buffer) {
+      const owned = new Float32Array(sampled.length);
+      for (let i = 0; i < sampled.length; i += 8192) {
+        owned.set(sampled.subarray(i, Math.min(i + 8192, sampled.length)), i);
+        yield;
+      }
+      sampled = owned;
+    }
+    signals.push(sampled);
+  }
   // Matching tolerates gain/phase changes; cached analysis does not (absolute
   // silence thresholds and stereo width differ). Carry those inputs separately.
   const channelRms = [];
