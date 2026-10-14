@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as cache from '../src/audio/AnalysisCache.js';
 import { createAudioSelection } from '../src/audio/AudioSelection.js';
-import { normalizeSourceMetadata, mergeSourceIdentity } from '../src/audio/SourceMetadata.js';
-import { resolveIdentity } from '../src/lyrics/SongIdentity.js';
+import { normalizeSourceMetadata } from '../src/audio/SourceMetadata.js';
+import * as sessionIdentity from '../src/audio/AudioSessionIdentity.js';
 import { fingerprintBuffer } from '../src/audio/SongFingerprint.js';
 import { GrooveFingerprint } from '../src/sim/GrooveFingerprint.js';
 import { ensureRidgeMusicSession, upgradeRidgeMusicSession } from '../src/world/RidgeMotionHistory.js';
@@ -19,7 +19,7 @@ import {
 // Execute the real upload orchestrator with browser/audio boundaries replaced.
 // Analysis/cache identity remain real; no browser is needed to test ownership.
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-const loadSource = main.slice(main.indexOf('async function resolveAudioIdentity('), main.indexOf('\nfunction handleFile('));
+const loadSource = main.slice(main.indexOf('async function resolveLyricsForAudio('), main.indexOf('\nfunction handleFile('));
 const element = () => ({ classList: { add() {}, remove() {} }, textContent: '' });
 function recording(hz = 440) {
   const samples = Float32Array.from({ length: 16000 }, (_, i) => Math.sin(i * hz * Math.PI / 4000) * (0.4 + 0.1 * Math.sin(i / 100)));
@@ -36,7 +36,7 @@ function harness() {
     readBulkExportFromUrl: () => null, rangeListening: false, fullAnalysisPending: null, adoptFullAnalysisLive() {},
     AUDIO_LOAD_LIMITS, accumulateDecodedAudioBytes, accumulateDecodedByteLength, decodedAudioByteLength,
     accumulateEncodedAudioBytes, audioAbortError, validateAudioFiles, validateDecodedAudioBuffer, validateDecodedByteLength,
-    AbortController, audioSelections: createAudioSelection(), normalizeSourceMetadata, mergeSourceIdentity, resolveIdentity,
+    AbortController, audioSelections: createAudioSelection(), normalizeSourceMetadata, ...sessionIdentity,
     cancelUrlLoad() {}, buildLyricSections: () => null,
     loadGen: 0, groove: new GrooveFingerprint(), lyricsDisabled: true,
     console, bootAudio: async () => {}, showProgress() {},

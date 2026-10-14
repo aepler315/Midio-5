@@ -8,7 +8,7 @@ import { synthesizeEnergyCurves } from './core/EnergyCurvesSynth.js';
 import { buildDemoSong } from './core/DemoSong.js';
 import { audioToTimeline } from './audio/AudioAdapter.js';
 import {
-  OPENING_SECONDS, adoptFullAnalysis, asOpening, buildAudioOverview, sliceAudioBuffer, useOpeningAnalysis,
+  OPENING_SECONDS, asOpening, buildAudioOverview, sliceAudioBuffer, useOpeningAnalysis,
 } from './audio/OpeningAnalysis.js';
 import {
   AUDIO_LOAD_LIMITS, accumulateDecodedAudioBytes, accumulateDecodedByteLength,
@@ -75,7 +75,6 @@ import {
 import { cssVarMap } from './render/spectral.js';
 import { resolveDurationMs } from './core/SongDuration.js';
 import { formatSeed, parseSeed, resolveSongSeed } from './utils/seed.js';
-import { resolveIdentity } from './lyrics/SongIdentity.js';
 import { groundLyrics, hasUsableLyrics } from './lyrics/LyricGrounding.js';
 import { fetchLyricsCached } from './lyrics/LyricsClient.js';
 import { toBlocks, labelBlocks } from './lyrics/LyricStructure.js';
@@ -110,7 +109,10 @@ import { attachRangeZoomInput } from './ui/RangeZoomInput.js';
 import { MusicLibrary } from './library/MusicLibrary.js';
 import { LibraryPanel } from './ui/LibraryPanel.js';
 import { createAudioSelection } from './audio/AudioSelection.js';
-import { normalizeSourceMetadata, mergeSourceIdentity } from './audio/SourceMetadata.js';
+import { normalizeSourceMetadata } from './audio/SourceMetadata.js';
+import {
+  resolveAudioIdentity, sessionSongName, adoptAudioSessionAnalysis, adoptAudioSessionLyrics,
+} from './audio/AudioSessionIdentity.js';
 import { PlexSource } from './net/PlexSource.js';
 import { PlexLibraryPanel } from './ui/PlexLibraryPanel.js';
 import { recentlyPlayed, displayTitle, displayArtist, untaggedTracks } from './library/TrackIndex.js';
@@ -2331,20 +2333,6 @@ function promptForLyrics(identity, durationSec) {
   });
 }
 
-/** Local identity resolves independently of optional network work. Embedded
- * tags and filename fallback are merged below the authoritative source. */
-async function resolveAudioIdentity(file, durationSec, { signal = null, sourceMetadata = null } = {}) {
-  let identity = { title: null, artist: null, album: null, durationSec, source: 'none', confidence: 0 };
-  try {
-    const tagBuffer = await file.arrayBuffer();
-    if (signal?.aborted) return identity;
-    identity = resolveIdentity(sourceMetadata ? '' : (file.name || ''), tagBuffer, durationSec);
-  } catch (err) {
-    console.warn('[lyrics] identity resolution failed, continuing without it', err);
-  }
-  return mergeSourceIdentity({ sourceMetadata, tagIdentity: identity, durationSec });
-}
-
 async function resolveLyricsForAudio(identity, durationSec, vocalStem = null, { prompt = false, signal = null } = {}) {
   try {
     let lyricResult = null;
@@ -2627,11 +2615,7 @@ async function loadAudioFiles(files, { selection = null, sourceMetadata = null, 
         upgradeRidgeMusicSession(opened, full,
           running && sim && lastTimelineData === opened && !bulkExportArmed ? sim.heardTimeMs : null,
           `load-${myGen}:final`);
-        const sourceTrack = opened.sourceTrack;
-        const lyricIdentity = opened.lyricIdentity;
-        const { lyricSession, lyricSections, syncedLyrics, sourceFileName } = opened;
-        adoptFullAnalysis(opened, full);
-        Object.assign(opened, { sourceTrack, lyricIdentity, lyricSession, lyricSections, syncedLyrics, sourceFileName });
+        adoptAudioSessionAnalysis(opened, full);
         if (fullAnalysisPending === wholeSong) fullAnalysisPending = null;
         adoptFullAnalysisLive(opened);
         return opened;
@@ -2657,21 +2641,11 @@ async function loadAudioFiles(files, { selection = null, sourceMetadata = null, 
     // show must not wait on a disk write, and a failed one costs only a
     // re-analysis later. Lyrics are deliberately NOT in the bundle -- they
     // are fetched per play and the preference can change between plays.
-    const lyricsReady = lyricsPromise.then(({ identity: lyricIdentity, lyricSections, syncedLyrics }) => {
-      if (!canUpdatePrepared()) return null;
-      data.lyricIdentity = lyricIdentity;
-      // Preference can change while a provider request is in flight.
-      if (!lyricsDisabled && (lyricSections?.length || syncedLyrics?.length)) {
-        data.lyricSections = lyricSections;
-        data.syncedLyrics = syncedLyrics;
-        const live = sim && lastTimelineData === data;
-        const admission = Object.freeze({ generation: myGen,
-          revision: data.lyricSession.admissions.length + 1,
-          heardTimeMs: live ? Math.max(0, sim.heardTimeMs || 0) : 0,
-          lyricSections, syncedLyrics });
-        data.lyricSession.admissions.push(admission);
-        if (live) sim.biomes.adoptLyrics(admission);
-      }
+    const lyricsReady = lyricsPromise.then((result) => {
+      if (!adoptAudioSessionLyrics(data, result, {
+        canUpdatePrepared, generation: myGen, lyricsDisabled, sim, activeData: lastTimelineData,
+      })) return null;
+      const lyricIdentity = result.identity;
       // Cached once the whole song is in (the key may only be known then,
       // too): an opening would be restored next time as if it were the song.
       Promise.resolve(wholeSong).then(() => {
@@ -2706,7 +2680,7 @@ async function loadAudioFiles(files, { selection = null, sourceMetadata = null, 
     // stacking the synth's pseudo-onset voicing on top is the unwanted
     // synthetic hi-hat/click layer, so the timeline synth stays silent here.
     muteTimelineSynth = true;
-    lastSongName = data.sourceTrack?.title || data.lyricIdentity?.title || selectedFiles[0].name || 'song';
+    lastSongName = sessionSongName(data, selectedFiles[0].name);
     lastAudioBuffer = audioBuffer;
     fontRecommender?.clear(); // the recording is its own sound source
     loadAudioFiles._preparedData = data;
@@ -4071,10 +4045,6 @@ btLatencyInputEl?.addEventListener('keydown', (e) => {
 });
 updateBtLatencyBtnUI();
 
-function currentSongName(data = lastTimelineData) {
-  return data?.sourceTrack?.title || data?.lyricIdentity?.title || data?.sourceFileName || lastSongName || 'song';
-}
-
 function onSongComplete() {
   running = false;
   hudEl.classList.add('hidden');
@@ -4084,7 +4054,7 @@ function onSongComplete() {
 
   lastSongSeed = sim.songSeed;
   if (completeSongNameEl) {
-    const name = currentSongName().replace(/\.[a-z0-9]+$/i, '');
+    const name = sessionSongName(lastTimelineData, lastSongName).replace(/\.[a-z0-9]+$/i, '');
     completeSongNameEl.textContent = name;
   }
   if (completeSeedEl) completeSeedEl.textContent = formatSeed(sim.songSeed);
@@ -4630,7 +4600,7 @@ function finishRecording() {
   captureClock.release(audioEngine?.nowMs || 0);
   // Finalization may finish after another song has been selected.
   const recordingData = lastTimelineData;
-  const recordingName = currentSongName(recordingData);
+  const recordingName = sessionSongName(recordingData, lastSongName);
   recorder.stop().then((result) => {
     syncRecordUI();
     if (!result) {

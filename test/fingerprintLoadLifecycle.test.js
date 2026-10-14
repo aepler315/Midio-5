@@ -6,8 +6,8 @@ import * as cache from '../src/audio/AnalysisCache.js';
 import * as limits from '../src/audio/loadLimits.js';
 import * as opening from '../src/audio/OpeningAnalysis.js';
 import { createAudioSelection } from '../src/audio/AudioSelection.js';
-import { normalizeSourceMetadata, mergeSourceIdentity } from '../src/audio/SourceMetadata.js';
-import { resolveIdentity } from '../src/lyrics/SongIdentity.js';
+import { normalizeSourceMetadata } from '../src/audio/SourceMetadata.js';
+import * as sessionIdentity from '../src/audio/AudioSessionIdentity.js';
 import { fingerprintBuffer, fingerprintSignals } from '../src/audio/SongFingerprint.js';
 import { fingerprintBufferOffThread } from '../src/audio/FingerprintWorkerClient.js';
 import { GrooveFingerprint } from '../src/sim/GrooveFingerprint.js';
@@ -18,11 +18,11 @@ import { ensureRidgeMusicSession, upgradeRidgeMusicSession } from '../src/world/
 // signal/catch/adoption/cache-publication call sites, rather than a model.
 const fixtureSource = readFileSync(new URL('./audioLoadLifecycle.test.js', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-const loadSource = main.slice(main.indexOf('async function resolveAudioIdentity('), main.indexOf('\nfunction handleFile('));
+const loadSource = main.slice(main.indexOf('async function resolveLyricsForAudio('), main.indexOf('\nfunction handleFile('));
 const { harness } = vm.runInNewContext(fixtureSource.slice(fixtureSource.indexOf('const element ='),
   fixtureSource.indexOf('\ntest(')) + '\n({ harness })', {
   vm, assert, cache, opening, ...limits, loadSource, fingerprintBuffer, GrooveFingerprint,
-  createAudioSelection, normalizeSourceMetadata, mergeSourceIdentity, resolveIdentity,
+  createAudioSelection, normalizeSourceMetadata, sessionIdentity,
   ensureRidgeMusicSession, upgradeRidgeMusicSession, AbortController, console,
 });
 
