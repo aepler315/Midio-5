@@ -94,7 +94,7 @@ try {
       await card.focus(); await card.press('Enter');
     }
     await h.page.waitForFunction(() => window.__SMW && window.__SMW !== window.__entryPreviousOwner
-      && window.__SMW.sim.timeMs > 250 && document.getElementById('loader').classList.contains('hidden'));
+      && window.__SMW.sim?.timeMs > 250 && document.getElementById('loader').classList.contains('hidden'));
     assert.equal(await h.page.locator('#worldSelect').isVisible(), false);
   }
   async function sample(h) {

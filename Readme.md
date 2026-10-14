@@ -7,7 +7,7 @@ and structure drive the scenery. **Play a sample** starts the authored song
 *Proof*, performed live by the built-in synth.
 
 The default experience is **The Range**, with no world chooser. Add
-[`?worlds=all`](?worlds=all) to explore the eight registered landscape styles
+`?worlds=all` to explore the eight registered landscape styles
 and their shared quiet/peak previews. The current landscapes have no
 performer cast.
 
@@ -51,8 +51,9 @@ song**, summed for playback and analysis. Use descriptive names such as
 `bass.wav`, `piano.wav`, `lead.wav`, and `vocals.wav` to help assign
 musical parts. They should share a common start time. This is not a playlist.
 
-Dropping a new recording during playback replaces the current song after
-the new recording has been prepared. **Stop** returns to the upload screen.
+Selecting or dropping a new recording stops current playback while it loads.
+URL and library downloads keep playing the current song until the download
+hands off to the loader. **Stop** returns to the upload screen.
 
 The current page accepts local recordings, a music folder, URL loads and
 the live sample. MIDI uploads, paired MIDI/audio playback and song-search
