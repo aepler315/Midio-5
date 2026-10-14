@@ -14,14 +14,80 @@
 // by construction rather than hoped for, and the whole queue runs at that
 // pace in the background while the player browses.
 //
-// Everything that decides anything is pure and exported; `fetchFn`, the
-// clock and the sleep are all injected, so the ranking can be tested against
+// The matching rules are pure and exported; `fetchFn`, the clock and the
+// sleep are injected, so matching and request pacing can be tested against
 // fixtures without a network or a wall clock.
 
 import { stripSearchNoise } from '../lyrics/SongIdentity.js';
 
 const BASE = 'https://musicbrainz.org/ws/2/recording';
 const FETCH_TIMEOUT_MS = 6000;
+const defaultNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+const canceled = Symbol('canceled request');
+// All ordinary queues and direct lookups share one scheduler per origin.
+// An injected clock defines a separate clock domain; reuse its function to
+// share admission across injected queues without coupling unrelated tests.
+const requestSchedulers = new WeakMap();
+
+function defaultSleep(ms, signal) {
+  return new Promise(resolve => {
+    if (signal?.aborted) { resolve(); return; }
+    const finish = () => { signal?.removeEventListener?.('abort', abort); resolve(); };
+    const timer = setTimeout(finish, ms);
+    const abort = () => { clearTimeout(timer); finish(); };
+    signal?.addEventListener?.('abort', abort, { once: true });
+  });
+}
+
+/** Wake promptly on cancellation even when an injected sleeper cannot be
+ *  canceled. Its eventual resolution cannot admit stale work. */
+function waitUnlessCanceled(promise, signal) {
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener?.('abort', abort);
+      resolve(value);
+    };
+    const abort = () => finish(canceled);
+    Promise.resolve(promise).then(finish, abort);
+    signal?.addEventListener?.('abort', abort, { once: true });
+    if (signal?.aborted) abort();
+  });
+}
+
+async function admitRequest(url, start, { signal, now, sleep, minIntervalMs }) {
+  let origins = requestSchedulers.get(now);
+  if (!origins) { origins = new Map(); requestSchedulers.set(now, origins); }
+  const origin = new URL(url).origin;
+  let state = origins.get(origin);
+  if (!state) {
+    state = { tail: Promise.resolve(), lastStartMs: -Infinity, intervalMs: 0 };
+    origins.set(origin, state);
+  }
+  const interval = Number.isFinite(minIntervalMs) ? Math.max(0, minIntervalMs) : MIN_INTERVAL_MS;
+  const admitted = state.tail.then(async () => {
+    if (signal?.aborted) return null;
+    const floor = Math.max(interval, state.intervalMs);
+    let wait = state.lastStartMs + floor - now();
+    while (wait > 0) {
+      if (await waitUnlessCanceled(sleep(wait, signal), signal) === canceled) return null;
+      if (signal?.aborted) return null;
+      wait = state.lastStartMs + floor - now();
+    }
+    if (signal?.aborted) return null;
+    // Release the admission turn when fetch STARTS, not when it finishes.
+    // Canceled turns never advance lastStartMs or reserve an extra slot.
+    return { result: start(() => {
+      state.lastStartMs = now();
+      state.intervalMs = interval;
+    }) };
+  });
+  state.tail = admitted.then(() => {}, () => {});
+  const reservation = await waitUnlessCanceled(admitted, signal);
+  return reservation && reservation !== canceled ? reservation.result : null;
+}
 
 /** MusicBrainz's published anonymous rate. */
 export const MIN_INTERVAL_MS = 1100;
@@ -186,20 +252,30 @@ export function pickBest(recordings, { title = null, durationSec = null } = {}) 
   };
 }
 
-async function fetchJson(fetchFn, url) {
+async function fetchJson(fetchFn, url, timing) {
+  return admitRequest(url, admitted => requestJson(fetchFn, url, timing.signal, admitted), timing);
+}
+
+async function requestJson(fetchFn, url, signal, admitted) {
+  if (signal?.aborted) return null;
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS) : null;
+  const abort = () => controller?.abort();
+  signal?.addEventListener?.('abort', abort, { once: true });
   try {
-    const res = await fetchFn(url, {
+    const options = {
       headers: { Accept: 'application/json' },
-      ...(controller ? { signal: controller.signal } : {}),
-    });
+      ...((controller || signal) ? { signal: controller?.signal || signal } : {}),
+    };
+    admitted();
+    const res = await fetchFn(url, options);
     if (!res?.ok) return null;
     return await res.json();
   } catch {
     return null;
   } finally {
     if (timer) clearTimeout(timer);
+    signal?.removeEventListener?.('abort', abort);
   }
 }
 
@@ -211,13 +287,18 @@ async function fetchJson(fetchFn, url) {
  * put the wrong half on each side is the common way a filename lies, and
  * dropping the artist constraint is the cheapest way to survive it.
  */
-export async function lookupTags({ artist = null, title = null, durationSec = null } = {}, fetchFn = (typeof fetch !== 'undefined' ? fetch : null)) {
-  if (!fetchFn || !title) return null;
+export async function lookupTags(
+  { artist = null, title = null, durationSec = null } = {},
+  fetchFn = (typeof fetch !== 'undefined' ? fetch : null),
+  { signal = null, now = defaultNow, sleep = defaultSleep, minIntervalMs = MIN_INTERVAL_MS } = {},
+) {
+  if (!fetchFn || !title || signal?.aborted) return null;
   for (const attempt of artist ? [{ artist, title }, { artist: null, title }] : [{ artist: null, title }]) {
     const query = buildRecordingQuery({ ...attempt, durationSec });
     if (!query) continue;
     const url = `${BASE}?query=${encodeURIComponent(query)}&fmt=json&limit=5`;
-    const json = await fetchJson(fetchFn, url);
+    const json = await fetchJson(fetchFn, url, { signal, now, sleep, minIntervalMs });
+    if (signal?.aborted) return null;
     const picked = pickBest(json?.recordings, { title, durationSec });
     if (picked) return picked;
   }
@@ -235,12 +316,10 @@ export async function lookupTags({ artist = null, title = null, durationSec = nu
 export function createTagQueue({
   fetchFn = (typeof fetch !== 'undefined' ? fetch : null),
   minIntervalMs = MIN_INTERVAL_MS,
-  now = () => Date.now(),
-  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  now = defaultNow,
+  sleep = defaultSleep,
   lookup = lookupTags,
 } = {}) {
-  let lastStartMs = -Infinity;
-
   return {
     /**
      * Tag `tracks` one at a time, calling `onResult(track, patch)` after
@@ -254,15 +333,13 @@ export function createTagQueue({
       let tagged = 0;
       for (let i = 0; i < list.length; i++) {
         if (signal?.aborted) break;
-        const wait = lastStartMs + minIntervalMs - now();
-        if (wait > 0) await sleep(wait);
-        if (signal?.aborted) break;
-        lastStartMs = now();
         const track = list[i];
         const patch = await lookup(
           { artist: track.artist, title: track.title || track.name, durationSec: track.durationSec },
           fetchFn,
+          { signal, minIntervalMs, now, sleep },
         );
+        if (signal?.aborted) break;
         if (patch) tagged++;
         onResult?.(track, patch);
         onProgress?.(i + 1, list.length, tagged);
