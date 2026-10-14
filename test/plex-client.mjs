@@ -16,4 +16,27 @@ test('hostile-keys-never-requested',async t=>{const {pms,client}=await fixture(t
 test('startup-rejects-video-section',async t=>{const {pms}=await fixture(t);const client=createPlexClient(readPlexConfig({...env(pms.baseUrl),PLEX_MUSIC_SECTION_IDS:'3'}));await assert.rejects(client.discover(),/section/i);});
 test('operator-probe-is-redacted-and-checks-original-eligibility',async t=>{const {pms}=await fixture(t);const {spawn}=await import('node:child_process');const child=spawn(process.execPath,['tools/plex-probe.mjs'],{env:{...process.env,...env(pms.baseUrl)},cwd:new URL('..',import.meta.url)});let stdout='',stderr='';child.stdout.on('data',chunk=>stdout+=chunk);child.stderr.on('data',chunk=>stderr+=chunk);const exit=await new Promise(resolve=>child.on('close',resolve));assert.equal(exit,0,stderr);const report=JSON.parse(stdout);assert.equal(report.originalDownload.eligible,true);assert.equal(report.artwork.available,true);for(const secret of ['fixture-secret','C:','fixture-machine-private',pms.baseUrl])assert.ok(!(stdout+stderr).includes(secret),secret);assert.ok(pms.requests.some(x=>x.query.download==='1'));});
 test('private-client-refuses-token-and-arbitrary-query-fields',async t=>{const {pms,client}=await fixture(t);for(const query of [{'X-Plex-Token':'leak'},{url:'http://evil.invalid/'},{'__proto__':null,token:'leak'}])await assert.rejects(client.getJson('/library/metadata/30',{query}));assert.equal(pms.requests.length,0);});
-test('aborted-metadata-subscriber-releases-capacity',async t=>{let closed=false;const {pms,client}=await fixture(t,{overrides:{'/library/metadata/30':(_req,res)=>{res.write('{');res.on('close',()=>{closed=true;});}}},{maxMetadataRequests:1});const controller=new AbortController();const first=client.getJson('/library/metadata/30',{signal:controller.signal});await new Promise(r=>setTimeout(r,10));controller.abort();await assert.rejects(first);await new Promise(r=>setTimeout(r,10));assert.equal(closed,true);assert.ok((await client.getJson('/library/metadata/31')).MediaContainer.Metadata.length);assert.equal(pms.requests.length,2);});
+test('aborted-metadata-subscriber-releases-capacity', { timeout: 5000 }, async t => {
+  let closed = false, markStarted, markClosed;
+  const started = new Promise(resolve => { markStarted = resolve; });
+  const connectionClosed = new Promise(resolve => { markClosed = resolve; });
+  const { pms, client } = await fixture(t, { overrides: {
+    '/library/metadata/30': (_req, res) => {
+      res.on('close', () => { closed = true; markClosed(); });
+      res.write('{');
+      markStarted();
+    },
+  } }, { maxMetadataRequests: 1 });
+  const controller = new AbortController();
+  t.after(() => controller.abort());
+  const first = client.getJson('/library/metadata/30', { signal: controller.signal });
+  // Abort an actually admitted upstream body, not a request that may still
+  // be waiting for the event loop after an arbitrary ten-millisecond sleep.
+  await Promise.race([started, first.then(() => assert.fail('metadata ended before abort'))]);
+  controller.abort();
+  await assert.rejects(first);
+  await connectionClosed;
+  assert.equal(closed, true);
+  assert.ok((await client.getJson('/library/metadata/31')).MediaContainer.Metadata.length);
+  assert.equal(pms.requests.length, 2);
+});
