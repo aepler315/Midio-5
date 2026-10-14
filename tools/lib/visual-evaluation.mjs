@@ -217,6 +217,7 @@ export function compareReports(before, after) {
     same(a.frames.map(f => f.timeMs), expected, 'missing baseline captures');
     same(b.frames.map(f => f.timeMs), expected, 'missing candidate captures');
     same(a.frames.map(f => f.actualTimeMs), b.frames.map(f => f.actualTimeMs), `${a.id} actual time`);
+    same(a.frames.map(f => f.seed), b.frames.map(f => f.seed), `${a.id} actual song seed`);
     if (provenance === 'verified') same(a.frames.map(f => f.accessibility), b.frames.map(f => f.accessibility), `${a.id} effective accessibility`);
     a.frames.forEach((f, n) => frames.push({ songId: a.id, timeMs: f.timeMs, before: f.png, after: b.frames[n].png,
       identical: f.sha256 === b.frames[n].sha256, difference: imageDifference(f.thumbnail, b.frames[n].thumbnail) }));

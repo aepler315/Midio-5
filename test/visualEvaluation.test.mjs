@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as evaluationBrowser from '../tools/lib/visual-evaluation-browser.mjs';
 import { normalizeManifest, captureSchedule, compareReports, imageDifference, differingFrames } from '../tools/lib/visual-evaluation.mjs';
 
 const manifest = (song = {}) => ({ version: 1, songs: [{ id: 'song', fixture: 'contrast', ...song }] });
@@ -32,6 +33,20 @@ const report = () => ({ version: 1, status: 'passed', browser: 'chromium-1',
   source: { commit: 'a'.repeat(40), digest: 'a'.repeat(64), hashes: { 'index.html': 'a'.repeat(64), 'src/main.js': 'b'.repeat(64) }, changedDuringRun: false }, environment: { gl: 'software', vendor: 'test', deviceMemory: 8, dpr: 1 },
   settings: { width: 640, height: 360, seed: 315, quality: 0, view: 'teton-jackson-lake', biome: 'CONIFER', fps: 12, mode: 'sparse', intervalMs: 10000 }, songs: [{ id: 'a', audioSha256: 'a'.repeat(64), durationMs: 4000,
     schedule: [{ timeMs: 1000, save: true }], frames: [{ timeMs: 1000, actualTimeMs: 1000, png: 'x.png', sha256: 'b'.repeat(64), thumbnail: [0, 0, 0, 255] }] }] });
+test('visual capture validates construction and song seeds independently', () => {
+  assert.equal(typeof evaluationBrowser.validateEvaluationSeeds, 'function');
+  assert.doesNotThrow(() => evaluationBrowser.validateEvaluationSeeds({ constructionSeed: 315, seed: 1300355259 }, { seed: 315 }));
+  assert.throws(() => evaluationBrowser.validateEvaluationSeeds({ constructionSeed: 9, seed: 1300355259 }, { seed: 315 }));
+  for (const seed of [undefined, NaN, -1, 0x100000000]) {
+    assert.throws(() => evaluationBrowser.validateEvaluationSeeds({ constructionSeed: 315, seed }, { seed: 315 }));
+  }
+});
+test('visual comparison rejects differing actual song seeds', () => {
+  const a = report(), b = report();
+  a.songs[0].frames[0].seed = 1300355259;
+  b.songs[0].frames[0].seed = 315;
+  assert.throws(() => compareReports(a, b), /incompatible.*song seed/i);
+});
 test('comparison rejects missing evidence and mismatched inputs, settings and browser', () => {
   for (const change of [r => { r.status = 'failed'; }, r => { r.browser = 'other'; },
     r => { r.settings.seed = 9; }, r => { r.songs[0].audioSha256 = 'c'.repeat(64); },

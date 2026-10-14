@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { seedBrowserConstruction, installSeedReceiver } from './landscape-browser.mjs';
 
+export function validateEvaluationSeeds(info, settings) {
+  assert.equal(info.constructionSeed, settings.seed, 'construction seed did not match the pinned seed');
+  assert.ok(Number.isInteger(info.seed) && info.seed >= 0 && info.seed <= 0xffffffff, 'invalid song-derived seed');
+}
+
 // Uses the real upload/analysis and existing export APIs. No synthetic control
 // bus is substituted for the decoded audio.
 export async function openEvaluationSong(browser, { url, audioPath, settings, diagnostics }) {
@@ -64,12 +69,12 @@ export async function openEvaluationSong(browser, { url, audioPath, settings, di
       }
       const gl = window.__SMW.sim.biomes.rangePresentation?.scene?.renderer?.getContext();
       const debug = gl?.getExtension('WEBGL_debug_renderer_info');
-      return { durationMs: window.__SMW.durationMs, seed: window.__SMW.songSeed,
+      return { durationMs: window.__SMW.durationMs, seed: window.__SMW.songSeed, constructionSeed: window.__landscapeConstructionSeed,
         environment: { gl: gl ? gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL || gl.RENDERER) : null,
           vendor: gl ? gl.getParameter(debug?.UNMASKED_VENDOR_WEBGL || gl.VENDOR) : null,
           deviceMemory: navigator.deviceMemory ?? null, dpr: devicePixelRatio } };
     }, settings);
-    assert.equal(info.seed, settings.seed, 'song seed did not match the pinned seed');
+    validateEvaluationSeeds(info, settings);
     return { context, page, ...info };
   } catch (err) { await context.close(); throw err; }
 }

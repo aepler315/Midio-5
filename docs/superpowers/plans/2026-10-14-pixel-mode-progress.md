@@ -1,0 +1,22 @@
+# Pixel mode implementation progress
+
+Starting revision: `8832fd651dd0fc56208455c3496bcbef631bd38e` (the handoff's inspected revision). The working tree was clean; Node is 24.19.0. PR #454 is already present. Implement in the task-owned checkout; preserve its ownership, landscape-only, accessibility, cadence and shader fixes.
+
+The supplied handoff's Design D1–D7 is the specification. Execute P00–P08 inline, without a new planning or approval cycle. Captures and logs live under ignored `.smoke/pixel-mode/`; no generated evidence enters git.
+
+## Decisions and evidence
+
+- Interface review: one resolved grid feeds display, layout, capture and export; world resolution happens before frame start; caption/effect resources use the same policy; Selective owns one admitted original-RGB mask; v1 retains Classic/Ordered. No interface conflict found.
+- Range material edits require an observed v2 detail problem. Without such evidence, P06 concludes with no shader change.
+- Browser evidence uses the focused matrix in `test/fixtures/visual-evaluation-pixel.json`. Baseline/candidate comparisons retain unchanged v1 requests; new settings require separately labeled runs.
+- The execution skill's cloud package does not expose its ledger scripts. Track task starts, verification and commits directly in the ignored ledger instead.
+
+- P00 baseline: production Range v2, Chromium 151.0.7922.173/SwiftShader, DPR 1, 1280×720 output, Classic, q0. `baseline-caption/` passes at contrast-opening 4.5 s; names are very small and the attribution raster is largely unreadable. The separate 1.5 s opening frame has no caption yet. Audio SHA-256 `bb12db8491e04ca67c68eac85ce658b218951398194bc8ca11d24ae806ab347f`; construction seed 315; actual song seed 1300355259. No audio listening claim.
+- The visual harness incorrectly equated construction seed with song identity after PR #454. Failure-first tests now validate them independently and strengthen comparison to reject different actual song seeds (20/20 harness tests). Production song identity is unchanged.
+- `baseline-landscape-lake/` saved contrast 6 s, showing Bayer stipple across sky/shadows, but the longer run hit its 180-second external bound (exit 137). It is partial evidence, not a successful motion run; inland, continuous and Natural controls were not reached. Do not repeat the stalled matrix.
+- Initial palette/placement baseline: 42/42 tests pass.
+
+## Tasks
+
+- P00: complete.
+- P01: in progress. P02–P08: pending.
