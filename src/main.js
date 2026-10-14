@@ -38,7 +38,8 @@ import {
   openAudioUrl, UrlAudioError, fetchAudioAsFile, classifyUrl,
 } from './net/UrlAudioSource.js';
 import { RecalibrationOverlay } from './ui/RecalibrationOverlay.js';
-import { rangeCaptionFor, sceneCaptionFor, CAPTION_DELAY_MS } from './ui/RangeCaption.js';
+import { rangeCaptionFor, sceneCaptionFor, captionAt, CAPTION_DELAY_MS } from './ui/RangeCaption.js';
+import { setCaptionDetails } from './ui/PixelCaption.js';
 import { realBiomeByName, ecoregionOfRange } from './world/RealBiomes.js';
 import { travelMs } from './world/BiomeSchedule.js';
 import { noteRangeShown } from './world/terrain/RangeHistory.js';
@@ -1725,6 +1726,11 @@ function applyRangeCaptions(timelineData, exportMode) {
   if (!exportMode) {
     for (const r of shown) if (r?.id) noteRangeShown(r.id);
   }
+  syncCaptionDetails();
+}
+function syncCaptionDetails() {
+  const caption = sim?.biomes?.world?.kind === 'alpine' ? captionAt(sim.rangeCaptions || sim.rangeCaption, sim.timeMs)?.caption : null;
+  setCaptionDetails(document.getElementById('rangeCaptionDetails'), caption || null);
 }
 
 function startTimeline(timelineData, extra = {}) {
@@ -3314,6 +3320,7 @@ function frame(tRaf) {
   try {
     const result = renderer.draw(sim, alpha);
     presented = !!result?.presented;
+    syncCaptionDetails();
     if (!presented) throw new Error(`Presentation failed: ${result?.reason || 'no completed frame'}`);
   } catch (err) {
     // One bad frame must not kill the whole run (canvas NaN colors used to

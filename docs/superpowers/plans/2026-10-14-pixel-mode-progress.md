@@ -20,4 +20,6 @@ The supplied handoff's Design D1–D7 is the specification. Execute P00–P08 in
 
 - P00: complete.
 - P01: complete. Shared frozen Classic grid/policy reaches Canvas and Range before drawing. Allocation, governor width and integer CSS use it; obsolete working surfaces release when output becomes grid-sized. Identical frame context retains capture/generation; existing backing-reset invalidation remains. Focused suite: 68/68 pass.
-- P02: in progress. P03–P08: pending.
+- P02: complete. 5×7 glyph bodies, integral placement, six-line/54-pixel pages and full accessible details. Required names and attribution wrap without shrinking; Unicode fallback is explicit `[U+XXXX]`, while details retain the original spelling. Natural keeps its painter. 27/27 caption/composition tests pass; completed-export regression also passes.
+- Caption retain decision: contrast-opening at 4.5 s, `candidate-caption/` and matched `caption-comparison/`. The exported Classic raster now has clearly legible names and attribution; scenery outside the block is preserved in this inspected still. No continuous/listening/decoded-video acceptance claim.
+- P03: in progress. P04–P08: pending.

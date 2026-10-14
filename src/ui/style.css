@@ -3092,6 +3092,8 @@ html, body {
 }
 .displayRow { flex-wrap: wrap; }
 .displayRow select { min-width: 6em; }
+#rangeCaptionDetails { position: relative; }
+#rangeCaptionDetails p { position: absolute; right: 0; width: min(28em, 80vw); max-height: 60vh; overflow: auto; white-space: pre-line; padding: 12px; background: #111a25; color: #f2f0f8; border: 1px solid #647080; border-radius: 8px; }
 
 #displaySettingsDialog { color: inherit; background: #111a25; border: 1px solid #647080; border-radius: 12px; max-width: min(90vw, 680px); }
 #displaySettingsDialog::backdrop { background: #0009; }

@@ -10,7 +10,11 @@ import { stepExportClock } from '../src/render/BulkExport.js';
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const source = main.slice(main.indexOf('function renderExportFrame('), main.indexOf('/** Rebuild the current song at an exact frame size'));
 function harness(budgetBytes) {
-  const canvas = { width: 800, height: 480, getContext: () => ({}) };
+  const surface = (width, height) => {
+    const ctx = { setTransform() {}, fillRect() {}, drawImage() {} };
+    return { width, height, getContext: () => ctx, ownerDocument: { createElement: () => surface(0, 0) } };
+  };
+  const canvas = surface(800, 480);
   const residency = new GraphicsResidency({ budgetBytes });
   let draws = 0, disposed = 0;
   const renderer = createPresentingRenderer({ canvas, residency,
@@ -37,6 +41,16 @@ test('export caller rejects denied presentation and aborts the session before re
   assert.equal(h.residency.usedBytes, 0);
   assert.equal(h.renderer.getCaptureSource(), null);
   assert.throws(() => h.context.renderExportFrame(500), /not armed/i);
+});
+test('completed pixel export returns its fixed output dimensions and capture', () => {
+  const h = harness(1000000);
+  const frame = h.context.renderExportFrame(250);
+  assert.equal(frame.presented, true);
+  assert.equal(frame.width, 800); assert.equal(frame.height, 480);
+  assert.equal(h.renderer.getCaptureSource().width, 320);
+  assert.equal(h.draws, 1);
+  h.renderer.dispose();
+  assert.equal(h.residency.usedBytes, 0);
 });
 
 test('bulk push rejects an unsuccessful presentation before any canvas read or encoder POST', async () => {

@@ -12,6 +12,7 @@ import { easeHueDeg } from './stellar.js';
 import { MIDIO_IDENTITY_HUE, REWARD_HUE } from './ColorLaw.js';
 import { ComposerStrip } from './ComposerStrip.js';
 import { drawRangeCaption } from '../ui/RangeCaption.js';
+import { drawPixelCaption } from '../ui/PixelCaption.js';
 import { GOLD_AFTERIMAGE_LIFE_MS } from '../sim/MidioPerformer.js';
 import { clamp01 } from '../utils/math.js';
 import { capFlashAlpha, flashCompositeOp } from '../ui/Accessibility.js';
@@ -549,7 +550,12 @@ export class Renderer {
       const captionStage = this._captionStageView || (this._captionStageView = { width: nominalW, height: nominalH });
       captionStage.width = nominalW;
       captionStage.height = nominalH;
-      try { drawRangeCaption(ctx, captionStage, sim.rangeCaptions || sim.rangeCaption, sim.timeMs); }
+      try {
+        if (this.pixelPolicy?.active) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          this.pixelCaptionLayout = drawPixelCaption(ctx, sim.rangeCaptions || sim.rangeCaption, sim.timeMs, { grid: this.pixelPolicy.grid });
+        } else drawRangeCaption(ctx, captionStage, sim.rangeCaptions || sim.rangeCaption, sim.timeMs);
+      }
       catch (err) { console.warn('[range caption]', err); }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
