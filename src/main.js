@@ -1950,6 +1950,7 @@ function startTimeline(timelineData, extra = {}) {
       visualLeadMs: captureMode ? 0 : VISUAL_LEAD_MS,
       lyricSections: timelineData.lyricSections || null,
       syncedLyrics: timelineData.syncedLyrics || null,
+      lyricSession: timelineData.lyricSession || null,
       // SSM structure read (StructureAnalyzer), audio path only. Null on
       // MIDI/demo/free-time, where BiomeManager keeps its own band-energy
       // novelty schedule.
@@ -2459,28 +2460,21 @@ function promptForLyrics(identity, durationSec) {
   });
 }
 
-/** Best-effort identity + lyrics resolution for a dropped audio file.
- *  Reads ID3 tags straight off `file` (Blob.arrayBuffer() always hands
- *  back a FRESH ArrayBuffer on every call -- unlike an AudioContext-decoded
- *  buffer, it's never detached by decoding happening elsewhere).
- *
- *  `opts.prompt` (default false on the load path): the old 15s Find/Skip
- *  modal made audio drops look dead after analysis finished. Silent mode
- *  auto-fetches when identity is strong and otherwise continues with
- *  null lyrics -- every downstream consumer already no-ops on that.
- *  Never throws. `vocalStem` ({name, buffer}), when given, is only
- *  ever consulted by buildLyricSections, and only when the lyrics that come
- *  back are plain-only -- see its doc comment for the StemAlign gate. */
-async function resolveLyricsForAudio(file, durationSec, vocalStem = null, { prompt = false, signal = null, sourceMetadata = null } = {}) {
+/** Local identity resolves independently of optional network work. Embedded
+ * tags and filename fallback are merged below the authoritative source. */
+async function resolveAudioIdentity(file, durationSec, { signal = null, sourceMetadata = null } = {}) {
   let identity = { title: null, artist: null, album: null, durationSec, source: 'none', confidence: 0 };
   try {
     const tagBuffer = await file.arrayBuffer();
-    if (signal?.aborted) return { identity, lyricSections: null, syncedLyrics: null };
+    if (signal?.aborted) return identity;
     identity = resolveIdentity(sourceMetadata ? '' : (file.name || ''), tagBuffer, durationSec);
   } catch (err) {
     console.warn('[lyrics] identity resolution failed, continuing without it', err);
   }
-  identity = mergeSourceIdentity({ sourceMetadata, tagIdentity: identity, durationSec });
+  return mergeSourceIdentity({ sourceMetadata, tagIdentity: identity, durationSec });
+}
+
+async function resolveLyricsForAudio(identity, durationSec, vocalStem = null, { prompt = false, signal = null } = {}) {
   try {
     let lyricResult = null;
     if (prompt) {
@@ -2648,7 +2642,8 @@ async function loadAudioFiles(files, { selection = null, sourceMetadata = null, 
     // lyrics that come back have no per-line timestamps of their own.
     const vocalStem = isStemDrop ? decoded.find((d) => isVocalStemName(d.name)) : null;
     // Identity always resolves; the "No lyrics" preference skips lyric work.
-    const lyricsPromise = resolveLyricsForAudio(selectedFiles[0], audioBuffer.duration, vocalStem, { prompt: false, signal, sourceMetadata });
+    const identityReady = resolveAudioIdentity(selectedFiles[0], audioBuffer.duration, { signal, sourceMetadata });
+    const lyricsPromise = identityReady.then(identity => resolveLyricsForAudio(identity, audioBuffer.duration, vocalStem, { prompt: false, signal }));
     // Reuse only the same decoded fingerprint, stem assignments, and learned
     // rhythm settings. Different encodings may have different fingerprints.
     //
@@ -2743,7 +2738,12 @@ async function loadAudioFiles(files, { selection = null, sourceMetadata = null, 
     }
     if (isStale()) return;
     data.sourceTrack = normalizeSourceMetadata(sourceMetadata);
-    data.lyricIdentity = mergeSourceIdentity({ sourceMetadata, tagIdentity: null, durationSec: audioBuffer.duration });
+    data.lyricIdentity = await identityReady;
+    if (isStale()) return;
+    data.sourceFileName = selectedFiles[0].name || 'song';
+    data.lyricSession = { generation: myGen, admissions: [] };
+    data.lyricSections = null;
+    data.syncedLyrics = null;
     data.audioOverview = buildAudioOverview(audioBuffer);
     const opened = data;
     preparedData = data;
@@ -2755,9 +2755,9 @@ async function loadAudioFiles(files, { selection = null, sourceMetadata = null, 
           `load-${myGen}:final`);
         const sourceTrack = opened.sourceTrack;
         const lyricIdentity = opened.lyricIdentity;
+        const { lyricSession, lyricSections, syncedLyrics, sourceFileName } = opened;
         adoptFullAnalysis(opened, full);
-        opened.sourceTrack = sourceTrack;
-        opened.lyricIdentity = lyricIdentity;
+        Object.assign(opened, { sourceTrack, lyricIdentity, lyricSession, lyricSections, syncedLyrics, sourceFileName });
         if (fullAnalysisPending === wholeSong) fullAnalysisPending = null;
         adoptFullAnalysisLive(opened);
         return opened;
@@ -2786,8 +2786,18 @@ async function loadAudioFiles(files, { selection = null, sourceMetadata = null, 
     const lyricsReady = lyricsPromise.then(({ identity: lyricIdentity, lyricSections, syncedLyrics }) => {
       if (!canUpdatePrepared()) return null;
       data.lyricIdentity = lyricIdentity;
-      data.lyricSections = lyricSections;
-      data.syncedLyrics = syncedLyrics;
+      // Preference can change while a provider request is in flight.
+      if (!lyricsDisabled && (lyricSections?.length || syncedLyrics?.length)) {
+        data.lyricSections = lyricSections;
+        data.syncedLyrics = syncedLyrics;
+        const live = sim && lastTimelineData === data;
+        const admission = Object.freeze({ generation: myGen,
+          revision: data.lyricSession.admissions.length + 1,
+          heardTimeMs: live ? Math.max(0, sim.heardTimeMs || 0) : 0,
+          lyricSections, syncedLyrics });
+        data.lyricSession.admissions.push(admission);
+        if (live) sim.biomes.adoptLyrics(admission);
+      }
       // Cached once the whole song is in (the key may only be known then,
       // too): an opening would be restored next time as if it were the song.
       Promise.resolve(wholeSong).then(() => {
@@ -4284,6 +4294,10 @@ btLatencyInputEl?.addEventListener('keydown', (e) => {
 });
 updateBtLatencyBtnUI();
 
+function currentSongName(data = lastTimelineData) {
+  return data?.sourceTrack?.title || data?.lyricIdentity?.title || data?.sourceFileName || lastSongName || 'song';
+}
+
 function onSongComplete() {
   running = false;
   hudEl.classList.add('hidden');
@@ -4293,7 +4307,7 @@ function onSongComplete() {
 
   lastSongSeed = sim.songSeed;
   if (completeSongNameEl) {
-    const name = (lastSongName || 'Song').replace(/\.[a-z0-9]+$/i, '');
+    const name = currentSongName().replace(/\.[a-z0-9]+$/i, '');
     completeSongNameEl.textContent = name;
   }
   if (completeSeedEl) completeSeedEl.textContent = formatSeed(sim.songSeed);
@@ -4841,6 +4855,9 @@ function finishRecording() {
   }
   if (!recorder?.recording) return;
   captureClock.release(audioEngine?.nowMs || 0);
+  // Finalization may finish after another song has been selected.
+  const recordingData = lastTimelineData;
+  const recordingName = currentSongName(recordingData);
   recorder.stop().then((result) => {
     syncRecordUI();
     if (!result) {
@@ -4848,7 +4865,7 @@ function finishRecording() {
       return;
     }
     const fileName = exportFileName({
-      songName: lastSongName || 'song',
+      songName: recordingName,
       presetId: result.preset?.id,
       ext: result.candidate?.ext || 'mp4',
     });

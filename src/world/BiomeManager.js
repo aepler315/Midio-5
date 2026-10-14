@@ -463,7 +463,7 @@ export function drawnWeatherKindFor(worldKind, kind) {
 }
 
 export class BiomeManager {
-  constructor({ conductor, energyCurves, durationMs, canvasWidth, canvasHeight, groundY, songSeed, groundField = null, fire = null, flood = null, customBiome = null, lyricSections = null, syncedLyrics = null, structure = null, conductorSchedule = null, worldId = null, terrainProfiles = null, songTerrain = null, residency = null, chapterState = null, ridgeMusicSession = null, ridgeCasting, ridgeCalmCues }) {
+  constructor({ conductor, energyCurves, durationMs, canvasWidth, canvasHeight, groundY, songSeed, groundField = null, fire = null, flood = null, customBiome = null, lyricSections = null, syncedLyrics = null, lyricSession = null, structure = null, conductorSchedule = null, worldId = null, terrainProfiles = null, songTerrain = null, residency = null, chapterState = null, ridgeMusicSession = null, ridgeCasting, ridgeCalmCues }) {
     this.conductor = conductor;
     this.ridgeMusicSession = ridgeMusicSession || createRidgeMusicSampler({ primary: new RidgeMotionHistory({ energyCurves,
       timeline: conductor.timeline, durationMs, casting: ridgeCasting, conductorCues: ridgeCalmCues, response: getWorld(worldId || DEFAULT_WORLD_ID)?.response }) });
@@ -555,6 +555,11 @@ export class BiomeManager {
     // valence, when lyrics were found and fused into the schedule below.
     // Absent lyricSections -> currentKind stays null and every one of
     // these stays at its neutral default, forever -- a strict no-op.
+    // Session evidence is replayed at its heard-time boundary. Latest data
+    // must not leak backwards when seeking, replaying or rendering an export.
+    this._lyricSession = lyricSession;
+    this._lyricRevision = 0;
+    if (lyricSession) { lyricSections = null; syncedLyrics = null; }
     this._lyricSections = lyricSections;
     this._syncedLyrics = syncedLyrics;
     this._lyricLineCursor = 0;
@@ -991,6 +996,43 @@ export class BiomeManager {
    *  the world was being built, so they start no land swell. */
   commitLandRejoin(ms) {
     if (this._landHistory && Number.isFinite(ms)) this._landHistory = { ...this._landHistory, rejoinMs: ms };
+  }
+
+  /** Admit one owning-session revision without rebuilding geography, effects,
+   * camera, audio or transition history. The still-active line may hint once;
+   * lines already expired at admission never enter the weaver. */
+  adoptLyrics(admission, nowMs = admission?.heardTimeMs) {
+    if (!admission || admission.generation !== this._lyricSession?.generation
+      || admission.revision <= this._lyricRevision || !Number.isFinite(admission.heardTimeMs)
+      || nowMs < admission.heardTimeMs) return false;
+    const boundary = admission.heardTimeMs;
+    const fused = fuseSections(this.sections, admission.lyricSections, this.conductor.barGrid, this.durationMs);
+    // Freeze every boundary already reached, including the active section's
+    // end. Future lyric splits can refine labels without recasting chapters.
+    const committed = this.sections.filter(s => s.startMs <= boundary);
+    const throughMs = boundary > 0 ? (committed.at(-1)?.endMs || boundary) : 0;
+    this.sections = boundary > 0 ? [
+      ...committed.map(s => {
+        if (s.endMs <= boundary) return s;
+        const label = fused.find(f => f.startMs <= boundary && f.endMs > boundary);
+        if (!label) return s;
+        const { kind, kindConfidence, lyricIntensity, lyricValence, lyricConfidence, lyricText } = label;
+        return { ...s, kind, kindConfidence, lyricIntensity, lyricValence, lyricConfidence, lyricText };
+      }),
+      ...fused.filter(s => s.startMs >= throughMs),
+    ] : fused;
+    this._lyricSections = admission.lyricSections;
+    this._syncedLyrics = admission.syncedLyrics;
+    this.songSymbol = admission.syncedLyrics?.length ? dominantSymbol(admission.syncedLyrics.map(l => l.text)) : null;
+    this._lyricLineCursor = 0;
+    while (this._lyricLineCursor < (this._syncedLyrics?.length || 0)) {
+      const i = this._lyricLineCursor;
+      const deadline = this._syncedLyrics[i + 1]?.tMs ?? this._syncedLyrics[i].tMs + LYRIC_GLYPH_FALLBACK_MS;
+      if (deadline > nowMs) break;
+      this._lyricLineCursor++;
+    }
+    this._lyricRevision = admission.revision;
+    return true;
   }
 
   _buildSchedule(barGrid, energyCurves, durationMs, songSeed, lyricSections = null, structure = null, conductorSchedule = null) {
@@ -2141,6 +2183,10 @@ export class BiomeManager {
 
   update(nowMs, dtSec, energyCurves, calmLevel = 0, worldX = 0) {
     nowMs = visualNow(nowMs, this.visualLagMs);
+    for (const admission of this._lyricSession?.admissions || []) {
+      if (admission.heardTimeMs > nowMs) break;
+      this.adoptLyrics(admission, nowMs);
+    }
     const history = this._visualHistory.sample(nowMs);
     this.worldRhythm = history.rhythm;
     this._danceKickMs = history.kickMs;
@@ -2263,7 +2309,7 @@ export class BiomeManager {
         const hit = scanLine(line.text);
         if (hit) {
           const deadlineMs = nextLine ? nextLine.tMs : line.tMs + LYRIC_GLYPH_FALLBACK_MS;
-          this.weaver.hintGlyph(hit.glyphId, deadlineMs);
+          if (deadlineMs > nowMs) this.weaver.hintGlyph(hit.glyphId, deadlineMs);
         }
       }
     }

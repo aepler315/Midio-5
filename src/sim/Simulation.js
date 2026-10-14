@@ -44,7 +44,7 @@ const WORLD_SPEED_PX_S = 220;
 export class Simulation {
   constructor(conductor, paramBus, {
     bpm = 120, energyCurves = null, canvasWidth = 1280, canvasHeight = 720,
-    customBiome = null, inputOffsetMs = 0, outputLatencyMs = null, visualLeadMs = 0, lyricSections = null, syncedLyrics = null, structure = null, tonalityTimeline = null,
+    customBiome = null, inputOffsetMs = 0, outputLatencyMs = null, visualLeadMs = 0, lyricSections = null, syncedLyrics = null, lyricSession = null, structure = null, tonalityTimeline = null,
     groove = null,
     songSeed: pinnedSeed = null,
     conductorCues = null,
@@ -136,6 +136,7 @@ export class Simulation {
       customBiome: this.customBiome,
       lyricSections,
       syncedLyrics,
+      lyricSession,
       structure,
       chapterState,
       conductorSchedule: conductorCues ? conductorCues.scheduleCues : null,
