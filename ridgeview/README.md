@@ -52,6 +52,11 @@ URL parameters: `range=<id>`, `view=<0..2>`, `light`, `weather`, `style`,
 `overlay`, `quality=low|medium|high|ultra`, `labels=0`, `instant` (skip the
 dive from orbit), `at=lon,lat,height,heading,pitch[,fov]` (an exact pose).
 
+Quality preset names are case-insensitive across URL, saved preference, Engine
+construction and setters. Unsupported values (including an explicitly empty
+`quality` URL) fall back to `high`. Without a URL or saved preference, startup
+uses `medium` on small/coarse-pointer devices and `high` otherwise.
+
 ## How viewpoints are calculated
 
 `tools/compute-viewpoints.mjs` runs offline over every range in

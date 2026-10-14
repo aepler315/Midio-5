@@ -20,6 +20,12 @@ export const QUALITY = {
   ultra: { errorPx: 2.6, M: 64, S: 128, maxZ: 19, maxTiles: 950, detail: true, micro: 1, shadowSize: 4096, treeFar: 2200 },
 };
 
+/** Public preset names are case-insensitive; unsupported inputs use high. */
+export function resolveQuality(value) {
+  const name = typeof value === 'string' ? value.toLowerCase() : '';
+  return Object.hasOwn(QUALITY, name) ? name : 'high';
+}
+
 /** Dispose a tile geometry without freeing the index buffer all tiles share
  *  (three.js deletes a disposed geometry's index buffer on the GPU, which
  *  would silently break every other tile's vertex array). */
@@ -75,8 +81,8 @@ export class TerrainTiles {
   }
 
   setQuality(name) {
-    this.qualityName = name;
-    this.q = QUALITY[name] ?? QUALITY.high;
+    this.qualityName = resolveQuality(name);
+    this.q = QUALITY[this.qualityName];
     this.globals.uMicro.value = this.q.micro;
   }
 

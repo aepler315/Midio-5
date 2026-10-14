@@ -3,7 +3,7 @@
 // terrain and clouds into an HDR target, then the post pass to the screen.
 import * as THREE from 'three';
 import { DemSource } from './DemSource.js';
-import { TerrainTiles, QUALITY } from './TerrainTiles.js';
+import { TerrainTiles, QUALITY, resolveQuality } from './TerrainTiles.js';
 import { createGlobals } from './TerrainMaterial.js';
 import { Sky } from './Sky.js';
 import { Clouds } from './Clouds.js';
@@ -18,6 +18,7 @@ import { clamp, enuBasis } from '../core/geo.js';
 
 export class Engine {
   constructor(canvas, { proxy = false, quality = 'high', preserve = false } = {}) {
+    quality = resolveQuality(quality);
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({
       canvas, antialias: false, alpha: false, stencil: false, depth: true,
@@ -57,6 +58,7 @@ export class Engine {
   }
 
   setQuality(name) {
+    name = resolveQuality(name);
     this.tiles.setQuality(name);
     this.shadows.setSize(QUALITY[name].shadowSize);
     this.trees.setRange(QUALITY[name].treeFar);
