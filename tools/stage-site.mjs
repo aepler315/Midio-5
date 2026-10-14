@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { writePlexPublicConfig } from './write-plex-public-config.mjs';
 
@@ -29,6 +29,76 @@ async function canonicalPath(target) {
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
+// These paths and import references positively identify a Range-enabled tree,
+// including a partial copy with missing metadata. Check source and output.
+const RANGE_FOOTPRINT = [
+  'src/vendor/range', 'src/world/alpine/RangePresentation.js',
+  'src/world/alpine/RangeScene.js', 'src/world/terrain/sceneCatalogData.js',
+  'src/assets/range/v2',
+];
+
+async function exists(target) {
+  try { await fs.lstat(target); return true; }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+}
+
+async function hasRangeReference(directory) {
+  let entries;
+  try { entries = await fs.readdir(directory, { withFileTypes: true }); }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  for (const entry of entries) {
+    const target = path.join(directory, entry.name);
+    if (entry.isDirectory() && await hasRangeReference(target)) return true;
+    if (entry.isFile() && /\.m?js$/.test(entry.name)
+      && /vendor\/range\/|RangePresentation|sceneCatalogData/.test(await fs.readFile(target, 'utf8'))) return true;
+  }
+  return false;
+}
+
+async function hasRangeFootprint(root) {
+  for (const relative of RANGE_FOOTPRINT) if (await exists(path.join(root, relative))) return true;
+  return hasRangeReference(path.join(root, 'src'));
+}
+
+// Public renderer subset used by the Range v2 modules.
+const RANGE_RUNTIME_EXPORTS = [
+  'WebGLRenderer', 'WebGLRenderTarget', 'DepthTexture', 'Scene', 'Group',
+  'Mesh', 'InstancedMesh', 'Points', 'LineSegments', 'PerspectiveCamera',
+  'OrthographicCamera', 'BufferGeometry', 'BufferAttribute', 'InstancedBufferGeometry', 'InstancedBufferAttribute',
+  'Float32BufferAttribute', 'Uint32BufferAttribute', 'ShaderMaterial', 'RawShaderMaterial', 'MeshBasicMaterial',
+  'DataTexture', 'Texture', 'CanvasTexture', 'Color', 'Vector2',
+  'Vector3', 'Vector4', 'Matrix4', 'Matrix3', 'Quaternion',
+  'Box3', 'Sphere', 'Frustum', 'GLSL3', 'RGBAFormat',
+  'RedFormat', 'RGFormat', 'UnsignedByteType', 'FloatType', 'HalfFloatType',
+  'UnsignedIntType', 'LinearFilter', 'LinearMipmapLinearFilter', 'NearestFilter', 'RepeatWrapping',
+  'ClampToEdgeWrapping', 'MirroredRepeatWrapping', 'SRGBColorSpace', 'LinearSRGBColorSpace', 'NoColorSpace',
+  'FrontSide', 'BackSide', 'DoubleSide', 'NoBlending', 'NormalBlending',
+  'AdditiveBlending', 'CustomBlending', 'OneFactor', 'ZeroFactor', 'OneMinusSrcAlphaFactor',
+  'SrcAlphaFactor', 'AddEquation', 'LessEqualDepth', 'EqualDepth', 'AlwaysDepth',
+  'NoToneMapping', 'DynamicDrawUsage', 'REVISION',
+];
+
+function validateRuntimeMetadata(runtime) {
+  const fail = detail => { throw new Error(`unsupported Range runtime.json metadata: ${detail}`); };
+  // The committed contract is unversioned, with tool versions and file records.
+  // Unknown versioned schemas must be reviewed rather than accepted implicitly.
+  if (!runtime || typeof runtime !== 'object' || Array.isArray(runtime)
+    || Object.hasOwn(runtime, 'schema') || Object.hasOwn(runtime, 'schemaVersion')
+    || Object.hasOwn(runtime, 'version')) fail('schema');
+  for (const key of ['three', 'esbuild']) {
+    if (typeof runtime[key] !== 'string' || !/^\d+\.\d+\.\d+$/.test(runtime[key])) fail(key);
+  }
+  if (!runtime.files || typeof runtime.files !== 'object' || Array.isArray(runtime.files)) fail('files must be an object');
+  for (const name of ['three-range.module.js', 'LICENSE-three.txt']) {
+    if (!Object.hasOwn(runtime.files, name)) fail(`missing files.${name}`);
+  }
+  for (const [name, record] of Object.entries(runtime.files)) {
+    if (path.basename(name) !== name || name === '.' || name === '..' || name.includes('\\')
+      || !record || !Number.isSafeInteger(record.bytes) || record.bytes <= 0
+      || typeof record.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(record.sha256)) fail(`files.${name}`);
+  }
+}
+
 /**
  * Range v2 delivery checks on a staged tree: the local renderer bundle must
  * be exactly what tools/build-range-runtime.mjs builds from the locked
@@ -41,11 +111,26 @@ export async function verifyRangeRuntime(sourceDir, outputDir) {
   const vendor = path.join(outputDir, 'src', 'vendor', 'range');
   let runtime;
   try { runtime = JSON.parse(await fs.readFile(path.join(vendor, 'runtime.json'), 'utf8')); }
-  catch { return { checked: false }; }
+  catch (error) {
+    if (error.code === 'ENOENT' && !await hasRangeFootprint(sourceDir) && !await hasRangeFootprint(outputDir)) return { checked: false };
+    throw new Error(`Range runtime requires readable, parseable runtime.json: ${error.message}`, { cause: error });
+  }
+  validateRuntimeMetadata(runtime);
   for (const [name, want] of Object.entries(runtime.files)) {
     const buf = await fs.readFile(path.join(vendor, name));
-    if (sha256(buf) !== want.sha256) throw new Error(`staged src/vendor/range/${name} does not match runtime.json`);
+    if (buf.byteLength !== want.bytes || sha256(buf) !== want.sha256) throw new Error(`staged src/vendor/range/${name} does not match runtime.json`);
   }
+  let runtimeModule;
+  try {
+    runtimeModule = await import(`${pathToFileURL(path.join(vendor, 'three-range.module.js')).href}?stage=${randomUUID()}`);
+  } catch (error) {
+    throw new Error(`Range runtime bundle cannot be loaded for required exports: ${error.message}`, { cause: error });
+  }
+  const classNames = new Set(RANGE_RUNTIME_EXPORTS.slice(0, RANGE_RUNTIME_EXPORTS.indexOf('GLSL3')));
+  const missingExports = RANGE_RUNTIME_EXPORTS.filter(name => !Object.hasOwn(runtimeModule, name)
+    || runtimeModule[name] === undefined || (classNames.has(name) && typeof runtimeModule[name] !== 'function'));
+  if (missingExports.length) throw new Error(`Range runtime bundle is missing required exports: ${missingExports.join(', ')}`);
+
   // Rebuild the bundle from the installed Three.js and compare it with the
   // committed one. Only a checkout without dependencies skips this (it
   // cannot build); any build failure or mismatch fails staging.
@@ -65,7 +150,7 @@ export async function verifyRangeRuntime(sourceDir, outputDir) {
   // A Range-enabled build (runtime.json exists) imports the catalog in its
   // module graph: a missing catalog is a broken site, not a skipped check.
   let catalog;
-  try { ({ default: catalog } = await import(`${pathToFileURL(catalogPath).href}?stage=${Date.now()}`)); } catch (err) {
+  try { ({ default: catalog } = await import(`${pathToFileURL(catalogPath).href}?stage=${randomUUID()}`)); } catch (err) {
     throw new Error(`Range runtime is staged but its scene catalog cannot be loaded: ${err.message}`, { cause: err });
   }
   {
