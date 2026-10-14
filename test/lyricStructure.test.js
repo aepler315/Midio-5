@@ -179,16 +179,16 @@ test('labelBlocks (synced): inserts intro/instrumental/outro and honors duration
   const blocks = [
     { lines: ['first verse line', 'still verse one'], startMs: 15000, endMs: 17000 },
     { lines: ['chorus hits here'], startMs: 40000, endMs: 42000 },
-    { lines: ['closing thoughts now'], startMs: 70000, endMs: 70000 },
+    { lines: ['closing thoughts now'], startMs: 70000, endMs: 72000 },
   ];
-  const durationMs = 100000; // 30s of outro silence after the last stamp
+  const durationMs = 100000; // 28s of outro silence after the final line ends
   const sections = labelBlocks(blocks, { durationMs });
   assert.equal(sections[0].kind, 'intro', 'a >=8s lead-in before the first stamp must be an intro');
   assert.equal(sections[0].startMs, 0);
   assert.equal(sections[0].endMs, 15000);
   assert.ok(sections.some((s) => s.kind === 'instrumental'), 'a >=12s gap between blocks must read as instrumental');
   assert.equal(sections[sections.length - 1].kind, 'outro', 'the trailing silence must read as an outro');
-  assert.equal(sections[sections.length - 1].startMs, 70000);
+  assert.equal(sections[sections.length - 1].startMs, 72000);
 });
 
 test('labelBlocks: an empty block list returns an empty section list', () => {

@@ -4,10 +4,10 @@
 // boundaries snap to the beat grid and merge with/insert into the novelty
 // cuts; when lyrics are plain text only, novelty boundaries are the only
 // truth and lyric labels are order-matched onto them at low confidence.
-// Absent lyricSections is always a no-op: the exact input array comes back,
-// so every existing BiomeManager code path is unaffected when there's no
-// lyric data at all.
+// Absent lyricSections keeps the exact input array when its intervals are
+// valid. Every path independently guards the final schedule's timing.
 import { clamp01 } from '../utils/math.js';
+import { normalizeTimedSections } from './LyricStructure.js';
 
 function nearestBarMs(barGrid, tMs) {
   if (!barGrid || barGrid.length === 0) return tMs;
@@ -67,14 +67,15 @@ function withLyric(base, lyricSection) {
 /** Fuses `noveltySections` ({startMs,endMs,transition,barMs,label,profile,
  *  hueBias, ...}) with `lyricSections` (LyricStructure.labelBlocks output).
  *  Returns a new sections array; `noveltySections` itself is never
- *  mutated. Passing an empty/absent `lyricSections` returns the exact same
- *  array reference (a true no-op) -- callers can always fuse
- *  unconditionally. */
+ *  mutated. Empty/absent lyrics retain the same array reference for valid
+ *  schedules. Invalid/unknown duration returns no intervals. */
 export function fuseSections(noveltySections, lyricSections, barGrid, durationMs) {
-  if (!Array.isArray(lyricSections) || lyricSections.length === 0) return noveltySections;
-  if (!Array.isArray(noveltySections) || noveltySections.length === 0) return noveltySections;
+  if (!Array.isArray(noveltySections)) return noveltySections;
+  if (!Number.isFinite(durationMs) || durationMs <= 0) return [];
+  noveltySections = normalizeTimedSections(noveltySections, durationMs);
+  if (noveltySections.length === 0 || !Array.isArray(lyricSections) || lyricSections.length === 0) return noveltySections;
 
-  const synced = lyricSections[0].startMs !== undefined;
+  const synced = lyricSections.some((s) => s?.startMs !== undefined || s?.endMs !== undefined);
 
   if (!synced) {
     // Plain lyrics carry no timing at all -- boundaries stay exactly the
@@ -85,6 +86,13 @@ export function fuseSections(noveltySections, lyricSections, barGrid, durationMs
     return noveltySections.map((s, i) => withLyric(s, lyricSections[i] || null));
   }
 
+  lyricSections = normalizeTimedSections(lyricSections, durationMs);
+  if (lyricSections.length === 0) return noveltySections;
+  // Reject malformed, negative and out-of-song grid points before snapping;
+  // sort/dedup irregular grids so merge widths cannot be negative or NaN.
+  barGrid = Array.isArray(barGrid) ? [...new Set(barGrid.filter((bar) => Number.isFinite(bar?.ms)
+    && bar.ms >= 0 && bar.ms <= durationMs).map((bar) => bar.ms))]
+    .sort((a, b) => a - b).map((ms) => ({ ms })) : [];
   const barW = barWidthMs(barGrid);
   const boundarySet = new Map(); // snapped ms -> true (Map keeps insertion-agnostic uniqueness via key)
   for (const s of noveltySections) boundarySet.set(s.startMs, true);
@@ -92,6 +100,7 @@ export function fuseSections(noveltySections, lyricSections, barGrid, durationMs
     if (ls.startMs <= 0) continue; // the song start is always a boundary already
     if ((ls.confidence ?? 0) < LYRIC_BOUNDARY_MIN_CONFIDENCE) continue; // gate alignment: not enough evidence to insert a new cut
     const snapped = nearestBarMs(barGrid, ls.startMs);
+    if (!Number.isFinite(snapped) || snapped <= 0 || snapped >= durationMs) continue;
     const alreadyClose = [...boundarySet.keys()].some((b) => Math.abs(b - snapped) <= barW);
     if (!alreadyClose) boundarySet.set(snapped, true);
   }

@@ -17,12 +17,14 @@ const SEARCH_MAX_DURATION_DELTA_SEC = 3;
  *  (applied to every line, LRC convention: POSITIVE offset means the
  *  written stamps are late and should be shifted EARLIER). Blank/metadata
  *  lines with no timestamp are dropped; duplicate exact-tMs+text pairs
- *  are deduped. Never throws on malformed input. */
+ *  are deduped. Negative onsets are omitted: moving pre-song lines to zero
+ *  would invent their alignment. Never throws on malformed input. */
 export function parseLrc(text) {
-  if (!text) return [];
+  if (typeof text !== 'string' || !text) return [];
   let offsetMs = 0;
   const offsetMatch = text.match(/\[offset:\s*([+-]?\d+)\s*\]/i);
-  if (offsetMatch) offsetMs = parseInt(offsetMatch[1], 10) || 0;
+  if (offsetMatch) offsetMs = parseInt(offsetMatch[1], 10);
+  if (!Number.isFinite(offsetMs)) return [];
 
   const out = [];
   const lineRe = /^((?:\[\d{1,3}:\d{2}(?:\.\d{1,3})?\])+)(.*)$/;
@@ -38,14 +40,16 @@ export function parseLrc(text) {
       const minutes = parseInt(stampMatch[1], 10);
       const seconds = parseFloat(stampMatch[2]);
       const tMs = Math.round((minutes * 60 + seconds) * 1000) - offsetMs;
-      out.push({ tMs, text: lineText });
+      if (Number.isFinite(tMs) && tMs >= 0) out.push({ tMs, text: lineText });
     }
   }
   out.sort((a, b) => a.tMs - b.tMs);
   const deduped = [];
+  const seen = new Set();
   for (const line of out) {
-    const prev = deduped[deduped.length - 1];
-    if (prev && prev.tMs === line.tMs && prev.text === line.text) continue;
+    const key = JSON.stringify([line.tMs, line.text]);
+    if (seen.has(key)) continue;
+    seen.add(key);
     deduped.push(line);
   }
   return deduped;
