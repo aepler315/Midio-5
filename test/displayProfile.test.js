@@ -20,7 +20,7 @@ test('validated saved settings take precedence; malformed input has usable defau
   }
 });
 test('pixel grid and palette selection are independent of quality', () => {
-  assert.deepEqual(resolvePresentation({ ...defaults, look: 'pixel' }), { pixelated: true, grid: { width: 320, height: 180 }, paletteId: 'none', dither: .35, quality: 'auto', scaling: 'fit' });
+  assert.deepEqual(resolvePresentation({ ...defaults, look: 'pixel' }), { pixelated: true, grid: { id: 'classic', width: 320, height: 180, pixels: 57600 }, paletteId: 'none', dither: .35, quality: 'auto', scaling: 'fit' });
   assert.equal(resolvePresentation({ ...defaults, look: 'palette' }).paletteId, 'range32');
   assert.equal(resolvePresentation(defaults).grid, null);
 });

@@ -28,7 +28,7 @@ export async function verifyPixelRaster(browser, { url, out, enforce = true }) {
           for (let y = 0; y < 180; y++) for (let x = 0; x < 320; x++) {
             ctx.fillStyle = x===319||y===179 ? '#fff' : (x + y) % 2 ? '#000' : '#fff'; ctx.fillRect(x, y, 1, 1);
           }
-          const p = { pixelated: true, scaling: 'integer' };
+          const p = { pixelated: true, grid: { width: canvas.width, height: canvas.height }, scaling: 'integer' };
           new Function('canvas', 'effectivePresentation', 'bulkExportSize', 'fitPixelRect', `${layout};fitPixelLayout();`)(canvas, () => p, null, fitPixelRect);
           const rect = canvas.getBoundingClientRect(), parent = app.getBoundingClientRect();
           const center = clientToStageCoords(rect.left + rect.width / 2, rect.top + rect.height / 2, rect, 1280, 720);

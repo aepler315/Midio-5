@@ -575,7 +575,9 @@ function fitPixelLayout() {
   if (integer) {
     const box = canvas.parentElement.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
-    const fit = fitPixelRect(320, 180, box.width * dpr, box.height * dpr, 'integer', { x: box.left * dpr, y: box.top * dpr });
+    const fit = fitPixelRect(p.grid.width, p.grid.height, box.width * dpr, box.height * dpr, 'integer', { x: box.left * dpr, y: box.top * dpr });
+    canvas.style.setProperty('--pixel-grid-width', `${p.grid.width}px`);
+    canvas.style.setProperty('--pixel-grid-height', `${p.grid.height}px`);
     canvas.style.setProperty('--pixel-width', `${fit.width / dpr}px`);
     canvas.style.setProperty('--pixel-height', `${fit.height / dpr}px`);
     canvas.style.setProperty('--pixel-scale', String(fit.scale / dpr));
@@ -620,8 +622,8 @@ function fitCanvas() {
   if (bulkExportSize) {
     const { w, h } = bulkExportSize;
     if (perfGovernor) {
-      perfGovernor.targetCanvasWidth = active.pixelated ? 320 : w;
-      perfGovernor.canvasWidth = active.pixelated ? 320 : w;
+      perfGovernor.targetCanvasWidth = active.pixelated ? active.grid.width : w;
+      perfGovernor.canvasWidth = active.pixelated ? active.grid.width : w;
     }
     resizeStageCanvas(canvas, w, h);
     canvas.classList.toggle('retro', active.pixelated);
@@ -646,7 +648,7 @@ function fitCanvas() {
   // nothing. A desktop displaying the stage at or above its preset size is
   // unaffected -- this only ever reduces.
   const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
-  const fit = retro ? { w: 320, h: 180 } : adaptive
+  const fit = retro ? { w: active.grid.width, h: active.grid.height } : adaptive
     ? autoStageSize(canvas.clientWidth, canvas.clientHeight, dpr, isCoarsePointer)
     : displayLimitedSize(dims.w, dims.h, canvas.clientWidth, canvas.clientHeight, dpr);
   const scale = !retro && perfGovernor ? perfGovernor.resolutionScale(fit.h, { adaptive }) : 1;

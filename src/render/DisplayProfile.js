@@ -1,3 +1,4 @@
+import { pixelGrid } from './PixelRenderPolicy.js';
 // Versioned display preferences. Stage resolution remains in smw:stageRes.
 export const DISPLAY_PREFS_KEY = 'smw:display:v1';
 export const DEFAULT_DISPLAY_PREFS = Object.freeze({ version: 1, look: 'natural', quality: 'auto', palette: 'range32', dither: .35, scaling: 'fit' });
@@ -27,6 +28,6 @@ export function writeDisplayPrefs(storage, prefs) {
 export function resolvePresentation(prefs) {
   const p = resolveDisplayPrefs({ saved: prefs });
   const pixelated = p.look !== 'natural';
-  return { pixelated, grid: pixelated ? { width: 320, height: 180 } : null,
+  return { pixelated, grid: pixelated ? pixelGrid() : null,
     paletteId: p.look === 'palette' ? p.palette : 'none', dither: p.dither, quality: p.quality, scaling: p.scaling };
 }

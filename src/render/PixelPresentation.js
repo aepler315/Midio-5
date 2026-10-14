@@ -1,5 +1,6 @@
 import { applyPalette } from './PaletteQuantize.js';
 import { sharedResidency } from './GraphicsResidency.js';
+import { pixelGrid, PIXEL_POLICY_VERSION } from './PixelRenderPolicy.js';
 
 export function fitPixelRect(srcW, srcH, dstW, dstH, scaling = 'fit', origin = { x: 0, y: 0 }) {
   if (!(srcW > 0 && srcH > 0 && dstW > 0 && dstH > 0)) return { x: 0, y: 0, width: 0, height: 0, scale: 0 };
@@ -40,13 +41,16 @@ export class PixelPresentation {
     this._invalidateCapture();
     if (JSON.stringify(presentation) === JSON.stringify(this.presentation)) return;
     this.presentation = { ...presentation };
+    this.grid = presentation.pixelated ? pixelGrid(presentation.grid?.id) : null;
     this.generation++;
     this._securityGeneration = null;
     this.diagnostics = { requestedLook: presentation.pixelated ? (presentation.paletteId === 'none' ? 'pixel' : 'palette') : 'natural',
       effectiveLook: 'natural', paletteStatus: { applied: false, reason: null, pixels: 0 }, paletteCpuMs: 0, readbackCpuMs: 0,
+      requestedGrid: this.grid?.id ?? null, effectiveGrid: this.grid, pixelPolicyVersion: PIXEL_POLICY_VERSION,
       frame: { presented: false, generation: this.generation, reason: 'not-rendered' } };
-    if (!presentation.pixelated) this._releaseWorking();
+    if (!presentation.pixelated || this.working && (this.working.width !== this.grid.width || this.working.height !== this.grid.height)) this._releaseWorking();
   }
+  setFrameContext({ worldKind = null } = {}) { this.worldKind = worldKind; }
   _releaseWorking() {
     this._invalidateCapture();
     this.residency.release(this.key);
@@ -75,20 +79,22 @@ export class PixelPresentation {
       if (!(canvas.width > 0 && canvas.height > 0) || !outputContext || outputContext.isContextLost?.()) {
         this.failFrame('output-context'); return null;
       }
-      if (!p.pixelated || canvas.width === 320 && canvas.height === 180) {
+      const grid = this.grid;
+      if (!p.pixelated || canvas.width === grid.width && canvas.height === grid.height) {
+        if (this.working) this._releaseWorking();
         this.source = canvas;
       } else {
         // A released buffer is not usable even if a JS reference survives.
-        if (this.working && this.residency.get(this.key) !== this.working) this._releaseWorking();
+        if (this.working && (this.residency.get(this.key) !== this.working || this.working.width !== grid.width || this.working.height !== grid.height)) this._releaseWorking();
         if (!this.working) {
-          const reservation = this.residency.reserve({ key: this.key, bytes: 320 * 180 * 4, owner: 'pixel-presentation', evictable: false });
+          const reservation = this.residency.reserve({ key: this.key, bytes: grid.pixels * 4, owner: 'pixel-presentation', evictable: false });
           if (!reservation) {
             this.diagnostics.paletteStatus = { applied: false, reason: 'unavailable', pixels: 0 };
             this.failFrame('allocation-denied'); return null;
           }
           const buffer = (canvas.ownerDocument || globalThis.document).createElement('canvas');
           uncommitted = buffer;
-          buffer.width = 320; buffer.height = 180;
+          buffer.width = grid.width; buffer.height = grid.height;
           if (!buffer.getContext('2d')) throw Error('Working context unavailable');
           if (!this.residency.commit(reservation, buffer, c => { c.width = 0; c.height = 0; })) {
             buffer.width = 0; buffer.height = 0; uncommitted = null;

@@ -19,4 +19,5 @@ The supplied handoff's Design D1–D7 is the specification. Execute P00–P08 in
 ## Tasks
 
 - P00: complete.
-- P01: in progress. P02–P08: pending.
+- P01: complete. Shared frozen Classic grid/policy reaches Canvas and Range before drawing. Allocation, governor width and integer CSS use it; obsolete working surfaces release when output becomes grid-sized. Identical frame context retains capture/generation; existing backing-reset invalidation remains. Focused suite: 68/68 pass.
+- P02: in progress. P03–P08: pending.

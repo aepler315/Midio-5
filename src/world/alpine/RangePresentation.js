@@ -124,6 +124,7 @@ export class RangePresentation {
     this.exportMode = false;
     // Set by the presenting renderer each frame: a Pixel/Palette look.
     this.pixelated = false;
+    this.pixelPolicy = null;
     // Travel: the composition buffer and the incoming side's own fade-in
     // (a view that becomes ready after the travel has started).
     this._scratch = null;

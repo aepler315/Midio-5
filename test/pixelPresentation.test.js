@@ -50,6 +50,36 @@ test('adapter forwards compositor state and draws at the working resolution', ()
   assert.equal(adapter.drawCount, 1); assert.equal(adapter.getCaptureSource().pixelated, true);
   adapter.dispose();
 });
+for (const backend of ['canvas', 'webgl']) test(`pixel context reaches ${backend} scene and Range before drawing`, () => {
+  const range = {}, scene = {};
+  const inner = backend === 'canvas' ? scene : { canvasRenderer: scene };
+  inner.rangePresentation = range;
+  inner.dispose = () => {};
+  inner.draw = () => {
+    assert.equal(scene.pixelPolicy?.active, true);
+    assert.equal(scene.pixelPolicy?.minGlyphHeight, 7);
+    assert.equal(range.pixelPolicy, scene.pixelPolicy);
+    assert.equal(range.pixelated, true);
+    assert.equal(scene.pixelPolicy.heatMaxOffset, 0);
+  };
+  const adapter = createPresentingRenderer({ canvas: surface(), presentation: pixel, rendererFactory: () => inner });
+  assert.equal(adapter.draw({ reducedMotion: true, biomes: { world: { kind: 'alpine' } } }, 0).presented, true);
+  adapter.dispose();
+});
+test('identical frame context preserves a completed capture and generation', () => {
+  const owner = new PixelPresentation({ canvas: surface(), presentation: pixel });
+  assert.equal(typeof owner.setFrameContext, 'function');
+  owner.setFrameContext({ worldKind: 'alpine' });
+  owner.beginFrame(); owner.finishFrame();
+  const capture = owner.getCaptureSource(), generation = owner.generation;
+  owner.setFrameContext({ worldKind: 'alpine' });
+  assert.equal(owner.generation, generation);
+  assert.equal(owner.getCaptureSource(), capture);
+  owner.setPresentation({ ...pixel, scaling: 'integer' });
+  assert.equal(owner.getCaptureSource(), null);
+  assert.ok(owner.generation > generation);
+  owner.dispose();
+});
 test('profile and song changes release bounded working resources', () => {
   const residency = new GraphicsResidency({ budgetBytes: 1000000 });
   const baseline = residency.entries.size;
@@ -67,6 +97,17 @@ test('allocation refusal never bypasses the residency budget', () => {
   assert.equal(owner.beginFrame(), null);
   assert.equal(owner.diagnostics.paletteStatus.reason, 'unavailable');
   assert.equal(residency.entries.size, 0);
+  owner.dispose();
+});
+test('changing to a grid-sized output releases its obsolete working buffer', () => {
+  const canvas = surface(), residency = new GraphicsResidency();
+  const owner = new PixelPresentation({ canvas, presentation: pixel, residency });
+  const working = owner.beginFrame(); owner.finishFrame();
+  canvas.width = 320; canvas.height = 180;
+  assert.equal(owner.beginFrame(), canvas);
+  assert.equal(residency.usedBytes, 0);
+  assert.equal(working.width, 0);
+  assert.equal(owner.finishFrame().presented, true);
   owner.dispose();
 });
 test('persistent readback failures retry only after a presentation generation changes', () => {
