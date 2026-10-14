@@ -763,7 +763,7 @@ export class RangeScene {
           workerReservation = this.residency?.reserve({ key: workerKey, bytes: workerBytes,
             owner: 'range-tour-worker', generation: 0, evictable: false, protect: [cpu.key, mat.key] });
           if (this.residency && !workerReservation) throw new RangeAssetError('budget', 'No room for tour window worker');
-          const shared = await shareTerrainLanes(cpu.data, { residency: this.residency, protect: [cpu.key, mat.key] });
+          const shared = await shareTerrainLanes(cpu.data, { residency: this.residency, protect: [cpu.key, mat.key], signal, isCurrent: () => !stale() });
           if (stale()) throw new RangeAssetError('stale', `stale ${view.id}`);
           if (shared) this.residency?.shrink(workerKey, workerControlBytes);
           buildEntry = this._admitTerrainBuild({ ...buildOwner, workerKey }, 0);

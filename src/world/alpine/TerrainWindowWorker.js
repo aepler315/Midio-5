@@ -10,8 +10,12 @@ export function terrainLaneBytes(data, { unsharedOnly = false } = {}) {
 }
 /** Reserve the old/new lane overlap before the first SAB allocation. The
  * decoded owner keeps the surviving lane charge; this is conversion only. */
-export async function shareTerrainLanes(data, { residency = null, protect = [] } = {}) {
+export async function shareTerrainLanes(data, { residency = null, protect = [], signal = null, isCurrent = () => true } = {}) {
  if (typeof SharedArrayBuffer === 'undefined') return false;
+ const checkOwner = () => {
+  if (signal?.aborted || !isCurrent()) throw new DOMException('Terrain lane conversion cancelled after owner retirement', 'AbortError');
+ };
+ checkOwner();
  const bytes = terrainLaneBytes(data, { unsharedOnly: true });
  const reservation = residency?.reserve({ key: `range:share-lanes:${++shareSerial}`, bytes,
   owner: 'range-lane-conversion', generation: 0, evictable: false, protect });
@@ -20,6 +24,7 @@ export async function shareTerrainLanes(data, { residency = null, protect = [] }
   let count = 0;
   const sharedBackings = new Map();
   for (const tile of data.tiles.values()) {
+   checkOwner();
    for (const key of ['heightsM', 'flowBytes', 'validMask']) {
     const a = tile[key]; if (!a || a.buffer instanceof SharedArrayBuffer) continue;
     let backing = sharedBackings.get(a.buffer);
@@ -30,7 +35,10 @@ export async function shareTerrainLanes(data, { residency = null, protect = [] }
     }
     tile[key] = new a.constructor(backing, a.byteOffset, a.length);
    }
-   if (++count % 32 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+   if (++count % 32 === 0) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    checkOwner();
+   }
   }
   return true;
  } finally { residency?.releaseReservation(reservation); }

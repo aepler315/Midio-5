@@ -133,6 +133,25 @@ test('shared lane conversion preserves aliases and charges a shared backing once
   assert.equal(scene.residency.peakBytes, 32); assert.equal(scene.residency.usedBytes, 0);
 });
 
+test('WP02 shared-lane conversion stops allocating at its yield when the CPU owner retires', async () => {
+  const { scene, data, tile } = fixture();
+  data.tiles = new Map(Array.from({ length: 65 }, (_, i) => [String(i), { ...tile,
+    heightsM: new Float32Array(4), flowBytes: new Uint8Array(4), validMask: new Uint8Array(4) }]));
+  const NativeShared = globalThis.SharedArrayBuffer;
+  let allocations = 0, current = true;
+  globalThis.SharedArrayBuffer = class extends NativeShared { constructor(bytes) { super(bytes); allocations++; } };
+  try {
+    const job = shareTerrainLanes(data, { residency: scene.residency, isCurrent: () => current });
+    const before = allocations;
+    assert.equal(before, 32 * 3, 'fixture reaches the first cooperative yield');
+    assert.ok(scene.residency.usedBytes > 0, 'conversion remains charged at the yield');
+    current = false;
+    await assert.rejects(job, /cancel|retir/i);
+    assert.equal(allocations, before);
+    assert.equal(scene.residency.usedBytes, 0);
+  } finally { globalThis.SharedArrayBuffer = NativeShared; }
+});
+
 test('worker errors terminate execution before its jobs reject and release their admission', async () => {
   const { TerrainWindowWorker } = await import('../src/world/alpine/TerrainWindowWorker.js');
   const prior = globalThis.Worker; let terminated = false;
