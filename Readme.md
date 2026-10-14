@@ -12,12 +12,17 @@ step for this app.
 
 ## Run locally
 
-Use Node.js 24 (the version used in CI) and npm:
+Use Node.js 24.x (the supported root toolchain, also used in CI) and npm:
 
 ```sh
 npm ci
 npm start
 ```
+
+Root development and validation target native Node.js 24.x. Other major versions
+are outside the tested root contract; npm's engines warning is not a runtime
+preflight. Ridgeview retains its separate package contract in
+[`ridgeview/package.json`](ridgeview/package.json).
 
 Open [localhost:8080](http://localhost:8080). The server binds to
 `127.0.0.1` by default. Set `HOST=0.0.0.0` only when you intentionally need
@@ -294,6 +299,13 @@ To review whether worlds actually look good — same quiet / transition / peak
 in every world, scores hidden — see
 [world quality evaluation](docs/world-quality-evaluation.md).
 
+Terrain bake regression tests pin decoded bytes and the semantic manifest. Only
+`payload.sha256` and `payload.byteLength` vary with compression; tests still
+verify the actual emitted compressed and decoded artifact lengths and hashes.
+A second canonical-header gzip encoding must preserve decoded bytes and every
+other manifest field. Exact compressed bytes are not a default release contract;
+requiring them would need a pinned compressor/build image and a separate release
+lane. The root Playwright dependency supports browser validation.
 
 ### Current browser smoke check
 
