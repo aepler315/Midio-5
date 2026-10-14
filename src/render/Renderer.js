@@ -957,10 +957,10 @@ export class Renderer {
     // keeps its colour and light (drawn elsewhere); only the shimmer goes.
     if (sim.reducedMotion) { this._postBuffers?.release('heat'); this._heatCanvas = null; return; }
 
-    // The drop shock radiates from the performer's position; the Range has
-    // no performer, so a drop there would ripple the mountains around an
-    // empty point. Fire and ember heat still shimmer as real heat does.
-    const dropS = sim.hype && sim.biomes?.world?.kind !== 'alpine' ? dropImpactStrength(sim.timeMs, sim.hype.dropAtMs) : 0;
+    // A performer shock requires a visible performer. Landscape presentation
+    // keeps fire and ember heat, whose visible owners remain in the scene.
+    const dropS = sim.presentation?.performers && sim.hype && sim.biomes?.world?.kind !== 'alpine'
+      ? dropImpactStrength(sim.timeMs, sim.hype.dropAtMs) : 0;
     const emberFxAlpha = sim.biomes && sim.biomes.currentFxAlpha ? sim.biomes.currentFxAlpha('emberGlow') : 0;
     const ambient = heatAmbient01(!!(sim.fire && sim.fire.active), sim.fire ? sim.fire.intensity01 : 0, emberFxAlpha);
     if (dropS <= 0.02 && ambient <= 0.02) return;
