@@ -49,6 +49,9 @@ try {
     await page.route('**/pending.wav', async route => { await downloadGate; await route.fulfill({ status: 500, body: 'failed download' }).catch(() => {}); });
     try {
       await page.goto(url + '/?renderer=canvas&rangeRenderer=legacy', { waitUntil: 'domcontentloaded', timeout: 90000 });
+      // DOM readiness precedes module evaluation; uploads must wait for the
+      // actual loader listeners and the instrumented ownership entrypoints.
+      await page.waitForFunction(() => typeof window.__lyricProbe?.handleFiles === 'function', null, { timeout: 45000 });
       if (mode === 'disabled') await page.locator('#lyricGroundingBtn').evaluate(e => e.click());
       const buffer = wav(mode === 'untagged' ? '' : 'Tagged Audit Title', mode === 'long' ? 36 : 12);
       if (delayed) {
