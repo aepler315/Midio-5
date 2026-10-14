@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { bakeTerrain } from '../tools/lib/terrain-bake.mjs';
 import { prepareTerrainAssets, loadTerrainPackage, RangeAssetError } from '../src/world/alpine/RangeAssets.js';
 import { GraphicsResidency, MiB } from '../src/render/GraphicsResidency.js';
+import { RangeScene } from '../src/world/alpine/RangeScene.js';
 
 const W = 129;
 const heightsM = new Float32Array(W * W).map((_, i) => 1000 + 300 * Math.sin((i % W) / 17) * Math.cos(Math.floor(i / W) / 23));
@@ -28,6 +29,36 @@ function server(overrides = {}) {
   return { fetchImpl, log };
 }
 const ledger = (mb = 64) => new GraphicsResidency({ budgetBytes: mb * MiB });
+
+test('WP01 owned terrain stays charged until preparation releases it after generation cancellation', async () => {
+  const r = ledger(), owner = {};
+  const cpu = await prepareTerrainAssets(view, { baseUrl: base, residency: r, generation: 9, fetchImpl: server().fetchImpl, owner });
+  const bytes = r.usedBytes;
+  r.cancelGeneration(9);
+  assert.equal(r.has(cpu.key), true, 'executing consumers still own decoded lanes');
+  assert.equal(r.usedBytes, bytes);
+  assert.equal(owner.retired, false);
+  owner.release();
+  assert.equal(r.usedBytes, 0);
+});
+
+test('WP01 explicit scene release retires only its CPU owner, preserving a second consumer', async () => {
+  const r = ledger(), first = { holderKey: 'gpu:first' }, other = {};
+  const options = { baseUrl: base, residency: r, fetchImpl: server().fetchImpl };
+  const cpu = await prepareTerrainAssets(view, { ...options, owner: first });
+  await prepareTerrainAssets(view, { ...options, owner: other });
+  const p = { cpuKey: cpu.key, gpuKey: first.holderKey, cpuOwner: first };
+  const scene = Object.assign(Object.create(RangeScene.prototype), { residency: r, prepared: new Map([[view.id, p]]) });
+  scene._disposePrepared = () => {};
+  scene._releaseMaterial = () => {};
+  r.commit(r.reserve({ key: p.gpuKey, bytes: 40 }), p, value => scene._retire(view.id, value));
+  scene.release(view.id);
+  assert.equal(r.has(cpu.key), true);
+  assert.equal(other.retired, false);
+  assert.equal(cpu.owners.size, 1);
+  other.release();
+  assert.equal(r.usedBytes, 0);
+});
 
 test('a valid package prepares, commits once and is reused', async () => {
   const r = ledger();

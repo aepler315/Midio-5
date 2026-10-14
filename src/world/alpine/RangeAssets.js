@@ -151,7 +151,7 @@ export async function prepareTerrainAssets(view, {
   baseUrl, residency, generation = 0, signal = null, isCurrent = () => true, fetchImpl, owner = null,
 } = {}) {
   const key = `range:terrain-cpu:${view.id}`;
-  const stale = () => signal?.aborted || !isCurrent(generation);
+  const stale = () => signal?.aborted || residency?.cancelled.has(generation) || !isCurrent(generation);
   if (stale()) throw new RangeAssetError('stale', `stale generation ${generation} for ${view.id}`);
   const live = residency?.get(key);
   if (live) return retainTerrain(live, residency, owner);
@@ -169,7 +169,9 @@ export async function prepareTerrainAssets(view, {
   if (!shape.ok) throw new RangeAssetError('manifest', `manifest rejected: ${shape.errors.slice(0, 3).join('; ')}`);
   if (manifest.viewId !== view.id) throw new RangeAssetError('manifest', `manifest is for ${manifest.viewId}, not ${view.id}`);
   const reservation = residency
-    ? residency.reserve({ key, bytes: terrainCpuBytes(manifest), owner: 'range-terrain-cpu', generation })
+    // A scene owner releases its exact charge after executing consumers have
+    // stopped. Canceling a song cannot erase their still-owned shared lanes.
+    ? residency.reserve({ key, bytes: terrainCpuBytes(manifest), owner: 'range-terrain-cpu', generation: owner ? 0 : generation })
     : null;
   if (residency && !reservation) throw new RangeAssetError('budget', `no room for ${view.id} terrain`);
   try {

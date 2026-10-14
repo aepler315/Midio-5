@@ -600,15 +600,21 @@ export class RangeScene {
       forest = createForest(this.THREE, raw.placed, p.uniforms, { forestDebug: this.forestDebug });
       const window = this._tourWindowResource(p, index, geos, forest, entry.key, false, entry.reservation);
       window.detail = raw.plan;
+      // Promise fulfillment is not cache adoption. Keep this exact resource
+      // protected until the cache accepts it or disposes the rejected result.
+      window.adopt = () => {
+        if (!entry.reservation) return true;
+        const owned = this.residency.entries.get(entry.key);
+        if (owned?.id !== entry.reservation.id || this.residency.cancelled.has(p.generation)) return false;
+        this.residency.retag(entry.key, p.generation);
+        owned.evictable = true;
+        return true;
+      };
       // Raw placement/group arrays leave scope after construction. CPU
       // BufferAttributes and uploads are the retained two-copy charge.
       raw.placed = null;
       this.residency?.shrink(entry.key, bytes);
       if (entry.reservation && !this.residency.commit(entry.reservation, window, w => w.destroy())) throw new RangeAssetError('stale', 'Tour window cancelled');
-      if (entry.reservation) {
-        this.residency.retag(entry.key, p.generation);
-        this.residency.entries.get(entry.key).evictable = true;
-      }
       transferred = true;
       p.lastWindowBytes = bytes;
       return window;
@@ -712,19 +718,25 @@ export class RangeScene {
     if (this.contextLost) return Promise.reject(new RangeAssetError('context-lost', `GPU context lost; ${view.id} waits for restore`));
     const epoch = this.contextEpoch;
     const job = (async () => {
+      let windowWorker = null;
       const cpuOwner = { holderKey: `range:terrain-gpu:${view.id}:${this.budget}`,
-        onRetire: () => { if (res) this.residency?.releaseReservation(res); } };
+        onRetire: () => {
+          windowWorker?.dispose();
+          if (res) this.residency?.releaseReservation(res);
+        } };
       let mat = null, res = null, published = false;
       const cpu = await prepareTerrainAssets(view, { baseUrl, residency: this.residency, generation, signal, isCurrent, owner: cpuOwner });
       let surface, geos, material, depthMaterial, ownershipMaterials = null, horizon = null, forest, stageGL, featureMaterial, actors;
-      let windowWorker = null, initialWindow = null, workerKey = null, windowReservation = null, buildEntry = null, workerReservation = null;
+      let initialWindow = null, workerKey = null, windowReservation = null, buildEntry = null, workerReservation = null;
       const featureGeometries = {};
       // This preparation's hold on its material pack (see _acquireMaterial).
       const materialOwner = { viewId: view.id, holderKey: `range:terrain-gpu:${view.id}:${this.budget}` };
       const stale = () => {
         if (this.contextEpoch !== epoch) throw new RangeAssetError('context-lost', `GPU context changed while preparing ${view.id}`);
-        return signal?.aborted || cpuOwner.retired || !isCurrent(generation);
+        return signal?.aborted || cpuOwner.retired || this.residency?.cancelled.has(generation) || !isCurrent(generation);
       };
+      const abortPreparation = () => windowWorker?.dispose();
+      signal?.addEventListener('abort', abortPreparation, { once: true });
       try {
         if (stale()) throw new RangeAssetError('stale', `stale ${view.id}`);
         const THREE = this.THREE;
@@ -987,6 +999,8 @@ export class RangeScene {
           this.residency?.releaseReservation(buildEntry?.reservation);
         }
         throw err;
+      } finally {
+        signal?.removeEventListener('abort', abortPreparation);
       }
     })();
     this.pending.set(view.id, { generation, job });
@@ -1243,7 +1257,8 @@ export class RangeScene {
     if (!p) return;
     this.prepared.delete(viewId);
     this.residency?.release(p.gpuKey); // disposes via the committed dispose
-    this.residency?.release(p.cpuKey);
+    if (p.cpuOwner) p.cpuOwner.release();
+    else this.residency?.release(p.cpuKey);
     if (!this.residency) this._disposePrepared(p);
     this._releaseMaterial(viewId, p.materialOwner || null);
   }

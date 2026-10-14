@@ -5,6 +5,7 @@ import { RangeScene } from '../src/world/alpine/RangeScene.js';
 import { GraphicsResidency } from '../src/render/GraphicsResidency.js';
 import { shareTerrainLanes } from '../src/world/alpine/TerrainWindowWorker.js';
 import { buildTerrainGeometry } from '../src/world/alpine/TerrainMesh.js';
+import { TourWindowCache } from '../src/world/alpine/TerrainWindow.js';
 
 function fixture(budgetBytes = 1e9) {
   const tile = { id: '0', ix: 0, iz: 0, samples: 2, stride: 1, visible: true, band: 'far', minY: 100, maxY: 100,
@@ -48,6 +49,40 @@ test('window ownership shrinks from build peak to retained buffers and releases 
   assert.ok(admitted > scene.residency.usedBytes);
   assert.equal(scene.residency.snapshot().byOwner['range-tour-window'].count, 1);
   window.dispose(); assert.equal(scene.residency.usedBytes, 0);
+});
+
+test('WP02 completed window stays protected across the actual cache Promise adoption boundary', async () => {
+  const { scene, p } = fixture();
+  p.windowWorker = { build: async () => raw(p.data) };
+  p.windowCache = new TourWindowCache({ build: index => scene._buildTourWindow(p, index) });
+  p.windowCache.current = 1;
+  let resource, pressure;
+  const create = scene._tourWindowResource.bind(scene);
+  scene._tourWindowResource = (...args) => { resource = create(...args); return resource; };
+  const job = p.windowCache.request(1);
+  queueMicrotask(() => queueMicrotask(() => queueMicrotask(() => {
+    assert.equal(p.windowCache.resident.has(1), false, 'pressure lands after commit but before adoption');
+    assert.equal(scene.residency.entries.get(resource.key)?.state, 'live');
+    pressure = scene.residency.reserve({ key: 'pressure', bytes: 1e9 });
+  })));
+  const result = await job;
+  assert.equal(pressure, null);
+  assert.equal(scene.residency.has(result.key), true);
+  assert.equal(p.windowCache.resident.get(1), result);
+  p.windowCache.dispose();
+  assert.equal(scene.residency.usedBytes, 0);
+});
+
+test('WP02 cache rejects a completed window if its song cancels before adoption', async () => {
+  const { scene, p } = fixture();
+  p.windowWorker = { build: async () => raw(p.data) };
+  p.windowCache = new TourWindowCache({ build: index => scene._buildTourWindow(p, index) });
+  p.windowCache.current = 1;
+  const job = p.windowCache.request(1);
+  queueMicrotask(() => queueMicrotask(() => queueMicrotask(() => scene.residency.cancelGeneration(p.generation))));
+  assert.equal(await job, null);
+  assert.equal(p.windowCache.resident.size, 0);
+  assert.equal(scene.residency.usedBytes, 0);
 });
 
 test('ahead prefetch denial uses its own larger plan and never dispatches', () => {
@@ -142,6 +177,52 @@ test('initial prepare refuses forest/worker allocation after CPU admission under
     assert.equal(chunks, 0); assert.equal(workers, 0);
   } finally { globalThis.fetch = originalFetch; globalThis.Float32Array = OriginalFloat; globalThis.Worker = OriginalWorker; }
 });
+
+for (const mode of ['generation', 'forced CPU', 'signal']) {
+  test(`WP01/WP02 initial tour ${mode} cancellation keeps ownership or terminates the worker`, async () => {
+    const { bakeTerrain } = await import('../tools/lib/terrain-bake.mjs');
+    const { RULE_DEFAULTS } = await import('../src/world/alpine/MaterialPackage.js');
+    const width = 65;
+    const grid = { width, height: width, cellSizeM: 10, originM: [-320, -320], heightsM: new Float32Array(width * width).fill(1000), valid: new Uint8Array(width * width).fill(1),
+      horizontalCrs: 'synthetic', verticalReference: 'synthetic', sourceResolutionM: 10, outputSpacingM: 10 };
+    const camera = { eyeStartM: [0, 1800, 900], eyeEndM: [100, 1800, 900], targetStartM: [0, 1000, 0], targetEndM: [100, 1000, 0], fovYDeg: 35 };
+    const baked = await bakeTerrain(grid, { id: 'cancel', camera });
+    const originalFetch = globalThis.fetch, OriginalWorker = globalThis.Worker;
+    let worker, started;
+    const ready = new Promise(resolve => { started = resolve; });
+    globalThis.fetch = async url => new Response(String(url).endsWith('.json') ? JSON.stringify(baked.manifest) : baked.payload);
+    globalThis.Worker = class {
+      constructor() { worker = this; this.terminated = false; }
+      postMessage(message) { if (message.kind === 'init') this.data = message.data; else started(); }
+      terminate() { this.terminated = true; }
+    };
+    const scene = Object.assign(Object.create(RangeScene.prototype), { budget: 'desktop', THREE,
+      residency: new GraphicsResidency({ budgetBytes: 1e9 }), prepared: new Map(), pending: new Map(), contextEpoch: 0 });
+    scene._acquireMaterial = async () => ({ key: 'test-material', pack: { manifest: { rules: RULE_DEFAULTS } } });
+    scene._releaseMaterial = () => {};
+    const controller = new AbortController();
+    const job = scene.prepare({ id: 'cancel', camera, tour: fixture().p.view.tour, terrainManifestUrl: 'cancel.json' },
+      { baseUrl: 'http://test/', generation: 88, signal: controller.signal });
+    job.catch(() => {});
+    try {
+      await ready;
+      assert.ok([...worker.data.tiles.values()].every(tile => tile.heightsM.buffer instanceof SharedArrayBuffer));
+      if (mode === 'generation') {
+        scene.residency.cancelGeneration(88);
+        assert.equal(scene.residency.has('range:terrain-cpu:cancel'), true, 'executing shared lanes keep their CPU charge');
+        controller.abort();
+      } else if (mode === 'forced CPU') scene.residency.release('range:terrain-cpu:cancel');
+      else controller.abort();
+      assert.equal(worker.terminated, true, 'actual termination precedes ownership cleanup');
+      await assert.rejects(job);
+      assert.equal(scene.residency.usedBytes, 0);
+    } finally {
+      worker?.onerror?.({ message: 'fixture cleanup' });
+      await job.catch(() => {});
+      globalThis.fetch = originalFetch; globalThis.Worker = OriginalWorker;
+    }
+  });
+}
 
 test('scene diagnostic snapshot exposes admitted/requested build totals and peak', () => {
   const { scene, p } = fixture(1);
