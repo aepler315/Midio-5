@@ -28,15 +28,17 @@ export function drawFoundryWorld(mgr, frame) {
   // constellations and meteors belong to open-air worlds.
 
   // Celestial body — often veiled behind smoke, small in the hot palettes.
-  const moonAlt = Math.max(dn.moonAlt, 0.30);
-  const celestialYFrac = celestialYFracFor(moonAlt);
-  const celestialXFrac = celestialXFracFor(dn.moonAz01 ?? 0.60);
   const sunUp = (dn.sunAlt ?? 0) > 0.01;
+  // Keep the authored night moon floor; a rising sun uses its real altitude.
+  const activeAlt = sunUp ? dn.sunAlt : Math.max(dn.moonAlt, 0.30);
+  const celestialYFrac = celestialYFracFor(activeAlt);
+  const celestialXFrac = celestialXFracFor((sunUp ? dn.sunAz01 : dn.moonAz01) ?? 0.60);
+  const visibility = horizonFade(activeAlt) * 0.5;
   if (sunUp) {
-    mgr._drawCelestial?.(ctx, canvas, A, B, t, celestialYFrac, horizonFade(moonAlt) * 0.5, celestialXFrac);
+    mgr._drawCelestial?.(ctx, canvas, A, B, t, celestialYFrac, visibility, celestialXFrac);
   } else {
     mgr._drawMoon(
-      ctx, canvas, celestialYFrac, horizonFade(moonAlt) * 0.5,
+      ctx, canvas, celestialYFrac, visibility,
       0, celestialXFrac,
       0.5, 1.0, mgr._moonPhase01?.() ?? 0.45,
     );
