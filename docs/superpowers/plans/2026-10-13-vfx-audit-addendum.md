@@ -24,6 +24,6 @@ Implementation record:
 - [x] Full suite: 4,225 passed, six skipped, zero failed (4,231 tests); lint passed.
 - [x] Chromium worlds smoke passed all eight worlds; City, Redline and Understory compare two rendered geometries with and without reduced motion.
 - [x] Real Range v2 cut probe at generated contrast 12 s: normal white overlay alpha .35, reduced flash no overlay.
-- [ ] Publish PR and record final browser comparison/CI state.
+- [x] Published PR #451. Final matched q2 Panamint captures at 6/12/20 s are 3/3 pixel-identical; the controlled-cut browser regression fails on main and passes on the fixed source. GitHub Test, Landscape visual, Visual evaluation and Forest close-ups CI started; remote acceptance is pending.
 
 Physical phones/tablets/desktop GPUs, material decoding in Safari/Firefox, and human audio/visual artistic acceptance remain unverified. Captures are diagnostics, not a new aesthetic design.
