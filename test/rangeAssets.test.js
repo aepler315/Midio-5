@@ -121,3 +121,78 @@ test('a body that fails after the headers is a classified asset error', async ()
   const aborting = async () => ({ ok: true, arrayBuffer: async () => { ac.abort(); throw new DOMException('aborted', 'AbortError'); } });
   await assert.rejects(loadTerrainPackage(`${base}terrain/v1.terrain.json`, { fetchImpl: aborting, signal: ac.signal }), (e) => e.reason === 'aborted');
 });
+
+test('WP01 cached terrain is held before its Promise handoff, and shared holders release independently', async () => {
+  const r = ledger();
+  const { fetchImpl } = server();
+  const firstOwner = { holderKey: 'gpu:first' };
+  const cpu = await prepareTerrainAssets(view, { baseUrl: base, residency: r, fetchImpl, owner: firstOwner });
+  const bytes = r.usedBytes;
+  r.budgetBytes = bytes + 10;
+  const secondOwner = { holderKey: 'gpu:second' };
+  const handoff = prepareTerrainAssets(view, { baseUrl: base, residency: r, fetchImpl, owner: secondOwner });
+  assert.equal(r.reserve({ key: 'pressure', bytes: 11 }), null, 'cached acquisition already owns a lease');
+  assert.equal(await handoff, cpu);
+  firstOwner.release();
+  firstOwner.release();
+  assert.equal(r.get(cpu.key), cpu, 'another consumer still owns the CPU bytes');
+  secondOwner.release();
+  assert.equal(r.has(cpu.key), false);
+  assert.equal(r.usedBytes, 0);
+});
+
+test('WP01 stale terrain cleanup does not release a replacement reservation', async () => {
+  const r = ledger();
+  let requested, resume;
+  const started = new Promise(resolve => { requested = resolve; });
+  const gate = new Promise(resolve => { resume = resolve; });
+  const { fetchImpl } = server({ [`${base}terrain/v1.terrain.bin.gz`]: async () => {
+    requested(); await gate; return new Response(baked.payload);
+  } });
+  let current = true;
+  const job = prepareTerrainAssets(view, { baseUrl: base, residency: r, fetchImpl, isCurrent: () => current });
+  await started;
+  const key = 'range:terrain-cpu:v1';
+  r.release(key);
+  const replacement = r.reserve({ key, bytes: 10, generation: 2 });
+  current = false;
+  resume();
+  await assert.rejects(job, error => error.reason === 'stale');
+  assert.equal(r.entries.get(key).id, replacement.id);
+});
+
+test('WP01 published holders retire as a dependency closure without permanent pinning', async () => {
+  const r = ledger();
+  const { fetchImpl } = server();
+  const owner = { holderKey: 'gpu:view' };
+  const cpu = await prepareTerrainAssets(view, { baseUrl: base, residency: r, fetchImpl, owner });
+  const cpuBytes = r.usedBytes;
+  let retired = 0;
+  const gpu = r.reserve({ key: owner.holderKey, bytes: 40 });
+  r.commit(gpu, { data: cpu.data }, () => { retired++; owner.release(); });
+  r.budgetBytes = cpuBytes + 50;
+  r.pin([owner.holderKey]);
+  assert.equal(r.reserve({ key: 'pressure', bytes: 11 }), null, 'CPU-only pressure protects live GPU data');
+  assert.equal(r.get(cpu.key), cpu);
+  r.pin([]);
+  assert.ok(r.reserve({ key: 'pressure', bytes: cpuBytes + 50 }));
+  assert.equal(retired, 1);
+  assert.equal(r.has(cpu.key), false);
+  owner.release();
+  assert.equal(retired, 1);
+});
+
+test('WP01 forced CPU retirement notifies its owners and old release preserves replacement', async () => {
+  const r = ledger();
+  const { fetchImpl } = server();
+  let retired = 0;
+  const owner = { onRetire: () => { retired++; } };
+  const cpu = await prepareTerrainAssets(view, { baseUrl: base, residency: r, fetchImpl, owner });
+  r.release(cpu.key);
+  assert.equal(owner.retired, true);
+  assert.equal(owner.lease, null);
+  assert.equal(retired, 1);
+  const next = r.reserve({ key: cpu.key, bytes: 10 });
+  owner.release();
+  assert.equal(r.entries.get(cpu.key).id, next.id);
+});

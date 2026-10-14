@@ -127,6 +127,23 @@ test('a preparation that straddles a context loss or restore never publishes; no
   assert.equal(s.pending.has('b'), false);
 });
 
+test('WP01 terrain stays charged throughout the material await and failed preparation releases its lease', async () => {
+  const s = bareScene();
+  s.budget = 'desktop'; s.contextLost = false; s.contextEpoch = 0;
+  const key = 'range:terrain-cpu:a';
+  const cpu = { key, data: { retained: new Float32Array(10) }, manifest: {} };
+  s.residency.commit(s.residency.reserve({ key, bytes: 40, owner: 'range-terrain-cpu' }), cpu);
+  s.residency.budgetBytes = 100;
+  s._acquireMaterial = async () => {
+    assert.equal(s.residency.reserve({ key: 'pressure', bytes: 61 }), null,
+      'preparing data cannot outlive its CPU charge');
+    throw new Error('injected material failure');
+  };
+  await assert.rejects(s.prepare(view('a'), { baseUrl: base }), /injected material failure/);
+  assert.equal(s.residency.usedBytes, 0);
+  assert.equal(s.pending.size, 0);
+});
+
 test('no foreground never builds ground, and shared target release clears ownership on resize/context cleanup', () => {
   const s = bareScene();
   s.prepared.set('none', { view: { composition: { foreground: 'none', nearLedgeMaxFrac: 0 } } });

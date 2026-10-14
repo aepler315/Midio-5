@@ -642,8 +642,10 @@ export class RangeScene {
     if (this.contextLost) return Promise.reject(new RangeAssetError('context-lost', `GPU context lost; ${view.id} waits for restore`));
     const epoch = this.contextEpoch;
     const job = (async () => {
-      const cpu = await prepareTerrainAssets(view, { baseUrl, residency: this.residency, generation, signal, isCurrent });
+      const cpuOwner = { holderKey: `range:terrain-gpu:${view.id}:${this.budget}`,
+        onRetire: () => { if (res) this.residency?.releaseReservation(res); } };
       let mat = null, res = null, published = false;
+      const cpu = await prepareTerrainAssets(view, { baseUrl, residency: this.residency, generation, signal, isCurrent, owner: cpuOwner });
       let surface, geos, material, depthMaterial, ownershipMaterials = null, horizon = null, forest, stageGL, featureMaterial, actors;
       let windowWorker = null, initialWindow = null, workerKey = null, windowReservation = null;
       const featureGeometries = {};
@@ -651,7 +653,7 @@ export class RangeScene {
       const materialOwner = { viewId: view.id, holderKey: `range:terrain-gpu:${view.id}:${this.budget}` };
       const stale = () => {
         if (this.contextEpoch !== epoch) throw new RangeAssetError('context-lost', `GPU context changed while preparing ${view.id}`);
-        return signal?.aborted || !isCurrent(generation);
+        return signal?.aborted || cpuOwner.retired || !isCurrent(generation);
       };
       try {
         if (stale()) throw new RangeAssetError('stale', `stale ${view.id}`);
@@ -848,7 +850,7 @@ export class RangeScene {
           view, generation, manifest: cpu.manifest, data: cpu.data, identity: cpu.identity, tourCpuKey: opts.tourCpuKey,
           surface, uniforms, material, depthMaterial, ownershipMaterials, horizon, depthBandMeshes: depthMeshes, geometries: geos.geometries, fringes: geos.fringes, fringeMeshes, fringeTravel, scenes, depthScene, depthScenes,
           forest, stageGL, featureGeometries, featureMaterial,
-          stats: { ...geos.stats, trees: forest.counts, featureBytes: featureBudgetBytes }, gpuKey, cpuKey: cpu.key,
+          stats: { ...geos.stats, trees: forest.counts, featureBytes: featureBudgetBytes }, gpuKey, cpuKey: cpu.key, cpuOwner,
           giantLayout: giantLayout(cpu.data, view, [uniforms.uHeightRange.value.x, uniforms.uHeightRange.value.y], waterLevelM),
           rules, waterLevelM, mirrorLevelM: mirrorLevelFor(cpu.data, waterLevelM), materialKey: mat.key, materialOwner, actors, actorRoutes: routes,
         };
@@ -882,7 +884,7 @@ export class RangeScene {
           if (mat) this._releaseMaterial(view.id, materialOwner);
           // The decoded terrain is only worth its ledger charge to a view
           // that publishes.
-          this.residency?.release(cpu.key);
+          cpuOwner.release?.();
           if (!initialWindow) forest?.dispose();
           actors?.dispose();
           stageGL?.dispose();
@@ -911,12 +913,13 @@ export class RangeScene {
     if (this.shaftViews?.includes(viewId)) this.releaseShafts();
     if (this.prepared.get(viewId) === p) {
       this.prepared.delete(viewId);
-      this.residency?.release(p.cpuKey);
+      if (!p.cpuOwner) this.residency?.release(p.cpuKey);
       if (!p.materialOwner) this._releaseMaterial(viewId);
     }
     // Only this preparation's own hold: a replacement under the same view
     // id keeps its material.
     if (p.materialOwner) this._releaseMaterial(viewId, p.materialOwner);
+    p.cpuOwner?.release?.();
     this._disposePrepared(p);
   }
 
