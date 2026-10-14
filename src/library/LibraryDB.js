@@ -210,25 +210,11 @@ export async function removeRoot(rootId, scope = globalThis) {
 export async function putTracks(tracks, scope = globalThis) {
   const list = [...(tracks || [])].filter(Boolean);
   if (!list.length) return [];
-  const db = await open(scope);
-  if (!db) return null;
-  try {
-    const read = db.transaction(TRACKS, 'readonly').objectStore(TRACKS);
-    const priors = await Promise.all(list.map((t) => wrap(read.get(t.key))));
-    const tx = db.transaction(TRACKS, 'readwrite');
-    const store = tx.objectStore(TRACKS);
-    // The MERGED rows, not the raw scan records. A caller streaming a scan
-    // into a view has to publish these: a fresh scan record carries
-    // playCount 0, and playing a track off one would compute its next play
-    // count from that zero and write 1 over a stored 7.
-    const merged = list.map((track, i) => (priors[i] ? carryForward(priors[i], track) : track));
-    for (const row of merged) store.put(row);
-    return (await done(tx)) ? merged : null;
-  } catch {
-    return null;
-  } finally {
-    db.close();
-  }
+  // Publish the committed merged rows, including history and earned tags.
+  return reduceTracks(list.map(track => ({
+    key: track.key,
+    reduce: prior => prior ? carryForward(prior, track) : track,
+  })), scope);
 }
 
 /**
@@ -315,40 +301,87 @@ export async function listTracks(rootId = null, scope = globalThis) {
  *  a decoded duration, an auto-tag, a play. */
 export async function updateTrack(key, patch, scope = globalThis) {
   if (!key || !patch) return false;
-  const db = await open(scope);
-  if (!db) return false;
-  try {
-    const row = await wrap(db.transaction(TRACKS, 'readonly').objectStore(TRACKS).get(key));
-    if (!row) return false;
-    return await wrapOk(db.transaction(TRACKS, 'readwrite').objectStore(TRACKS).put({ ...row, ...patch }));
-  } catch {
-    return false;
-  } finally {
-    db.close();
-  }
+  const rows = await reduceTracks([{ key, reduce: row => row ? { ...row, ...patch } : null }], scope);
+  return !!rows?.length;
 }
 
 /** Write many patches under one transaction. Auto-tagging a folder produces
- *  hundreds of these, and a transaction each would be hundreds of commits. */
+ *  hundreds of these, and a transaction each would be hundreds of commits.
+ *  Returns the number of distinct rows committed; missing keys are skipped. */
 export async function updateTracks(patches, scope = globalThis) {
   const list = [...(patches || [])].filter((p) => p && p.key);
   if (!list.length) return 0;
+  const rows = await reduceTracks(list.map(patch => ({
+    key: patch.key,
+    reduce: row => row ? { ...row, ...patch } : null,
+  })), scope);
+  return rows?.length || 0;
+}
+
+/** Increment from the durable row, never a caller's stale play count.
+ *  The returned row has committed, so the caller can reconcile its view. */
+export async function recordPlay(key, durationSec = null, scope = globalThis) {
+  if (!key) return null;
+  const playedMs = Date.now();
+  const rows = await reduceTracks([{
+    key,
+    reduce: row => {
+      if (!row) return null;
+      const next = {
+        ...row,
+        playCount: (row.playCount || 0) + 1,
+        lastPlayedMs: Math.max(row.lastPlayedMs || 0, playedMs),
+      };
+      if (Number.isFinite(durationSec) && durationSec > 0) next.durationSec = durationSec;
+      return next;
+    },
+  }], scope);
+  return rows?.[0] || null;
+}
+
+/** One get/reduce/put unit per key, all within one write transaction.
+ *  Reducers run synchronously in the request callback: awaiting unrelated
+ *  work there lets a browser auto-close the transaction. Duplicate keys
+ *  compose in input order and return one final committed row per key. */
+async function reduceTracks(operations, scope) {
+  const groups = new Map();
+  for (const { key, reduce } of operations) {
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(reduce);
+  }
   const db = await open(scope);
-  if (!db) return 0;
+  if (!db) return null;
   try {
-    const read = db.transaction(TRACKS, 'readonly').objectStore(TRACKS);
-    const rows = await Promise.all(list.map((p) => wrap(read.get(p.key))));
     const tx = db.transaction(TRACKS, 'readwrite');
+    const committed = done(tx);
     const store = tx.objectStore(TRACKS);
-    let n = 0;
-    rows.forEach((row, i) => {
-      if (!row) return;
-      store.put({ ...row, ...list[i] });
-      n++;
-    });
-    return (await done(tx)) ? n : 0;
+    const rows = new Map();
+    let failed = false;
+    const abort = () => {
+      failed = true;
+      // A synchronous DataCloneError does not abort by itself. Roll back
+      // earlier puts too, instead of closing a connection that will commit.
+      try { tx.abort?.(); } catch { /* already finished or aborted */ }
+    };
+    try {
+      for (const [key, reducers] of groups) {
+        const request = store.get(key);
+        request.onerror = abort;
+        request.onsuccess = () => {
+          try {
+            let row = request.result || null;
+            for (const reduce of reducers) row = reduce(row);
+            if (!row) return;
+            store.put(row);
+            rows.set(key, row);
+          } catch { abort(); }
+        };
+      }
+    } catch { abort(); }
+    return (await committed) && !failed
+      ? [...groups.keys()].map(key => rows.get(key)).filter(Boolean) : null;
   } catch {
-    return 0;
+    return null;
   } finally {
     db.close();
   }

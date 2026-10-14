@@ -257,3 +257,30 @@ test('a half-finished scan leaves a half-populated library, not an empty one', a
   // No prune, because the walk never finished and the path set is partial.
   assert.equal((await listTracks('r', scope)).length, 2);
 });
+
+test('duplicate-key patches compose in input order and count one committed row', async () => {
+  const scope = fakeIdb();
+  await putTracks([track()], scope);
+  const n = await updateTracks([
+    { key: 'r\u0000a.mp3', title: 'First title' },
+    { key: 'r\u0000a.mp3', artist: 'Fetched artist' },
+    { key: 'r\u0000a.mp3', title: 'Last title' },
+  ], scope);
+  assert.equal(n, 1);
+  const [row] = await listTracks('r', scope);
+  assert.equal(row.title, 'Last title');
+  assert.equal(row.artist, 'Fetched artist');
+});
+
+test('duplicate scan records carry earlier earned fields into the final committed row', async () => {
+  const scope = fakeIdb();
+  const rows = await putTracks([
+    track({ title: 'Fetched title', tagSource: 'auto', playCount: 4, durationSec: 125 }),
+    track({ title: 'Filename guess', addedMs: 50 }),
+  ], scope);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].title, 'Fetched title');
+  assert.equal(rows[0].playCount, 4);
+  assert.equal(rows[0].durationSec, 125);
+  assert.deepEqual(await listTracks('r', scope), rows);
+});
