@@ -252,6 +252,9 @@ const MESH_FRAG = /* glsl */`
   void main() {
     gTreeOcc = vOcc;
     float cov = meshCoverage();
+    // Every quad lane contributes before coverage can terminate a fragment.
+    float phase = vBranch.y * 6.283185 * 8.0 + vBranch.x * 11.0 + vId * 31.0;
+    float detail = 1.0 - smoothstep(.25, .5, fwidth(phase) / 6.283185);
     #ifdef FOREST_CORE
       if (cov < 254.5 / 255.0) discard;
       cov = 1.0;
@@ -264,8 +267,6 @@ const MESH_FRAG = /* glsl */`
       cov = 1.0;
     #endif
     vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
-    float phase = vBranch.y * 6.283185 * 8.0 + vBranch.x * 11.0 + vId * 31.0;
-    float detail = 1.0 - smoothstep(.25, .5, fwidth(phase) / 6.283185);
     n = normalize(n + .08 * detail * sin(phase) * vec3(1.0, .3, -.7) * vBranch.w);
     float core = mix(.75, .9 - .4 * vBranch.z, vBranch.w);
     vec3 color = shadeTree(n, vWorld, core).rgb;
