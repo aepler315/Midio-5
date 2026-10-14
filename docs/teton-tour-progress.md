@@ -2,7 +2,7 @@
 
 Current implementation: branch `teton-song-highway-resume`; real assets and runtime are implemented. See [current validation, evidence and limitations](teton-tour-validation.md). The dated entries below preserve the earlier blocked-source history and do not describe the current source-access state.
 
-Plan: [2026-10-08-teton-song-highway.md](superpowers/plans/2026-10-08-teton-song-highway.md).
+Plan: `docs/superpowers/plans/2026-10-08-teton-song-highway.md` (removed; see [removed docs](removed-docs.md)).
 
 The plan was added to main in `bb098a3`, after this workspace's initial
 snapshot. The task checkout has been advanced to that commit. Work is on
@@ -172,8 +172,8 @@ The full suite passes **3,806 tests, 0 failures, 0 skipped** (44.77 s); lint
 and site staging pass. No real Teton highway or field has been generated.
 Source access still fails with an empty custom allowlist at revision 30.
 The user requested a pause here and a portable handoff for a new environment.
-The code checkpoint is `0f5adb2`. See [the environment handoff](teton-tour-handoff.md)
-for transfer instructions, task status, source setup and resume commands.
+The code checkpoint is `0f5adb2`. See the environment handoff (`docs/teton-tour-handoff.md`, removed; see
+[removed docs](removed-docs.md)) for transfer instructions, task status, source setup and resume commands.
 
 ## Remaining implementation and real acceptance
 

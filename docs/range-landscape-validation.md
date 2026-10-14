@@ -7,6 +7,10 @@ session logs are not repository assets.
 
 ## Visual comparison
 
+The captures linked below were removed from the working tree with the rest
+of `docs/evidence/range-20260926/`. Restore them locally as
+[`docs/evidence/README.md`](evidence/README.md) describes.
+
 The corrected scene restores a broad, filled, music-responsive SpaceRidge
 behind the celestial bodies. Generic stars and incidental figures yield its
 corridor. The scenic ranges retain their real source contours, while lower,

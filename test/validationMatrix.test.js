@@ -10,7 +10,6 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const workflow = readFileSync(join(root, '.github/workflows/test.yml'), 'utf8');
 const matrix = readFileSync(join(root, 'docs/test-matrix.md'), 'utf8');
-const review = readFileSync(join(root, 'docs/visual-review-20432ab.md'), 'utf8');
 const worldEval = readFileSync(join(root, 'docs/world-quality-evaluation.md'), 'utf8');
 
 function workflowJobs(text) {
@@ -39,14 +38,6 @@ test('the matrix states the unverified remainder instead of implying full covera
   assert.match(matrix, /Firefox and Safari/);
   assert.match(matrix, /Maximum-duration export/);
   assert.match(matrix, /claimed: false/);
-});
-
-test('the 20432ab visual note does not claim the 80% holdout target', () => {
-  assert.match(review, /acceptance_rating_claimed` \| `false`/);
-  assert.match(review, /unmet|not an acceptance score|claimed: false/i);
-  assert.match(review, /Cathode/);
-  assert.match(review, /shared/i);
-  assert.doesNotMatch(review, /80% of held-out reviewed cases have been met/);
 });
 
 test('world-quality evaluation still treats 80% as a target, not a result', () => {

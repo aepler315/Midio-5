@@ -61,7 +61,7 @@ tests, raw terrain inputs, or the Soulseek bridge.
 - Non-Chromium smoke, mobile browsers, and car head-unit hardware
   (`npm run test:car` is local).
 - Human world-identity ratings on holdout music. See
-  [visual-review-20432ab.md](./visual-review-20432ab.md).
+  `docs/visual-review-20432ab.md` (removed; see [removed docs](removed-docs.md)).
 - Branch-protection settings (the 20432ab audit could not read legacy
   rules; do not infer the default branch is unprotected).
 
