@@ -2,7 +2,7 @@ import { pixelGrid } from './PixelRenderPolicy.js';
 // Versioned display preferences. Stage resolution remains in smw:stageRes.
 export const DISPLAY_PREFS_KEY = 'smw:display:v2';
 export const LEGACY_DISPLAY_PREFS_KEY = 'smw:display:v1';
-export const DEFAULT_DISPLAY_PREFS = Object.freeze({ version: 2, look: 'natural', quality: 'auto', palette: 'world', dither: .35, ditherMode: 'ordered', pixelGrid: 'classic', scaling: 'fit' });
+export const DEFAULT_DISPLAY_PREFS = Object.freeze({ version: 2, look: 'natural', quality: 'auto', palette: 'world', dither: .35, ditherMode: 'selective', pixelGrid: 'classic', scaling: 'fit' });
 function parseRecord(saved) {
   try { return typeof saved === 'string' ? JSON.parse(saved) : saved; } catch { return null; }
 }
@@ -15,7 +15,7 @@ export function resolveDisplayPrefs({ saved, legacyStagePreset } = {}) {
     const defaults = { ...DEFAULT_DISPLAY_PREFS, ...(old ? { palette: 'range32', ditherMode: 'ordered' } : {}) };
     const choices = { look: ['natural', 'pixel', 'palette'], quality: ['auto', 'economy'],
       palette: old ? ['range32', 'rgb332'] : ['world', 'range32', 'chroma32', 'rgb332'],
-      dither: [0, .35, 1], ditherMode: ['ordered'], pixelGrid: ['classic'], scaling: ['fit', 'integer'] };
+      dither: [0, .35, 1], ditherMode: ['ordered', 'selective'], pixelGrid: ['classic'], scaling: ['fit', 'integer'] };
     for (const [key, values] of Object.entries(choices)) if (values.includes(prefs[key]) && !(old && ['ditherMode', 'pixelGrid'].includes(key))) defaults[key] = prefs[key];
     return defaults;
   }

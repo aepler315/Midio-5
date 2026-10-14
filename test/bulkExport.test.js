@@ -225,11 +225,15 @@ test('stepExportClock takes the same whole steps every frame across a long rende
 
 test('bulk display overrides are explicit and validated', () => {
   const opts = parseBulkArgs(['--look', 'palette', '--quality', 'economy', '--palette', 'rgb332', '--dither', 'full', '--scaling', 'integer', 'song.wav']);
-  assert.deepEqual(opts.presentation, { version: 2, look: 'palette', quality: 'economy', palette: 'rgb332', dither: 1, ditherMode: 'ordered', pixelGrid: 'classic', scaling: 'integer' });
+  assert.deepEqual(opts.presentation, { version: 2, look: 'palette', quality: 'economy', palette: 'rgb332', dither: 1, ditherMode: 'selective', pixelGrid: 'classic', scaling: 'integer' });
   assert.equal(parseBulkArgs(['song.wav']).presentation, null);
   assert.throws(() => parseBulkArgs(['--look', 'bad']), /look/);
 });
 test('bulk export accepts Chroma and world selections and rejects unknown palette values', () => {
   for (const palette of ['world', 'range32', 'chroma32', 'rgb332']) assert.equal(parseBulkArgs(['song.wav', '--look', 'palette', '--palette', palette]).presentation.palette, palette);
   assert.throws(() => parseBulkArgs(['song.wav', '--palette', 'custom']));
+});
+test('bulk export accepts only deterministic Ordered and Selective dither styles', () => {
+  for (const ditherMode of ['ordered', 'selective']) assert.equal(parseBulkArgs(['song.wav', '--dither-mode', ditherMode]).presentation.ditherMode, ditherMode);
+  assert.throws(() => parseBulkArgs(['song.wav', '--dither-mode', 'random']));
 });

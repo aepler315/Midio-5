@@ -435,7 +435,7 @@ function displayStorage() { try { return localStorage; } catch { return null; } 
 let displayPrefs = readDisplayPrefs(displayStorage());
 writeDisplayPrefs(displayStorage(), displayPrefs);
 let presentation = resolvePresentation(displayPrefs);
-const displayControls = Object.fromEntries(['look', 'quality', 'palette', 'dither', 'scaling'].map(key => [key, document.getElementById(`display-${key}`)]));
+const displayControls = Object.fromEntries(['look', 'quality', 'palette', 'dither', 'ditherMode', 'scaling'].map(key => [key, document.getElementById(`display-${key}`)]));
 const STAGE_FPS_KEY = 'smw:stageFps';
 let simTime = 0;
 let acc = 0;
@@ -520,7 +520,8 @@ const perfStartLevel = resolvePerfStartLevel(
 function syncDisplayControls() {
   for (const [key, control] of Object.entries(displayControls)) if (control) {
     control.value = String(displayPrefs[key]);
-    control.disabled = (key === 'palette' || key === 'dither') && displayPrefs.look !== 'palette'
+    control.disabled = ['palette', 'dither', 'ditherMode'].includes(key) && displayPrefs.look !== 'palette'
+      || key === 'ditherMode' && (displayPrefs.palette === 'rgb332' || displayPrefs.dither === 0)
       || key === 'scaling' && displayPrefs.look === 'natural';
   }
   if (stageResEl) stageResEl.disabled = presentation.pixelated;

@@ -155,6 +155,55 @@ test('same effective world palette keeps taint backoff and Natural/Pixel compile
   owner.setPresentation({ ...pixel, pixelated: false, paletteId: 'world' }); assert.equal(owner.compiledPalette, null);
   owner.dispose();
 });
+test('mask admission denial falls back to a valid Ordered palette frame once per generation', () => {
+  const residency = new GraphicsResidency({ budgetBytes: 1 });
+  const canvas = surface(320, 180), profile = { ...pixel, paletteId: 'chroma32', ditherMode: 'selective', dither: .35 };
+  const owner = new PixelPresentation({ canvas, presentation: profile, residency });
+  for (let i = 0; i < 5; i++) { owner.beginFrame(); assert.equal(owner.finishFrame().presented, true); }
+  assert.equal(residency.denials, 1);
+  assert.equal(owner.diagnostics.effectiveLook, 'palette');
+  assert.equal(owner.diagnostics.effectiveDitherMode, 'ordered');
+  assert.equal(owner.diagnostics.ditherFallbackReason, 'allocation-denied');
+  assert.ok(owner.getCaptureSource());
+  residency.budgetBytes = 100000;
+  owner.setFrameContext({ worldKind: 'city' }); owner.beginFrame(); owner.finishFrame();
+  assert.equal(owner.diagnostics.effectiveDitherMode, 'ordered', 'no retry without a new generation');
+  owner.setPresentation({ ...profile, dither: 1 }); owner.beginFrame(); owner.finishFrame();
+  assert.equal(owner.diagnostics.effectiveDitherMode, 'selective');
+  assert.equal(owner.ditherWeights.length, 57600);
+  assert.equal(residency.usedBytes, 57600);
+  owner.dispose(); assert.equal(residency.usedBytes, 0); assert.equal(owner.getCaptureSource(), null);
+});
+test('mask ownership is reused, cleaned on Off/Pixel/Natural, and excluded for RGB332', () => {
+  const residency = new GraphicsResidency({ budgetBytes: 1000000 });
+  const owner = new PixelPresentation({ canvas: surface(), presentation: { ...pixel, paletteId: 'range32', ditherMode: 'selective' }, residency });
+  owner.beginFrame(); owner.finishFrame();
+  const mask = owner.ditherWeights; assert.ok(mask instanceof Uint8Array);
+  owner.beginFrame(); owner.finishFrame(); assert.equal(owner.ditherWeights, mask);
+  for (const profile of [
+    { ...pixel, paletteId: 'range32', ditherMode: 'selective', dither: 0 },
+    { ...pixel, paletteId: 'rgb332', ditherMode: 'selective' }, pixel, { ...pixel, pixelated: false },
+  ]) {
+    owner.setPresentation(profile); owner.beginFrame(); owner.finishFrame();
+    assert.equal(owner.ditherWeights, null);
+  }
+  owner.dispose(); assert.equal(residency.usedBytes, 0);
+  assert.equal(owner.beginFrame(), null); assert.equal(owner.finishFrame().presented, false);
+});
+test('failed mask commit releases its reservation and does not retry each frame', () => {
+  const residency = new GraphicsResidency({ budgetBytes: 1000000 });
+  let attempts = 0;
+  const commit = residency.commit.bind(residency);
+  residency.commit = (reservation, resource, dispose) => {
+    if (resource instanceof Uint8Array) { attempts++; return false; }
+    return commit(reservation, resource, dispose);
+  };
+  const owner = new PixelPresentation({ canvas: surface(320, 180), presentation: { ...pixel, paletteId: 'range32', ditherMode: 'selective' }, residency });
+  for (let i = 0; i < 3; i++) { owner.beginFrame(); assert.equal(owner.finishFrame().presented, true); }
+  assert.equal(attempts, 1); assert.equal(residency.usedBytes, 0);
+  assert.equal(owner.diagnostics.ditherFallbackReason, 'reservation-commit');
+  owner.dispose();
+});
 
 for (const failure of ['denied', 'output-context', 'working-context', 'creation', 'commit']) {
   test(`failed ${failure} presentation publishes no first or stale capture and cleans up`, () => {

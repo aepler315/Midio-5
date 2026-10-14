@@ -4,15 +4,15 @@ import { resolveDisplayPrefs, resolvePresentation, readDisplayPrefs, writeDispla
 import { PerfGovernor } from '../src/render/PerfGovernor.js';
 import { DISPLAY_PREFS_KEY } from '../src/render/DisplayProfile.js';
 
-const defaults = { version: 2, look: 'natural', quality: 'auto', palette: 'world', dither: .35, ditherMode: 'ordered', pixelGrid: 'classic', scaling: 'fit' };
+const defaults = { version: 2, look: 'natural', quality: 'auto', palette: 'world', dither: .35, ditherMode: 'selective', pixelGrid: 'classic', scaling: 'fit' };
 const v1 = { version: 1, look: 'palette', quality: 'economy', palette: 'rgb332', dither: 1, scaling: 'integer' };
 test('default and numeric resolutions keep Natural Auto', () => {
   assert.deepEqual(resolveDisplayPrefs({}), defaults);
   assert.deepEqual(resolveDisplayPrefs({ legacyStagePreset: 1080 }), defaults);
 });
 test('legacy modes migrate without losing Economy and RGB332', () => {
-  assert.deepEqual(resolveDisplayPrefs({ legacyStagePreset: '8bit' }), { ...defaults, look: 'pixel', quality: 'economy', palette: 'range32' });
-  assert.deepEqual(resolveDisplayPrefs({ legacyStagePreset: '8bit-intensive' }), { ...defaults, look: 'palette', quality: 'economy', palette: 'rgb332', dither: 1 });
+  assert.deepEqual(resolveDisplayPrefs({ legacyStagePreset: '8bit' }), { ...defaults, look: 'pixel', quality: 'economy', palette: 'range32', ditherMode: 'ordered' });
+  assert.deepEqual(resolveDisplayPrefs({ legacyStagePreset: '8bit-intensive' }), { ...defaults, look: 'palette', quality: 'economy', palette: 'rgb332', dither: 1, ditherMode: 'ordered' });
 });
 test('validated saved settings take precedence; malformed input has usable defaults', () => {
   const saved = { ...defaults, look: 'palette', scaling: 'integer' };
@@ -23,7 +23,7 @@ test('validated saved settings take precedence; malformed input has usable defau
   assert.deepEqual(resolveDisplayPrefs({ saved: { ...saved, dither: -1, pixelGrid: 'unknown' } }), saved);
 });
 test('pixel grid and palette selection are independent of quality', () => {
-  assert.deepEqual(resolvePresentation({ ...defaults, look: 'pixel' }), { pixelated: true, grid: { id: 'classic', width: 320, height: 180, pixels: 57600 }, paletteId: 'none', dither: .35, ditherMode: 'ordered', quality: 'auto', scaling: 'fit' });
+  assert.deepEqual(resolvePresentation({ ...defaults, look: 'pixel' }), { pixelated: true, grid: { id: 'classic', width: 320, height: 180, pixels: 57600 }, paletteId: 'none', dither: .35, ditherMode: 'selective', quality: 'auto', scaling: 'fit' });
   assert.equal(resolvePresentation({ ...defaults, look: 'palette' }).paletteId, 'world');
   assert.equal(resolvePresentation(defaults).grid, null);
 });
@@ -33,13 +33,13 @@ test('blocked storage never prevents boot or a settings change', () => {
   assert.equal(writeDisplayPrefs(blocked, defaults), false);
 });
 test('v1 choices migrate independently to Classic and Ordered without deleting storage', () => {
-  assert.deepEqual(resolveDisplayPrefs({ saved: v1 }), { ...defaults, ...v1, version: 2 });
-  assert.deepEqual(resolveDisplayPrefs({ saved: { ...v1, dither: -1, quality: 'garbage' } }), { ...defaults, look: 'palette', palette: 'rgb332', scaling: 'integer' });
+  assert.deepEqual(resolveDisplayPrefs({ saved: v1 }), { ...defaults, ...v1, version: 2, ditherMode: 'ordered' });
+  assert.deepEqual(resolveDisplayPrefs({ saved: { ...v1, dither: -1, quality: 'garbage' } }), { ...defaults, look: 'palette', palette: 'rgb332', scaling: 'integer', ditherMode: 'ordered' });
   const records = new Map([['smw:display:v1', JSON.stringify(v1)]]);
   const storage = { getItem: k => records.get(k), setItem: (k, v) => records.set(k, v) };
   const migrated = readDisplayPrefs(storage);
   assert.equal(DISPLAY_PREFS_KEY, 'smw:display:v2');
-  assert.deepEqual(migrated, { ...defaults, ...v1, version: 2 });
+  assert.deepEqual(migrated, { ...defaults, ...v1, version: 2, ditherMode: 'ordered' });
   assert.equal(writeDisplayPrefs(storage, migrated), true);
   assert.ok(records.has('smw:display:v1')); assert.ok(records.has('smw:display:v2'));
 });

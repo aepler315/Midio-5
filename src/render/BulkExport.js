@@ -374,13 +374,13 @@ export function parseBulkArgs(argv) {
       i = got.next;
       continue;
     }
-    const displayKey = ['look', 'quality', 'palette', 'dither', 'scaling'].find(key => token === `--${key}` || token.startsWith(`--${key}=`));
+    const displayKey = ['look', 'quality', 'palette', 'dither', 'dither-mode', 'scaling'].find(key => token === `--${key}` || token.startsWith(`--${key}=`));
     if (displayKey) {
       const got = takeOption(args, i, `--${displayKey}`);
-      const choices = { look: ['natural', 'pixel', 'palette'], quality: ['auto', 'economy'], palette: ['world', 'range32', 'chroma32', 'rgb332'], dither: ['off', 'subtle', 'full'], scaling: ['fit', 'integer'] };
+      const choices = { look: ['natural', 'pixel', 'palette'], quality: ['auto', 'economy'], palette: ['world', 'range32', 'chroma32', 'rgb332'], dither: ['off', 'subtle', 'full'], 'dither-mode': ['ordered', 'selective'], scaling: ['fit', 'integer'] };
       if (!choices[displayKey].includes(got.value)) throw new Error(`--${displayKey} must be ${choices[displayKey].join(', ')}`);
       opts.presentation ??= { ...DEFAULT_DISPLAY_PREFS };
-      opts.presentation[displayKey] = displayKey === 'dither' ? { off: 0, subtle: .35, full: 1 }[got.value] : got.value;
+      opts.presentation[displayKey === 'dither-mode' ? 'ditherMode' : displayKey] = displayKey === 'dither' ? { off: 0, subtle: .35, full: 1 }[got.value] : got.value;
       i = got.next;
       continue;
     }
@@ -423,6 +423,7 @@ Options
   --quality <mode>     auto or economy
   --palette <name>     world, range32, chroma32, or rgb332
   --dither <amount>    off, subtle, or full
+  --dither-mode <mode> selective or ordered (RGB332 always uses ordered)
   --scaling <mode>     fit or integer
   --help
 

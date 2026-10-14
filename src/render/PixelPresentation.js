@@ -25,11 +25,15 @@ export class PixelPresentation {
     this.canvas = canvas;
     this.residency = residency;
     this.key = `pixel-presentation:${++nextOwner}`;
+    this.maskKey = `${this.key}:dither`;
+    this.ditherWeights = null;
     this.working = null;
     this.generation = 0;
     this.frameId = 0;
     this.failures = 0;
     this._securityGeneration = null;
+    this._maskDeniedGeneration = null;
+    this._ditherFallbackReason = null;
     this._disposed = false;
     this.setPresentation(presentation);
   }
@@ -46,12 +50,16 @@ export class PixelPresentation {
     this._preparePalette();
     this.generation++;
     this._securityGeneration = null;
+    this._maskDeniedGeneration = null;
+    this._ditherFallbackReason = null;
     this.diagnostics = { requestedLook: presentation.pixelated ? (presentation.paletteId === 'none' ? 'pixel' : 'palette') : 'natural',
       effectiveLook: 'natural', paletteStatus: { applied: false, reason: null, pixels: 0 }, paletteCpuMs: 0, readbackCpuMs: 0,
       requestedGrid: this.grid?.id ?? null, effectiveGrid: this.grid, pixelPolicyVersion: PIXEL_POLICY_VERSION,
       requestedPalette: presentation.paletteId || 'none', resolvedPalette: this._resolvedPaletteId, effectivePalette: 'none',
+      requestedDitherMode: presentation.ditherMode || 'ordered', effectiveDitherMode: 'ordered', ditherFallbackReason: null,
       frame: { presented: false, generation: this.generation, reason: 'not-rendered' } };
     if (!presentation.pixelated || this.working && (this.working.width !== this.grid.width || this.working.height !== this.grid.height)) this._releaseWorking();
+    if (!this._needsDitherWeights() || this.ditherWeights && this.ditherWeights.length !== this.grid.pixels) this._releaseDitherWeights();
   }
   _preparePalette() {
     this._resolvedPaletteId = this.presentation.pixelated ? resolvePaletteId(this.presentation.paletteId, this.worldKind) : 'none';
@@ -65,9 +73,30 @@ export class PixelPresentation {
     if (next === this._resolvedPaletteId) return;
     this._invalidateCapture();
     this.generation++; this._securityGeneration = null;
+    this._maskDeniedGeneration = null; this._ditherFallbackReason = null;
     this._preparePalette();
+    if (!this._needsDitherWeights()) this._releaseDitherWeights();
     this.diagnostics.resolvedPalette = next;
     this.diagnostics.frame = { presented: false, generation: this.generation, reason: 'context-changed' };
+  }
+  _needsDitherWeights() { return !!this.compiledPalette && this.presentation.ditherMode === 'selective' && this.presentation.dither > 0; }
+  _releaseDitherWeights() { this.residency.release(this.maskKey); this.ditherWeights = null; }
+  _ensureDitherWeights() {
+    if (!this._needsDitherWeights()) return;
+    if (this.ditherWeights && this.residency.get(this.maskKey) !== this.ditherWeights) this._releaseDitherWeights();
+    if (this.ditherWeights || this._maskDeniedGeneration === this.generation) return;
+    const reservation = this.residency.reserve({ key: this.maskKey, bytes: this.grid.pixels, owner: 'pixel-dither', evictable: false });
+    let reason = 'allocation-denied';
+    if (reservation) {
+      try {
+        const weights = new Uint8Array(this.grid.pixels);
+        if (this.residency.commit(reservation, weights, data => data.fill(0))) { this.ditherWeights = weights; this._ditherFallbackReason = null; return; }
+        reason = 'reservation-commit';
+      } catch { reason = 'mask-unavailable'; }
+      this.residency.releaseReservation(reservation);
+    }
+    this._maskDeniedGeneration = this.generation;
+    this._ditherFallbackReason = reason;
   }
   _releaseWorking() {
     this._invalidateCapture();
@@ -127,6 +156,7 @@ export class PixelPresentation {
       const ctx = this.source.getContext('2d');
       if (!ctx || ctx.isContextLost?.()) throw Error('Source context unavailable');
       ctx.imageSmoothingEnabled = !p.pixelated;
+      this._ensureDitherWeights();
       this.diagnostics.working = { width: this.source.width, height: this.source.height };
       this._pending = { generation: this.generation, outputSize: this._outputSize };
       return this.source;
@@ -151,14 +181,21 @@ export class PixelPresentation {
       let status = { applied: false, reason: null, pixels: 0 };
       if (this._resolvedPaletteId !== 'none' && p.pixelated) {
         if (this._securityGeneration === this.generation) status = { applied: false, reason: 'security', pixels: source.width * source.height };
-        else status = applyPalette(source.getContext('2d'), source, { paletteId: this._resolvedPaletteId, dither: p.dither, compiled: this.compiledPalette });
+        else status = applyPalette(source.getContext('2d'), source, { paletteId: this._resolvedPaletteId, dither: p.dither, compiled: this.compiledPalette,
+          ditherMode: p.ditherMode, weights: this.ditherWeights });
         if (status.reason === 'security') this._securityGeneration = this.generation;
         if (status.applied) this.diagnostics.effectiveLook = 'palette';
       }
       this.diagnostics.paletteStatus = status;
       this.diagnostics.effectivePalette = status.applied ? this._resolvedPaletteId : 'none';
+      this.diagnostics.effectiveDitherMode = status.ditherMode || 'ordered';
+      this.diagnostics.ditherFallbackReason = this._ditherFallbackReason || (this._resolvedPaletteId === 'rgb332' && p.ditherMode === 'selective' ? 'legacy-rgb332' : null);
       this.diagnostics.paletteCpuMs = status.cpuMs || 0;
       this.diagnostics.readbackCpuMs = status.readbackMs || 0;
+      this.diagnostics.writebackCpuMs = status.writebackMs || 0;
+      this.diagnostics.maskCpuMs = status.maskMs || 0;
+      this.diagnostics.paletteTotalCpuMs = status.totalMs || 0;
+      this.diagnostics.ownedPixelScratchBytes = (this.working ? this.grid.pixels * 4 : 0) + (this.ditherWeights ? this.ditherWeights.byteLength : 0);
       if (source !== this.canvas) {
         const ctx = this.canvas.getContext('2d');
         if (!ctx) return this.failFrame('output-context');
@@ -189,5 +226,5 @@ export class PixelPresentation {
     } catch { return null; }
     return c;
   }
-  dispose() { if (this._disposed) return; this._disposed = true; this._releaseWorking(); }
+  dispose() { if (this._disposed) return; this._disposed = true; this._releaseWorking(); this._releaseDitherWeights(); }
 }
