@@ -20,7 +20,7 @@ import { getWorld, resolveWorldId } from '../world/Worlds.js';
 import { FractureEngine } from '../world/FractureEngine.js';
 import { GroundField } from '../world/GroundField.js';
 import { PerfGovernor } from '../render/PerfGovernor.js';
-import { HighlightReel } from '../render/HighlightReel.js';
+import { HighlightReel, highlightCandidatesFor } from '../render/HighlightReel.js';
 import { hashSeed } from '../utils/math.js';
 import { resolveSongSeed } from '../utils/seed.js';
 import { ParallelUniverseDirector } from './ParallelUniverseDirector.js';
@@ -183,6 +183,9 @@ export class Simulation {
       this.groundField.kickGlow(this.worldX, evt.tMs, evt.vel);
     })];
     this.snowCover = 0;
+    // Candidate-only song replay belongs to construction, before audio starts.
+    // Draws read this immutable schedule rather than warming it on stage.
+    highlightCandidatesFor(this);
   }
 
   _applyCues(nowMs) {

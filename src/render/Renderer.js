@@ -24,6 +24,7 @@ import { GroundResponse, recentConductorHits } from '../world/alpine/GroundRespo
 import { viewportState } from '../world/alpine/RangeFrame.js';
 import { composedNarrativeEdge } from './NarrativeDraw.js';
 import { narrativePressure } from '../world/alpine/RangeNarrative.js';
+import { highlightCandidatesFor } from './HighlightReel.js';
 
 // Reserve margin (logical stage px) around the visible frame that camera
 // shake/drift/sway/roll are free to pan into without ever exposing raw,
@@ -568,16 +569,24 @@ export class Renderer {
 
     if (fracture && fracture.isAboutToFreeze) fracture.captureFreeze(canvas, sim.timeMs);
 
-    // The Reel: grab a highlight thumbnail of the fully-composed frame at
-    // each of the song's five defining moments. notify() edge-triggers, so
-    // each condition just describes "is this happening right now".
+    // Semantic winners come from song evidence; only the current composed
+    // frame can confirm that their producer was admitted and is visible.
+    // captureFreeze has already consumed isAboutToFreeze, so retain its
+    // actual capture frame separately from the immutable Finale time.
     if (sim.highlightReel) {
-      const reel = sim.highlightReel, t = sim.timeMs;
-      reel.notify('drop', Number.isFinite(sim.hype?.dropAtMs) && t - sim.hype.dropAtMs < 100, canvas, t, 'Drop');
-      reel.notify('voyage', sim.midasus?.voyage?.phase === 'WINDUP', canvas, t, 'Sky Voyage');
-      reel.notify('burrow', sim.broshi?.burrow?.phase === 'DIG_IN', canvas, t, 'Burrow');
-      reel.notify('detonation', !!sim._atlasDetonated, canvas, t, 'Supernova');
-      reel.notify('freeze', !!(fracture && fracture.isAboutToFreeze), canvas, t, 'Finale');
+      const heardMs = sim.heardTimeMs ?? sim.timeMs;
+      const dropAgeMs = sim.timeMs - (sim.hype?.dropAtMs ?? -Infinity);
+      const bloomVisible = !!this._bloomA && !!this._bloomB && biomeManager?.world?.kind !== 'alpine'
+        && (perf?.bloomEnabled ?? true)
+        && bloomStrength(sim.hype, sim.fever, !!sim.reducedFlash, sim.opening?.gain ?? 1, salience.bloom) > BLOOM_BASE + .005;
+      const filmVisible = !!sim.filmFinish && (perf?.heavyPostFx ?? true) && biomeManager?._pass?.('film') !== false;
+      sim.highlightReel.notify(highlightCandidatesFor(sim, sim.timeMs), canvas, heardMs, {
+        frameTimeMs: sim.timeMs,
+        producerTimeMs: sim.timeMs,
+        isVisible: candidate => candidate.category === 'finale'
+          ? !!fracture && (fracture.isAboutToFreeze || fracture.freezeMs === sim.timeMs && !!fracture.freezeFrame)
+          : dropAgeMs >= 0 && dropAgeMs < 100 && sim.hype?.surge > 0 && (bloomVisible || filmVisible),
+      });
     }
   }
 
