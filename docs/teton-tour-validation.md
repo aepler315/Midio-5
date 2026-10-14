@@ -249,4 +249,4 @@ The mode-switch fix also prevents reuse of a cancelled residency generation. Unr
 The implementation branch is pushed to `origin/teton-song-highway-resume`.
 Draft PR creation returned `Forbidden` from `https://api.github.com/graphql`;
 `gh auth status` also reported an invalid token. The prepared description
-is saved in `docs/teton-tour-pr-description.md`. No merge or deployment was performed.
+was saved in `docs/teton-tour-pr-description.md` (removed; see [removed docs](removed-docs.md)). No merge or deployment was performed.
