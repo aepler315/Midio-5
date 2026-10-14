@@ -1,6 +1,7 @@
-import { applyPalette } from './PaletteQuantize.js';
+import { applyPalette, compilePalette } from './PaletteQuantize.js';
 import { sharedResidency } from './GraphicsResidency.js';
 import { pixelGrid, PIXEL_POLICY_VERSION } from './PixelRenderPolicy.js';
+import { PALETTES, resolvePaletteId } from './PaletteCatalog.js';
 
 export function fitPixelRect(srcW, srcH, dstW, dstH, scaling = 'fit', origin = { x: 0, y: 0 }) {
   if (!(srcW > 0 && srcH > 0 && dstW > 0 && dstH > 0)) return { x: 0, y: 0, width: 0, height: 0, scale: 0 };
@@ -42,15 +43,32 @@ export class PixelPresentation {
     if (JSON.stringify(presentation) === JSON.stringify(this.presentation)) return;
     this.presentation = { ...presentation };
     this.grid = presentation.pixelated ? pixelGrid(presentation.grid?.id) : null;
+    this._preparePalette();
     this.generation++;
     this._securityGeneration = null;
     this.diagnostics = { requestedLook: presentation.pixelated ? (presentation.paletteId === 'none' ? 'pixel' : 'palette') : 'natural',
       effectiveLook: 'natural', paletteStatus: { applied: false, reason: null, pixels: 0 }, paletteCpuMs: 0, readbackCpuMs: 0,
       requestedGrid: this.grid?.id ?? null, effectiveGrid: this.grid, pixelPolicyVersion: PIXEL_POLICY_VERSION,
+      requestedPalette: presentation.paletteId || 'none', resolvedPalette: this._resolvedPaletteId, effectivePalette: 'none',
       frame: { presented: false, generation: this.generation, reason: 'not-rendered' } };
     if (!presentation.pixelated || this.working && (this.working.width !== this.grid.width || this.working.height !== this.grid.height)) this._releaseWorking();
   }
-  setFrameContext({ worldKind = null } = {}) { this.worldKind = worldKind; }
+  _preparePalette() {
+    this._resolvedPaletteId = this.presentation.pixelated ? resolvePaletteId(this.presentation.paletteId, this.worldKind) : 'none';
+    const colors = PALETTES[this._resolvedPaletteId]?.colors;
+    this.compiledPalette = colors ? compilePalette(colors) : null;
+  }
+  setFrameContext({ worldKind = null } = {}) {
+    if (worldKind === this.worldKind) return;
+    this.worldKind = worldKind;
+    const next = this.presentation.pixelated ? resolvePaletteId(this.presentation.paletteId, worldKind) : 'none';
+    if (next === this._resolvedPaletteId) return;
+    this._invalidateCapture();
+    this.generation++; this._securityGeneration = null;
+    this._preparePalette();
+    this.diagnostics.resolvedPalette = next;
+    this.diagnostics.frame = { presented: false, generation: this.generation, reason: 'context-changed' };
+  }
   _releaseWorking() {
     this._invalidateCapture();
     this.residency.release(this.key);
@@ -131,13 +149,14 @@ export class PixelPresentation {
       if (!sourceContext || sourceContext.isContextLost?.() || !outputContext || outputContext.isContextLost?.()) return this.failFrame('context-lost');
       this.diagnostics.effectiveLook = p.pixelated ? 'pixel' : 'natural';
       let status = { applied: false, reason: null, pixels: 0 };
-      if (p.paletteId !== 'none' && p.pixelated) {
+      if (this._resolvedPaletteId !== 'none' && p.pixelated) {
         if (this._securityGeneration === this.generation) status = { applied: false, reason: 'security', pixels: source.width * source.height };
-        else status = applyPalette(source.getContext('2d'), source, { paletteId: p.paletteId, dither: p.dither });
+        else status = applyPalette(source.getContext('2d'), source, { paletteId: this._resolvedPaletteId, dither: p.dither, compiled: this.compiledPalette });
         if (status.reason === 'security') this._securityGeneration = this.generation;
         if (status.applied) this.diagnostics.effectiveLook = 'palette';
       }
       this.diagnostics.paletteStatus = status;
+      this.diagnostics.effectivePalette = status.applied ? this._resolvedPaletteId : 'none';
       this.diagnostics.paletteCpuMs = status.cpuMs || 0;
       this.diagnostics.readbackCpuMs = status.readbackMs || 0;
       if (source !== this.canvas) {
@@ -154,6 +173,7 @@ export class PixelPresentation {
       const result = { presented: true, generation: this.generation, frameId: ++this.frameId };
       this.diagnostics.frame = result;
       this._capture = { ...result, canvas: source, pixelated: !!p.pixelated, scaling: p.scaling,
+        grid: this.grid, paletteId: this.diagnostics.effectivePalette,
         width: source.width, height: source.height, outputSize: pending.outputSize };
       return result;
     } catch { return this.failFrame('presentation-failed'); }

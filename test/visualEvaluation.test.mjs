@@ -86,10 +86,27 @@ test('paired missing provenance cannot masquerade as compatible evidence', () =>
 test('visual manifests accept independent presentation profiles and reject invalid values', () => {
   const presentation = { version: 1, look: 'palette', quality: 'auto', palette: 'range32', dither: .35, scaling: 'integer' };
   const m = normalizeManifest({ ...manifest(), settings: { presentation } });
-  assert.deepEqual(m.settings.presentation, presentation);
+  assert.deepEqual(m.settings.presentation, { ...presentation, version: 2, pixelGrid: 'classic', ditherMode: 'ordered' });
   for (const change of [{ look: 'cathode' }, { quality: 'low' }, { scaling: 'stretch' }, { dither: 9 }, { palette: 'missing' }]) {
     assert.throws(() => normalizeManifest({ ...manifest(), settings: { presentation: { ...presentation, ...change } } }));
   }
+});
+test('visual v2 profiles accept Chroma/world and strictly reject unknown fields', () => {
+  const presentation = { version: 2, look: 'palette', quality: 'auto', palette: 'world', dither: .35, ditherMode: 'ordered', pixelGrid: 'classic', scaling: 'fit' };
+  assert.deepEqual(normalizeManifest({ ...manifest(), settings: { presentation } }).settings.presentation, presentation);
+  for (const change of [{ palette: 'chroma32' }, { palette: 'rgb332' }]) assert.equal(normalizeManifest({ ...manifest(), settings: { presentation: { ...presentation, ...change } } }).settings.presentation.palette, change.palette);
+  for (const change of [{ arbitrary: true }, { pixelGrid: 'arbitrary' }, { ditherMode: 'animated' }]) assert.throws(() => normalizeManifest({ ...manifest(), settings: { presentation: { ...presentation, ...change } } }));
+});
+test('comparison normalizes valid v1 presentation choices without weakening value validation', () => {
+  const a = report(), b = report();
+  const p = { version: 1, look: 'palette', quality: 'auto', palette: 'range32', dither: .35, scaling: 'fit' };
+  a.settings.presentation = p;
+  b.settings.presentation = { ...p, version: 2, pixelGrid: 'classic', ditherMode: 'ordered' };
+  assert.equal(compareReports(a, b).frames.length, 1);
+  b.settings.presentation.palette = 'chroma32';
+  assert.throws(() => compareReports(a, b), /incompatible.*settings/);
+  a.settings.presentation.palette = 'chroma32';
+  assert.throws(() => compareReports(a, b), /invalid palette/);
 });
 
 test('a bounded continuous capture draws every frame from its explicit start and rejects earlier checkpoints', () => {

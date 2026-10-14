@@ -1,6 +1,7 @@
 // Evidence contracts. Pixel change is a diagnostic, never a quality score.
 import assert from 'node:assert/strict';
 import { REAL_BIOMES } from './landscape-fixtures.mjs';
+import { resolveDisplayPrefs } from '../../src/render/DisplayProfile.js';
 
 /** ?rangeDebug values (RangeScene TERRAIN_DEBUG_MODES). */
 export const DEBUG_VIEWS = Object.freeze(['masks', 'slope', 'albedo', 'fill', 'key', 'roughness', 'specular', 'sun']);
@@ -27,13 +28,19 @@ export function normalizeManifest(value) {
   const settings = { ...DEFAULT_SETTINGS, ...value.settings };
   if (settings.presentation != null) {
     const p = settings.presentation;
-    keys(p, ['version', 'look', 'quality', 'palette', 'dither', 'scaling'], 'presentation');
-    assert.equal(p.version, 1, 'invalid presentation version');
+    const old = p.version === 1;
+    keys(p, ['version', 'look', 'quality', 'palette', 'dither', 'scaling', ...(old ? [] : ['ditherMode', 'pixelGrid'])], 'presentation');
+    assert.ok([1, 2].includes(p.version), 'invalid presentation version');
     assert.ok(['natural', 'pixel', 'palette'].includes(p.look), 'invalid look');
     assert.ok(['auto', 'economy'].includes(p.quality), 'invalid quality');
-    assert.ok(['range32', 'rgb332'].includes(p.palette), 'invalid palette');
+    assert.ok((old ? ['range32', 'rgb332'] : ['world', 'range32', 'chroma32', 'rgb332']).includes(p.palette), 'invalid palette');
     assert.ok([0, .35, 1].includes(p.dither), 'invalid dither');
     assert.ok(['fit', 'integer'].includes(p.scaling), 'invalid scaling');
+    if (!old) {
+      assert.ok(['ordered'].includes(p.ditherMode), 'invalid ditherMode');
+      assert.ok(['classic'].includes(p.pixelGrid), 'invalid pixelGrid');
+    }
+    settings.presentation = resolveDisplayPrefs({ saved: p });
   }
   if (settings.debug != null) {
     // Diagnostic renders (Natural-rendering Task 0): existing developer URL
@@ -196,7 +203,8 @@ export function compareReports(before, after) {
   const same = (a, b, label) => assert.deepEqual(a, b, `incompatible ${label}`);
   same(before.version, 1, 'report version'); same(after.version, 1, 'report version');
   same(before.status, 'passed', 'baseline status'); same(after.status, 'passed', 'candidate status');
-  same(normalizeHistoricalSettings(before.settings), normalizeHistoricalSettings(after.settings), 'settings'); same(before.browser, after.browser, 'browser');
+  const requested = settings => normalizeManifest({ version: 1, settings: normalizeHistoricalSettings(settings), songs: [{ id: 'validation', fixture: 'silence' }] }).settings;
+  same(requested(before.settings), requested(after.settings), 'settings'); same(before.browser, after.browser, 'browser');
   same(before.environment, after.environment, 'render environment');
   same(before.songs.map(s => s.id), after.songs.map(s => s.id), 'song set');
   assert.ok(before.songs.length, 'missing songs');

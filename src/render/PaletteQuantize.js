@@ -1,4 +1,4 @@
-import { RANGE32_COLORS } from './PaletteCatalog.js';
+import { PALETTES } from './PaletteCatalog.js';
 // Palette quantization for "8-bit intensive" (StagePresets.PALETTE_PRESET).
 //
 // Plain 8-bit mode gets its look from pixel SIZE alone -- a 320x180 buffer
@@ -124,7 +124,7 @@ export function quantizeCanvas(ctx, canvas) {
   }
 }
 
-export function applyPalette(ctx, canvas, { paletteId = 'rgb332', dither = 1 } = {}) {
+export function applyPalette(ctx, canvas, { paletteId = 'rgb332', dither = 1, compiled = null } = {}) {
   const pixels = (canvas?.width || 0) * (canvas?.height || 0);
   if (!pixels) return { applied: false, reason: 'empty', pixels };
   if (pixels > 57600) return { applied: false, reason: 'oversize', pixels };
@@ -133,7 +133,7 @@ export function applyPalette(ctx, canvas, { paletteId = 'rgb332', dither = 1 } =
     const start = performance.now();
     const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const transformStart = performance.now();
-    if (paletteId === 'range32') quantizePalette(frame, compilePalette(RANGE32_COLORS), { dither });
+    if (PALETTES[paletteId]) quantizePalette(frame, compiled || compilePalette(PALETTES[paletteId].colors), { dither });
     else if (paletteId === 'rgb332') quantizeImageData(frame, { dither });
     else return { applied: false, reason: 'unavailable', pixels };
     const transformEnd = performance.now();

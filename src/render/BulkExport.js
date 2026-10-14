@@ -377,7 +377,7 @@ export function parseBulkArgs(argv) {
     const displayKey = ['look', 'quality', 'palette', 'dither', 'scaling'].find(key => token === `--${key}` || token.startsWith(`--${key}=`));
     if (displayKey) {
       const got = takeOption(args, i, `--${displayKey}`);
-      const choices = { look: ['natural', 'pixel', 'palette'], quality: ['auto', 'economy'], palette: ['range32', 'rgb332'], dither: ['off', 'subtle', 'full'], scaling: ['fit', 'integer'] };
+      const choices = { look: ['natural', 'pixel', 'palette'], quality: ['auto', 'economy'], palette: ['world', 'range32', 'chroma32', 'rgb332'], dither: ['off', 'subtle', 'full'], scaling: ['fit', 'integer'] };
       if (!choices[displayKey].includes(got.value)) throw new Error(`--${displayKey} must be ${choices[displayKey].join(', ')}`);
       opts.presentation ??= { ...DEFAULT_DISPLAY_PREFS };
       opts.presentation[displayKey] = displayKey === 'dither' ? { off: 0, subtle: .35, full: 1 }[got.value] : got.value;
@@ -421,7 +421,7 @@ Options
                         does not wait on the network.
   --look <mode>        natural, pixel, or palette (default: remembered look)
   --quality <mode>     auto or economy
-  --palette <name>     range32 or rgb332
+  --palette <name>     world, range32, chroma32, or rgb332
   --dither <amount>    off, subtle, or full
   --scaling <mode>     fit or integer
   --help

@@ -123,6 +123,38 @@ test('persistent readback failures retry only after a presentation generation ch
   assert.equal(attempts, 2);
   owner.dispose();
 });
+test('world palette context resolves before drawing and changes only on an effective palette change', () => {
+  const owner = new PixelPresentation({ canvas: surface(), presentation: { ...pixel, paletteId: 'world' } });
+  owner.setFrameContext({ worldKind: 'city' });
+  owner.beginFrame(); owner.finishFrame();
+  assert.equal(owner.diagnostics.effectivePalette, 'chroma32');
+  assert.equal(owner.diagnostics.effectiveLook, 'palette');
+  const capture = owner.getCaptureSource(), compiled = owner.compiledPalette, generation = owner.generation;
+  owner.setFrameContext({ worldKind: 'custom' });
+  assert.equal(owner.generation, generation);
+  assert.equal(owner.getCaptureSource(), capture);
+  assert.equal(owner.compiledPalette, compiled);
+  owner.setFrameContext({ worldKind: 'alpine' });
+  assert.ok(owner.generation > generation);
+  assert.equal(owner.getCaptureSource(), null);
+  owner.beginFrame(); owner.finishFrame();
+  assert.equal(owner.getCaptureSource().paletteId, 'range32');
+  assert.equal(owner.diagnostics.effectivePalette, 'range32');
+  owner.dispose();
+});
+test('same effective world palette keeps taint backoff and Natural/Pixel compile no palette', () => {
+  const canvas = surface(320, 180); let attempts = 0;
+  canvas.getContext().getImageData = () => { attempts++; throw Object.assign(Error('tainted'), { name: 'SecurityError' }); };
+  const owner = new PixelPresentation({ canvas, presentation: { ...pixel, paletteId: 'world' } });
+  owner.setFrameContext({ worldKind: 'city' }); owner.beginFrame(); owner.finishFrame();
+  for (const worldKind of ['city', 'airless', 'custom', null]) { owner.setFrameContext({ worldKind }); owner.beginFrame(); owner.finishFrame(); }
+  assert.equal(attempts, 1);
+  owner.setFrameContext({ worldKind: 'alpine' }); owner.beginFrame(); owner.finishFrame();
+  assert.equal(attempts, 2);
+  owner.setPresentation(pixel); assert.equal(owner.compiledPalette, null);
+  owner.setPresentation({ ...pixel, pixelated: false, paletteId: 'world' }); assert.equal(owner.compiledPalette, null);
+  owner.dispose();
+});
 
 for (const failure of ['denied', 'output-context', 'working-context', 'creation', 'commit']) {
   test(`failed ${failure} presentation publishes no first or stale capture and cleans up`, () => {
