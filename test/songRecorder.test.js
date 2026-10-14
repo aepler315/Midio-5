@@ -10,6 +10,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_RECORDING_BYTES, SongRecorder } from '../src/render/SongRecorder.js';
 import { presetById, STAGE_W, STAGE_H } from '../src/render/VideoExport.js';
+import { PixelPresentation } from '../src/render/PixelPresentation.js';
+import { pixelGrid } from '../src/render/PixelRenderPolicy.js';
+import { GraphicsResidency } from '../src/render/GraphicsResidency.js';
 
 const H264 = 'video/mp4;codecs="avc1.42E01E,mp4a.40.2"';
 
@@ -24,6 +27,7 @@ function fakeCanvas({ withRequestFrame = true } = {}) {
     width: 0, height: 0,
     draws: [], fills: [], streams: [], samplers: [],
     getContext: () => ({
+      setTransform() {},
       set fillStyle(v) { canvas._fill = v; },
       get fillStyle() { return canvas._fill; },
       fillRect: (...a) => canvas.fills.push(a),
@@ -106,6 +110,32 @@ function fakeAudio() {
 }
 
 const stage = { width: STAGE_W, height: STAGE_H, nodeName: 'CANVAS' };
+test('Classic/Detailed/Natural changes keep encoded dimensions and never sample a pending grid', async () => {
+  const makeStage = (width, height) => {
+    const canvas = fakeCanvas(); canvas.width = width; canvas.height = height;
+    canvas.ownerDocument = { createElement: () => makeStage(0, 0) }; return canvas;
+  };
+  const output = makeStage(800, 480), residency = new GraphicsResidency({ budgetBytes: 4000000 });
+  const profile = { pixelated: true, grid: pixelGrid(), paletteId: 'none', scaling: 'integer' };
+  const owner = new PixelPresentation({ canvas: output, presentation: profile, residency });
+  owner.beginFrame(); owner.finishFrame();
+  const rec = new SongRecorder({ stage: output, scope: fakeScope() });
+  assert.equal(rec.start({ presetId: 'car', deferFirstFrame: true }), true);
+  rec.captureFrame(owner.getCaptureSource());
+  for (const gridId of ['detailed', 'classic', 'detailed']) {
+    owner.setPresentation({ ...profile, grid: pixelGrid(gridId) });
+    const frames = rec._videoTrack.frames;
+    rec.captureFrame(owner.getCaptureSource()); assert.equal(rec._videoTrack.frames, frames, 'no previous or pending source gets encoded');
+    owner.beginFrame(); assert.equal(owner.finishFrame().presented, true);
+    rec.captureFrame(owner.getCaptureSource()); assert.equal(rec._videoTrack.frames, frames + 1);
+    assert.equal(rec._canvas.width, 800); assert.equal(rec._canvas.height, 480);
+    assert.equal(rec._canvas.draws.at(-1)[0].width, gridId === 'detailed' ? 640 : 320);
+    assert.equal(rec._canvas.samplers.at(-1), false);
+  }
+  owner.setPresentation({ ...profile, pixelated: false }); owner.beginFrame(); owner.finishFrame(); rec.captureFrame(owner.getCaptureSource());
+  assert.equal(rec._canvas.width, 800); assert.equal(rec._canvas.height, 480);
+  await rec.stop(); owner.dispose(); assert.equal(residency.usedBytes, 0);
+});
 
 test('a browser that cannot record says so instead of throwing', () => {
   const rec = new SongRecorder({ stage, scope: fakeScope({ supported: [] }) });

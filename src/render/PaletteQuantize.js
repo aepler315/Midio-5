@@ -1,5 +1,6 @@
 import { PALETTES } from './PaletteCatalog.js';
 import { buildDitherWeights } from './PixelDither.js';
+import { PIXEL_GRIDS, MAX_PIXEL_PIXELS, pixelGrid } from './PixelRenderPolicy.js';
 // Palette quantization for "8-bit intensive" (StagePresets.PALETTE_PRESET).
 //
 // Plain 8-bit mode gets its look from pixel SIZE alone -- a 320x180 buffer
@@ -114,7 +115,7 @@ export function quantizeImageData(imageData, { dither = 1 } = {}) {
  *  simply is not quantized", never to a dead render loop. */
 export function quantizeCanvas(ctx, canvas) {
   const w = canvas.width | 0, h = canvas.height | 0;
-  if (w <= 0 || h <= 0 || w * h > 57600) return false;
+  if (w <= 0 || h <= 0 || w * h > pixelGrid().pixels) return false;
   try {
     const frame = ctx.getImageData(0, 0, w, h);
     quantizeImageData(frame);
@@ -125,10 +126,13 @@ export function quantizeCanvas(ctx, canvas) {
   }
 }
 
-export function applyPalette(ctx, canvas, { paletteId = 'rgb332', dither = 1, ditherMode = 'ordered', weights = null, compiled = null } = {}) {
+export function applyPalette(ctx, canvas, { paletteId = 'rgb332', dither = 1, ditherMode = 'ordered', weights = null, grid = null, compiled = null } = {}) {
   const pixels = (canvas?.width || 0) * (canvas?.height || 0);
   if (!pixels) return { applied: false, reason: 'empty', pixels };
-  if (pixels > 57600) return { applied: false, reason: 'oversize', pixels };
+  if (pixels > MAX_PIXEL_PIXELS) return { applied: false, reason: 'oversize', pixels };
+  const allowed = grid ? PIXEL_GRIDS[grid.id] : Object.values(PIXEL_GRIDS).find(g => g.width === canvas.width && g.height === canvas.height);
+  if (!allowed || grid && (grid.width !== allowed.width || grid.height !== allowed.height)
+    || canvas.width !== allowed.width || canvas.height !== allowed.height) return { applied: false, reason: 'grid-mismatch', pixels };
   if (!ctx) return { applied: false, reason: 'unavailable', pixels };
   try {
     const start = performance.now();

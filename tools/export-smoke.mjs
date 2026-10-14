@@ -280,6 +280,7 @@ try {
     await clickHudButton('#displaySettingsBtn', displaySettingsOpen);
     await page.selectOption('#display-look',look);
     await page.selectOption('#display-quality',look==='pixel'?'auto':'economy');
+    await page.selectOption('#display-pixelGrid','classic');
     await page.selectOption('#display-scaling','integer');
     if(look==='palette') {
       await page.selectOption('#display-palette','range32');
@@ -296,6 +297,7 @@ try {
     await clickHudButton('#displaySettingsBtn', displaySettingsOpen);
     const nextLook=look==='pixel'?'palette':'pixel';
     await page.selectOption('#display-look',nextLook);await page.selectOption('#display-scaling','fit');
+    await page.selectOption('#display-pixelGrid','detailed');
     await page.click('#displaySettingsClose');
     await page.waitForFunction(look=>window.__SMW.presentationDiagnostics?.effectiveLook===look,nextLook);
     await page.waitForTimeout(2000);

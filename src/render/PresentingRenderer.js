@@ -39,6 +39,13 @@ class PresentingRenderer {
     try { this.inner.draw(sim, alpha); }
     catch (err) { this.output.failFrame('scene-draw'); throw err; }
     const result = this.output.finishFrame();
+    let effectBytes = 0;
+    if (scene.pixelPolicy.active) for (const name of ['pixel-glow', 'heat']) {
+      const entry = scene._postBuffers?.buffers.get(name);
+      if (entry && scene._postBuffers.residency.get(entry.key) === entry.canvas) effectBytes += entry.canvas.width * entry.canvas.height * 4;
+    }
+    this.output.diagnostics.pixelEffectScratchBytes = effectBytes;
+    this.output.diagnostics.ownedPixelScratchBytes = (this.output.diagnostics.ownedPixelScratchBytes || 0) + effectBytes;
     this.output.diagnostics.qualityLevel = sim?.perf?.level ?? null;
     return result;
   }

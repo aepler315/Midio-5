@@ -110,10 +110,12 @@ try {
         [1080,1080,'palette','economy','integer','rgb332',1],
         [1080,1920,'palette','economy','fit','range32',0],
         [160,90,'pixel','economy','integer','rgb332',1],
+        [1280,720,'palette','auto','fit','chroma32',.35,'detailed','selective'],
+        [800,480,'pixel','auto','integer','world',.35,'detailed','selective'],
       ];
-      for(const [width,height,look,quality,scaling,palette,dither] of cases) {
+      for(const [width,height,look,quality,scaling,palette,dither,pixelGrid='classic',ditherMode='ordered'] of cases) {
         console.log('Checking export',backend,width,height,look);
-        const profile={version:1,look,quality,scaling,palette,dither};
+        const profile={version:2,look,quality,scaling,palette,dither,pixelGrid,ditherMode};
         await page.evaluate(async ({width,height,profile})=>{
           window.__resetLandscapeRandom();window.__SMW.beginBulkExport({width,height,presentation:profile});await window.__SMW.rangeReady({timeoutMs:120000});
         },{width,height,profile});
@@ -125,12 +127,12 @@ try {
           assert.equal(frame.width,width);assert.equal(frame.height,height);
           assertMeaningfulFrame(frame);assert.equal(frame.paletteErrors,0);
           assert.equal(frame.barErrors,0,'scene output bars contain image pixels');
-          if(look==='palette')assert.equal(frame.palettePixels,57600);
+          if(look==='palette')assert.equal(frame.palettePixels,frame.grid.pixels);
           if(frame.placement)assert.ok(Math.abs(frame.placement.width/frame.placement.height-16/9)<1e-9);
-          if(look!=='natural'){assert.deepEqual(frame.presentation.working,{width:320,height:180});assert.ok(frame.presentation.paletteStatus.pixels<=57600);}
+          if(look!=='natural'){assert.deepEqual(frame.presentation.working,{width:frame.grid.width,height:frame.grid.height});assert.ok(frame.presentation.paletteStatus.pixels<=frame.grid.pixels);assert.equal(frame.grid.id,pixelGrid);}
           if(backend==='v2')assert.ok(frame.backend.mode==='v2'&&frame.backend.active&&frame.backend.runtime==='ready',`silent fallback: ${JSON.stringify(frame.backend)}`);
           else assert.equal(frame.backend.mode,'legacy');
-          const png=`${backend}-${look}-${width}x${height}-${time}.png`;await fs.writeFile(path.join(out,png),Buffer.from(frame.png,'base64'));delete frame.png;
+          const png=`${backend}-${look}-${pixelGrid}-${width}x${height}-${time}.png`;await fs.writeFile(path.join(out,png),Buffer.from(frame.png,'base64'));delete frame.png;
           report.frames.push({...frame,clock,requested:profile,png});frames.push(frame.thumbnail);
         }
         if(frames.length>1)assertTemporalChange(frames);

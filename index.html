@@ -170,6 +170,8 @@
               <select id="display-look"><option value="natural">Natural</option><option value="pixel">Pixel</option><option value="palette">Palette</option></select>
               <label for="display-quality">Quality</label>
               <select id="display-quality"><option value="auto">Auto</option><option value="economy">Economy</option></select>
+              <label for="display-pixelGrid">Pixel detail</label>
+              <select id="display-pixelGrid" title="Detailed uses four times the pixel work. Quality remains independent."><option value="classic">Classic — 320×180</option><option value="detailed">Detailed — 640×360</option></select>
               <label><input id="range-tour-toggle" type="checkbox"> Range: Tetons only</label>
               <span id="pixelGridHint" hidden>320 × 180 grid</span>
             </div>
@@ -181,7 +183,7 @@
               <label for="display-ditherMode">Dither style</label>
               <select id="display-ditherMode"><option value="selective">Selective</option><option value="ordered">Ordered</option></select>
               <label for="display-scaling">Scaling</label>
-              <select id="display-scaling"><option value="fit">Fit</option><option value="integer">Integer</option></select>
+              <select id="display-scaling" title="Fit fills the available space while preserving aspect. Integer uses evenly sized physical pixels, with borders when needed."><option value="fit">Fit</option><option value="integer">Integer</option></select>
             </div>
             <div class="resRow" title="Stage render resolution (sim stays 16:9 logical; canvas upscales to this).">
               <label for="stageRes">Stage</label>

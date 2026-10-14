@@ -237,3 +237,10 @@ test('bulk export accepts only deterministic Ordered and Selective dither styles
   for (const ditherMode of ['ordered', 'selective']) assert.equal(parseBulkArgs(['song.wav', '--dither-mode', ditherMode]).presentation.ditherMode, ditherMode);
   assert.throws(() => parseBulkArgs(['song.wav', '--dither-mode', 'random']));
 });
+test('bulk export round trips both explicit grids with the v2 palette/dither profile', () => {
+  for (const pixelGrid of ['classic', 'detailed']) {
+    const opts = parseBulkArgs(['song.wav', '--look', 'palette', '--quality', 'auto', '--palette', 'world', '--dither', 'subtle', '--dither-mode', 'selective', '--pixel-grid', pixelGrid, '--scaling', 'integer']);
+    assert.deepEqual(opts.presentation, { version: 2, look: 'palette', quality: 'auto', palette: 'world', dither: .35, ditherMode: 'selective', pixelGrid, scaling: 'integer' });
+  }
+  assert.throws(() => parseBulkArgs(['song.wav', '--pixel-grid', 'arbitrary']));
+});

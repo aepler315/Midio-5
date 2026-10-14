@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compilePalette, quantizePalette, applyPalette } from '../src/render/PaletteQuantize.js';
 import { CHROMA32_COLORS } from '../src/render/PaletteCatalog.js';
+import { pixelGrid } from '../src/render/PixelRenderPolicy.js';
 const dither = await import('../src/render/PixelDither.js').catch(() => ({}));
 function image(width, values) {
   return { width, height: values.length / width, data: new Uint8ClampedArray(values.flatMap((v, i) => [v, v, v, (i * 29) % 256])) };
@@ -42,11 +43,12 @@ test('zero weights remove dithering; full weights match Ordered and preserve alp
   assert.deepEqual(exact.data, before);
 });
 test('Selective builds from original neighbors before any quantization and reads once', () => {
-  const frame = image(8, [115, 120, 125, 130, 135, 140, 145, 150]), before = frame.data.slice();
-  const expected = weights(frame), output = new Uint8Array(8);
+  const grid = pixelGrid(), values = [115, 120, 125, 130, 135, 140, 145, 150];
+  const frame = image(grid.width, Array.from({ length: grid.pixels }, (_, i) => values[Math.min(7, i % grid.width)])), before = frame.data.slice();
+  const expected = weights(frame), output = new Uint8Array(grid.pixels);
   let reads = 0, writes = 0;
   const ctx = { getImageData() { reads++; return frame; }, putImageData() { writes++; } };
-  const status = applyPalette(ctx, { width: 8, height: 1 }, { paletteId: 'chroma32', dither: 1, ditherMode: 'selective', weights: output });
+  const status = applyPalette(ctx, grid, { paletteId: 'chroma32', dither: 1, ditherMode: 'selective', weights: output, grid });
   assert.equal(status.applied, true); assert.equal(status.ditherMode, 'selective');
   assert.deepEqual(output, expected); assert.equal(reads, 1); assert.equal(writes, 1);
   for (let i = 3; i < frame.data.length; i += 4) assert.equal(frame.data[i], before[i]);
@@ -54,14 +56,15 @@ test('Selective builds from original neighbors before any quantization and reads
   for (let i = 0; i < frame.data.length; i += 4) assert.ok(members.has(frame.data[i] << 16 | frame.data[i + 1] << 8 | frame.data[i + 2]));
 });
 test('Selective repeats exactly; Off and RGB332 do not build a mask', () => {
-  const frame = image(8, [90, 100, 120, 150, 180, 200, 220, 245]);
+  const grid = pixelGrid(), values = [90, 100, 120, 150, 180, 200, 220, 245];
+  const frame = image(grid.width, Array.from({ length: grid.pixels }, (_, i) => values[i % 8]));
   const run = (paletteId, strength) => {
-    const source = { ...frame, data: frame.data.slice() }, mask = new Uint8Array(8).fill(23);
-    const status = applyPalette({ getImageData: () => source, putImageData() {} }, { width: 8, height: 1 }, { paletteId, dither: strength, ditherMode: 'selective', weights: mask });
+    const source = { ...frame, data: frame.data.slice() }, mask = new Uint8Array(grid.pixels).fill(23);
+    const status = applyPalette({ getImageData: () => source, putImageData() {} }, grid, { paletteId, dither: strength, ditherMode: 'selective', weights: mask, grid });
     return { data: source.data, mask, status };
   };
   assert.deepEqual(run('chroma32', 1).data, run('chroma32', 1).data);
-  assert.deepEqual([...run('chroma32', 0).mask], Array(8).fill(23));
-  assert.deepEqual([...run('rgb332', 1).mask], Array(8).fill(23));
+  assert.ok(run('chroma32', 0).mask.every(v => v === 23));
+  assert.ok(run('rgb332', 1).mask.every(v => v === 23));
   assert.equal(run('rgb332', 1).status.ditherMode, 'ordered');
 });

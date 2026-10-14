@@ -53,6 +53,14 @@ test('valid v2 takes precedence; invalid v2 falls through to v1 and legacy stage
   records.delete('smw:display:v1');
   assert.equal(readDisplayPrefs(storage).look, 'pixel');
 });
+test('Detailed survives valid v2 storage, without changing look or quality', () => {
+  const saved = { ...defaults, look: 'pixel', pixelGrid: 'detailed', quality: 'auto' };
+  assert.deepEqual(resolveDisplayPrefs({ saved }), saved);
+  assert.equal(resolvePresentation(saved).grid.width, 640);
+  assert.equal(resolvePresentation(saved).grid.height, 360);
+  assert.equal(resolvePresentation({ ...saved, look: 'natural' }).grid, null);
+  assert.equal(resolveDisplayPrefs({ saved: { ...saved, pixelGrid: 'broken' } }).pixelGrid, 'classic');
+});
 test('Economy stays pinned over two clean minutes while Pixel Auto keeps device quality', () => {
   const auto = new PerfGovernor({ startLevel: 2, economy: false });
   assert.equal(auto.level, 2);

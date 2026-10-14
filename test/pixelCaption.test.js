@@ -98,3 +98,11 @@ test('accessible details retain original names, optional data and attribution', 
   pixelCaption.setCaptionDetails(element, null);
   assert.equal(element.hidden, true);
 });
+test('Detailed doubles glyph bodies, margins and line advance without changing pages', () => {
+  const caption = sceneCaptionFor(catalog.views[0]);
+  const classic = layout(caption), detailed = pixelCaption.layoutPixelCaption(caption, { grid: pixelGrid('detailed'), localMs: 4500 });
+  assert.equal(detailed.pageCount, classic.pageCount);
+  assert.equal(detailed.lines[0].y, classic.lines[0].y * 2);
+  assert.equal(detailed.bounds.height, classic.bounds.height * 2);
+  assert.equal(detailed.bounds.x, classic.bounds.x * 2);
+});

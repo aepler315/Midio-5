@@ -40,7 +40,7 @@ import {
 import { RecalibrationOverlay } from './ui/RecalibrationOverlay.js';
 import { rangeCaptionFor, sceneCaptionFor, captionAt, CAPTION_DELAY_MS } from './ui/RangeCaption.js';
 import { setCaptionDetails } from './ui/PixelCaption.js';
-import { pixelRenderPolicy } from './render/PixelRenderPolicy.js';
+import { pixelRenderPolicy, pixelGrid } from './render/PixelRenderPolicy.js';
 import { realBiomeByName, ecoregionOfRange } from './world/RealBiomes.js';
 import { travelMs } from './world/BiomeSchedule.js';
 import { noteRangeShown } from './world/terrain/RangeHistory.js';
@@ -436,7 +436,7 @@ function displayStorage() { try { return localStorage; } catch { return null; } 
 let displayPrefs = readDisplayPrefs(displayStorage());
 writeDisplayPrefs(displayStorage(), displayPrefs);
 let presentation = resolvePresentation(displayPrefs);
-const displayControls = Object.fromEntries(['look', 'quality', 'palette', 'dither', 'ditherMode', 'scaling'].map(key => [key, document.getElementById(`display-${key}`)]));
+const displayControls = Object.fromEntries(['look', 'quality', 'palette', 'dither', 'ditherMode', 'pixelGrid', 'scaling'].map(key => [key, document.getElementById(`display-${key}`)]));
 const STAGE_FPS_KEY = 'smw:stageFps';
 let simTime = 0;
 let acc = 0;
@@ -523,11 +523,13 @@ function syncDisplayControls() {
     control.value = String(displayPrefs[key]);
     control.disabled = ['palette', 'dither', 'ditherMode'].includes(key) && displayPrefs.look !== 'palette'
       || key === 'ditherMode' && (displayPrefs.palette === 'rgb332' || displayPrefs.dither === 0)
-      || key === 'scaling' && displayPrefs.look === 'natural';
+      || ['scaling', 'pixelGrid'].includes(key) && displayPrefs.look === 'natural';
   }
   if (stageResEl) stageResEl.disabled = presentation.pixelated;
   const grid = document.getElementById('pixelGridHint');
-  if (grid) grid.hidden = !presentation.pixelated;
+  const selectedGrid = presentation.grid || pixelGrid(displayPrefs.pixelGrid);
+  if (grid) { grid.hidden = !presentation.pixelated; grid.textContent = `${selectedGrid.width} × ${selectedGrid.height} grid`; }
+  if (stageResEl) stageResEl.title = `Natural look resolution. Auto matches the visible stage and follows frame pressure. Pixel looks use ${selectedGrid.width}×${selectedGrid.height}.`;
 }
 
 function storedStagePreset() {
@@ -699,6 +701,12 @@ function randomizeSeed() {
       syncDisplayControls();
       perfGovernor?.forgetRecoveryHistory();
       fitCanvas();
+      if (paused && sim && renderer && !bulkExportArmed) {
+        try {
+          const frame = renderer.draw(sim, 1);
+          if (frame?.presented) songRecorder?.captureFrame(renderer.getCaptureSource());
+        } catch (err) { console.warn('[display presentation]', err); }
+      }
     });
   }
   syncDisplayControls();

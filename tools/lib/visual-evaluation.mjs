@@ -38,7 +38,7 @@ export function normalizeManifest(value) {
     assert.ok(['fit', 'integer'].includes(p.scaling), 'invalid scaling');
     if (!old) {
       assert.ok(['ordered', 'selective'].includes(p.ditherMode), 'invalid ditherMode');
-      assert.ok(['classic'].includes(p.pixelGrid), 'invalid pixelGrid');
+      assert.ok(['classic', 'detailed'].includes(p.pixelGrid), 'invalid pixelGrid');
     }
     settings.presentation = resolveDisplayPrefs({ saved: p });
   }

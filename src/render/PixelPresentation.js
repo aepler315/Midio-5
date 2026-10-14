@@ -111,6 +111,7 @@ export class PixelPresentation {
     return result;
   }
   beginFrame() {
+    const started = performance.now();
     this._invalidateCapture();
     if (this._disposed) { this.failFrame('disposed'); return null; }
     const { canvas, presentation: p } = this;
@@ -159,6 +160,7 @@ export class PixelPresentation {
       this._ensureDitherWeights();
       this.diagnostics.working = { width: this.source.width, height: this.source.height };
       this._pending = { generation: this.generation, outputSize: this._outputSize };
+      this._beginCpuMs = performance.now() - started;
       return this.source;
     } catch {
       if (uncommitted) { uncommitted.width = 0; uncommitted.height = 0; }
@@ -168,6 +170,7 @@ export class PixelPresentation {
     }
   }
   finishFrame() {
+    const started = performance.now();
     if (!this.source || !this._pending || this._disposed) {
       return this.diagnostics.frame?.presented === false ? this.diagnostics.frame : this.failFrame('not-rendered');
     }
@@ -182,7 +185,7 @@ export class PixelPresentation {
       if (this._resolvedPaletteId !== 'none' && p.pixelated) {
         if (this._securityGeneration === this.generation) status = { applied: false, reason: 'security', pixels: source.width * source.height };
         else status = applyPalette(source.getContext('2d'), source, { paletteId: this._resolvedPaletteId, dither: p.dither, compiled: this.compiledPalette,
-          ditherMode: p.ditherMode, weights: this.ditherWeights });
+          ditherMode: p.ditherMode, weights: this.ditherWeights, grid: this.grid });
         if (status.reason === 'security') this._securityGeneration = this.generation;
         if (status.applied) this.diagnostics.effectiveLook = 'palette';
       }
@@ -190,7 +193,7 @@ export class PixelPresentation {
       this.diagnostics.effectivePalette = status.applied ? this._resolvedPaletteId : 'none';
       this.diagnostics.effectiveDitherMode = status.ditherMode || 'ordered';
       this.diagnostics.ditherFallbackReason = this._ditherFallbackReason || (this._resolvedPaletteId === 'rgb332' && p.ditherMode === 'selective' ? 'legacy-rgb332' : null);
-      this.diagnostics.paletteCpuMs = status.cpuMs || 0;
+      this.diagnostics.paletteCpuMs = status.transformMs ?? status.cpuMs ?? 0;
       this.diagnostics.readbackCpuMs = status.readbackMs || 0;
       this.diagnostics.writebackCpuMs = status.writebackMs || 0;
       this.diagnostics.maskCpuMs = status.maskMs || 0;
@@ -209,8 +212,10 @@ export class PixelPresentation {
       this._pending = null;
       const result = { presented: true, generation: this.generation, frameId: ++this.frameId };
       this.diagnostics.frame = result;
+      this.diagnostics.presentationCpuMs = (this._beginCpuMs || 0) + performance.now() - started;
       this._capture = { ...result, canvas: source, pixelated: !!p.pixelated, scaling: p.scaling,
-        grid: this.grid, paletteId: this.diagnostics.effectivePalette,
+        grid: this.grid, paletteId: this.diagnostics.effectivePalette, worldKind: this.worldKind ?? null,
+        ditherMode: this.diagnostics.effectiveDitherMode, pixelPolicyVersion: PIXEL_POLICY_VERSION,
         width: source.width, height: source.height, outputSize: pending.outputSize };
       return result;
     } catch { return this.failFrame('presentation-failed'); }
@@ -226,5 +231,10 @@ export class PixelPresentation {
     } catch { return null; }
     return c;
   }
-  dispose() { if (this._disposed) return; this._disposed = true; this._releaseWorking(); this._releaseDitherWeights(); }
+  dispose() {
+    if (this._disposed) return;
+    this._disposed = true; this._releaseWorking(); this._releaseDitherWeights();
+    this.diagnostics.ownedPixelScratchBytes = 0;
+    this.diagnostics.frame = { presented: false, generation: this.generation, reason: 'disposed' };
+  }
 }

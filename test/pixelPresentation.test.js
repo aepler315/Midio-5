@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { fitPixelRect, PixelPresentation } from '../src/render/PixelPresentation.js';
 import { createPresentingRenderer } from '../src/render/PresentingRenderer.js';
 import { GraphicsResidency } from '../src/render/GraphicsResidency.js';
+import { pixelGrid } from '../src/render/PixelRenderPolicy.js';
 
 const pixel = { pixelated: true, grid: { width: 320, height: 180 }, paletteId: 'none', dither: 1, quality: 'auto', scaling: 'fit' };
 function surface(width = 800, height = 480) {
@@ -203,6 +204,53 @@ test('failed mask commit releases its reservation and does not retry each frame'
   assert.equal(attempts, 1); assert.equal(residency.usedBytes, 0);
   assert.equal(owner.diagnostics.ditherFallbackReason, 'reservation-commit');
   owner.dispose();
+});
+for (const phase of ['before-first-frame', 'pending-frame', 'completed-paused-frame']) test(`grid changes invalidate capture and release all old dimensions during ${phase}`, () => {
+  const residency = new GraphicsResidency({ budgetBytes: 4000000 });
+  const profile = { ...pixel, grid: pixelGrid(), paletteId: 'chroma32', ditherMode: 'selective' };
+  const owner = new PixelPresentation({ canvas: surface(1280, 720), presentation: profile, residency });
+  let old;
+  if (phase !== 'before-first-frame') { old = owner.beginFrame(); if (phase === 'completed-paused-frame') owner.finishFrame(); }
+  const generation = owner.generation;
+  owner.setPresentation({ ...profile, grid: pixelGrid('detailed') });
+  assert.ok(owner.generation > generation);
+  assert.equal(owner.getCaptureSource(), null);
+  assert.equal(owner.finishFrame().presented, false);
+  assert.equal(residency.usedBytes, 0, 'working surface and mask retire together');
+  if (old) assert.equal(old.width, 0);
+  const source = owner.beginFrame();
+  assert.deepEqual([source.width, source.height], [640, 360]);
+  assert.equal(owner.finishFrame().presented, true);
+  assert.equal(owner.getCaptureSource().grid.id, 'detailed');
+  assert.equal(owner.diagnostics.paletteStatus.pixels, 230400);
+  assert.equal(owner.ditherWeights.length, 230400);
+  assert.equal(residency.usedBytes, 230400 * 5);
+  owner.setPresentation(profile); assert.equal(owner.getCaptureSource(), null);
+  assert.equal(residency.usedBytes, 0);
+  owner.beginFrame(); owner.finishFrame();
+  assert.equal(owner.getCaptureSource().width, 320);
+  owner.dispose(); assert.equal(residency.usedBytes, 0);
+});
+test('direct-source optimization requires the selected grid and retires obsolete working storage', () => {
+  const canvas = surface(320, 180), residency = new GraphicsResidency();
+  const owner = new PixelPresentation({ canvas, presentation: { ...pixel, grid: pixelGrid('detailed') }, residency });
+  const source = owner.beginFrame();
+  assert.notEqual(source, canvas); assert.equal(source.width, 640);
+  owner.finishFrame();
+  canvas.width = 640; canvas.height = 360;
+  assert.equal(owner.getCaptureSource(), null);
+  assert.equal(owner.beginFrame(), canvas);
+  assert.equal(residency.usedBytes, 0); assert.equal(source.width, 0);
+  assert.equal(owner.finishFrame().presented, true);
+  owner.dispose();
+});
+test('disposal diagnostics discard readiness and owned scratch charges', () => {
+  const owner = new PixelPresentation({ canvas: surface(), presentation: { ...pixel, paletteId: 'range32', ditherMode: 'selective' } });
+  owner.beginFrame(); owner.finishFrame();
+  assert.ok(owner.diagnostics.ownedPixelScratchBytes > 0);
+  owner.dispose();
+  assert.equal(owner.diagnostics.ownedPixelScratchBytes, 0);
+  assert.equal(owner.diagnostics.frame.presented, false);
 });
 
 for (const failure of ['denied', 'output-context', 'working-context', 'creation', 'commit']) {
