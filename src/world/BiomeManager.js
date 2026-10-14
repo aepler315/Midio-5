@@ -1,3 +1,4 @@
+import { CanvasBuffers } from '../render/CanvasResidency.js';
 import { stormAt, drawStormSky, arrivingStorm } from './alpine/RangeStorm.js';
 import { ridgeAdvectionPxAt } from './RidgeMotionHistory.js';
 import { RidgeMotionHistory, createRidgeMusicSampler } from './RidgeMotionHistory.js';
@@ -985,6 +986,11 @@ export class BiomeManager {
 
   /** Undo every conductor subscription made at construction. */
   dispose() {
+    this._scratchDisposed = true;
+    this._cancelBake();
+    this._canvasBuffers?.dispose();
+    this._canvasBuffers = null;
+    this._travelSurfaces = this._reliefScratch = null;
     for (const unsub of this._unsub) unsub();
     this._unsub.length = 0;
     this.strips.clear();
@@ -1727,7 +1733,7 @@ export class BiomeManager {
 
   /** Bake the next layer of a job. Returns true when the set is complete. */
   _bakeOneLayer(job) {
-    if (job.done) return true;
+    if (job.done || job.cancelled || this._scratchDisposed) return true;
     const layerKey = job.layers[job.index];
     const idx = job.index;
     const b = job.profile;
@@ -1845,28 +1851,42 @@ export class BiomeManager {
     const job = this._bakeJob;
     this._bakeJob = null;
     if (job && !job.published) this._releaseStripSurfaces(job.strips);
+    if (job?.reservation) this.residency?.releaseReservation(job.reservation);
+    if (job) { job.cancelled = true; job.strips = null; }
   }
 
   /** Store a finished job without evicting the biomes on screen. Returns
    *  false when the budget cannot hold it beside that pair; the job stays
    *  so a later pump can retry. */
   _publishBake(job) {
-    if (!job?.done) return false;
+    if (!job?.done || job.cancelled || this._scratchDisposed) return false;
     const visible = new Set(this._visibleStripNames());
     this.strips.setPins([...visible, job.key]);
     const bytes = stripSetBytes(job.strips);
-    if (!this.strips.reserve(bytes, visible)) return false;
+    // The unpublished owner already admitted these pixels. Transfer in this
+    // synchronous turn; cache.set adopts them without a second overlapping charge.
+    if (job.reservation) {
+      this.residency.releaseReservation(job.reservation);
+      job.reservation = null;
+    } else if (!this.strips.reserve(bytes, visible)) return false;
     this.strips.set(job.key, job.strips);
     job.published = true;
     return true;
   }
 
   _queueBake(key) {
+    if (this._scratchDisposed) return;
     const terrain = this._terrainFor(key);
     if (this._stripsMatch(key, terrain)) return;
     if (this._bakeJob && this._bakeJob.key === key && this._bakeJob.terrain === terrain) return;
     this._cancelBake();
-    const job = this._composeStripJob(this._profile(key));
+    const reservation = this.residency?.reserve({ key: `legacy-bake#${this._serial}`,
+      bytes: this._estimateStripBytes(key), owner: 'legacy-bake', evictable: false });
+    if (this.residency && !reservation) return;
+    let job;
+    try { job = this._composeStripJob(this._profile(key)); }
+    catch (error) { this.residency?.releaseReservation(reservation); throw error; }
+    job.reservation = reservation;
     // Cache identity is the name the caller asked for. The profile object
     // can fall back to another biome; the stored key must not follow it.
     job.key = key;
@@ -1883,13 +1903,18 @@ export class BiomeManager {
       return;
     }
     const start = performance.now();
-    do {
-      const done = this._bakeOneLayer(job);
-      if (done) {
-        if (this._publishBake(job)) this._bakeJob = null;
-        return;
-      }
-    } while (performance.now() - start < budgetMs);
+    try {
+      do {
+        const done = this._bakeOneLayer(job);
+        if (done) {
+          if (this._publishBake(job)) this._bakeJob = null;
+          return;
+        }
+      } while (performance.now() - start < budgetMs);
+    } catch (error) {
+      this._cancelBake();
+      throw error;
+    }
   }
 
   /** The biome after the one on screen, when it still needs a strip set. */
@@ -5859,16 +5884,18 @@ export class BiomeManager {
     const width = canvas?.width || 0;
     const height = canvas?.height || 0;
     if (!(width > 0) || !(height > 0)) return null;
-    if (!this._travelSurfaces) this._travelSurfaces = {};
-    let surface = this._travelSurfaces[slot];
-    if (!surface || surface.width !== width || surface.height !== height) {
-      if (typeof document === 'undefined' || !document.createElement) return null;
-      surface = document.createElement('canvas');
-      surface.width = width;
-      surface.height = height;
-      this._travelSurfaces[slot] = surface;
+    if (this._scratchDisposed || typeof document === 'undefined' || !document.createElement) return null;
+    // Three bounded slots stay warm for this manager's lifetime; resize and
+    // dispose retire their backings, never a per-frame transition boundary.
+    this._canvasBuffers ||= new CanvasBuffers({ ...(this.residency ? { residency: this.residency } : {}), owner: 'legacy-scratch' });
+    this._travelSurfaces ||= {};
+    const surface = this._canvasBuffers.ensure(`travel:${slot}`, width, height);
+    if (!surface?.getContext?.('2d')) {
+      this._canvasBuffers.release(`travel:${slot}`);
+      delete this._travelSurfaces[slot];
+      return null;
     }
-    if (!surface.getContext?.('2d')) return null;
+    this._travelSurfaces[slot] = surface;
     return surface;
   }
 
@@ -7783,21 +7810,17 @@ export class BiomeManager {
   /** Reused 1×W facing strip + W×falloff band for the ground relief. */
   _reliefBand(width) {
     const w = Math.max(1, width | 0);
-    if (typeof document === 'undefined' || !document.createElement) return null;
-    if (!this._reliefScratch || this._reliefScratch.w !== w) {
-      const strip = document.createElement('canvas');
-      strip.width = w;
-      strip.height = 1;
-      const band = document.createElement('canvas');
-      band.width = w;
-      band.height = RELIEF_FALLOFF_PX;
-      this._reliefScratch = {
-        w,
-        strip,
-        stripCtx: strip.getContext('2d', { willReadFrequently: true }),
-        band,
-        bandCtx: band.getContext('2d'),
-      };
+    if (this._scratchDisposed || typeof document === 'undefined' || !document.createElement) return null;
+    this._canvasBuffers ||= new CanvasBuffers({ ...(this.residency ? { residency: this.residency } : {}), owner: 'legacy-scratch' });
+    const pair = this._canvasBuffers.ensureSizes('relief', [[w, 1], [w, RELIEF_FALLOFF_PX]]);
+    if (!pair) { this._reliefScratch = null; return null; }
+    if (this._reliefScratch?.strip !== pair[0]) {
+      const [strip, band] = pair;
+      this._reliefScratch = { w, strip, band,
+        stripCtx: strip.getContext('2d', { willReadFrequently: true }), bandCtx: band.getContext('2d') };
+      if (!this._reliefScratch.stripCtx || !this._reliefScratch.bandCtx) {
+        this._canvasBuffers.release('relief'); this._reliefScratch = null;
+      }
     }
     return this._reliefScratch;
   }

@@ -30,18 +30,24 @@ export function resizeStageCanvas(canvas, width, height, residency = sharedResid
 /** Optional post effects have no second budget. Refusal skips that effect;
  * resizing and disposal release both the pixels and their ownership. */
 export class CanvasBuffers {
-  constructor({ residency = sharedResidency(), makeCanvas = () => document.createElement('canvas') } = {}) {
+  constructor({ residency = sharedResidency(), makeCanvas = () => document.createElement('canvas'), owner = 'canvas-post' } = {}) {
     this.residency = residency;
+    this.owner = owner;
     this.makeCanvas = makeCanvas;
     this.id = ++nextId;
     this.buffers = new Map();
   }
   ensure(name, width, height, count = 1) {
+    return this.ensureSizes(name, Array.from({ length: count }, () => [width, height]));
+  }
+  ensureSizes(name, sizes) {
+    const count = sizes.length;
+    const signature = JSON.stringify(sizes);
     const old = this.buffers.get(name);
-    if (old && old.width === width && old.height === height && old.count === count && this.residency.get(old.key) === old.canvas) return old.canvas;
+    if (old && old.signature === signature && this.residency.get(old.key) === old.canvas) return old.canvas;
     if (old) { this.residency.release(old.key); this.buffers.delete(name); }
     const key = `canvas-post:${this.id}:${name}`;
-    const reservation = this.residency.reserve({ key, bytes: bytesFor(width, height) * count, owner: 'canvas-post', evictable: false });
+    const reservation = this.residency.reserve({ key, bytes: sizes.reduce((sum, [w, h]) => sum + bytesFor(w, h), 0), owner: this.owner, evictable: false });
     if (!reservation) return null;
     let canvas;
     try {
@@ -50,12 +56,12 @@ export class CanvasBuffers {
       for (let i = 0; i < count; i++) {
         const buffer = this.makeCanvas(); buffers.push(buffer);
         if (count === 1) canvas = buffer;
-        buffer.width = width; buffer.height = height;
+        buffer.width = sizes[i][0]; buffer.height = sizes[i][1];
       }
       if (!this.residency.commit(reservation, canvas, c => {
         for (const buffer of (Array.isArray(c) ? c : [c])) { buffer.width = 0; buffer.height = 0; }
       })) return null;
-      this.buffers.set(name, { key, canvas, width, height, count });
+      this.buffers.set(name, { key, canvas, signature });
       return canvas;
     } catch (error) {
       this.residency.releaseReservation(reservation);
