@@ -160,6 +160,23 @@ function forestRail(view) {
   };
 }
 
+/** Upper bound from the same tile/ring cull and lattice limits as placement.
+ * No typed chunks are allocated here. Density and per-tree habitat tests can
+ * only reduce this count. Three partly filled 64K-float chunks are included. */
+export function forestPlacementBound(data, view, rules, rings = FOREST_RINGS) {
+  const distanceToRail = forestRail(view);
+  const size = data.cells * data.grid.cellSizeM;
+  let count = 0;
+  for (const tile of data.tiles.values()) {
+    if (!tile.visible || tile.minY > rules.treelineM + 300) continue;
+    const x0 = data.grid.originM[0] + tile.ix * size, z0 = data.grid.originM[1] + tile.iz * size;
+    if (distanceToRail([x0 + size / 2, (tile.minY + tile.maxY) / 2, z0 + size / 2]) - Math.SQRT2 * size / 2 > rings.billboardM) continue;
+    count += (Math.ceil((x0 + size) / LATTICE_M) - Math.ceil(x0 / LATTICE_M))
+      * (Math.ceil((z0 + size) / LATTICE_M) - Math.ceil(z0 / LATTICE_M));
+  }
+  return { count, placementBytes: count * 64 + 3 * (1 << 16) * 4 };
+}
+
 /**
  * Place the view's trees.
  *   data    decoded terrain (TerrainMesh.decodeTerrain)

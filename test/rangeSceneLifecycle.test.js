@@ -352,11 +352,18 @@ test('setTourMode reuses the presentation: the next load publishes normally', as
   assert.equal(p.runtimeState, 'ready');
 });
 
+function admissionTerrain() {
+  return { cells: 1, grid: { originM: [0, 0], cellSizeM: 100 }, tiles: new Map(), byIndex: new Map() };
+}
+function admissionTour() {
+  return { durationMs: 40000, poseAt: () => ({ eyeM: [0, 100, 100], targetM: [0, 0, 0], fovYDeg: 50 }) };
+}
+
 test('late tour-prefetch failure cannot release a newer reservation or map entry (M9)', async () => {
   const s = bareScene(100); s._swapTourWindow = () => {};
   let reject;
   const window = { key: 'w0', coarse: false }, next = { key: 'w1', coarse: false };
-  const p = { view: { id: 'tour', tour: { durationMs: 40000 } }, generation: 1,
+  const p = { view: { id: 'tour', tour: admissionTour() }, data: admissionTerrain(), rules: {}, generation: 1,
     activeWindow: window, lastWindowBytes: MiB,
     windowCache: { resident: new Map([[0, window], [1, next]]), request: () => Promise.resolve(), prune() {} },
     windowWorker: { build: () => new Promise((resolve, fail) => { reject = fail; }) }, windowOptions: {}, rawAhead: new Map() };
@@ -375,7 +382,7 @@ test('late tour-prefetch failure cannot release a newer reservation or map entry
 test('tour windows reserve both retained CPU arrays and uploaded geometry/forest buffers (M7)', async () => {
   const s = bareScene();
   const raw = { built: { bands: { far: { positions: new Float32Array(12), indices: new Uint32Array(6), fringe: new Uint32Array(3) } } }, placed: { count: 100 } };
-  const p = { view: { id: 'tour' }, generation: 1, windowCache: { generation: 1, resident: new Map() }, windowWorker: { build: async () => raw }, windowOptions: {} };
+  const p = { view: { id: 'tour', tour: admissionTour() }, data: admissionTerrain(), rules: {}, generation: 1, windowCache: { generation: 1, resident: new Map() }, windowWorker: { build: async () => raw }, windowOptions: {} };
   s.prepared.set('tour', p);
   let bytes;
   s.residency.reserve = args => { bytes = args.bytes; return null; };

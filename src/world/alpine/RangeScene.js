@@ -23,15 +23,15 @@ import { createSurfaceTexture, terrainUniforms, createBandGeometries } from './T
 import { syncGustUniforms, sceneUniforms, createSceneMaterial, createDepthMaterial, setLinearFromHex, createMaterialTextures, applyMaterial, SCENE_VERT, FEATURE_FRAG } from './TerrainMaterial.js';
 import { terrainFeatureSegments } from './TerrainFeatures.js';
 import { loadMaterialPack, materialGpuBytes, RULE_DEFAULTS, validateWaterRules } from './MaterialPackage.js';
-import { placeForestAsync } from './ForestCover.js';
+import { placeForestAsync, forestPlacementBound } from './ForestCover.js';
 import { SunShaftGL, SHAFT_KEY, shaftSize, shaftSource } from './SunShaftGL.js';
 import { rangeQuality } from './RangeQuality.js';
 import { hashSeed } from '../../utils/math.js';
-import { createForest } from './ForestGL.js';
+import { createForest, FOREST_ASSET_BUILD_BYTES, forestGroupingBytes } from './ForestGL.js';
 import { forestAssetBytes } from './ForestSpeciesAssets.js';
 import { bakeHorizonAsync, createHorizonTexture, horizonBytes } from './TerrainOcclusion.js';
 import { planTerrainWindow, TourWindowCache } from './TerrainWindow.js';
-import { TerrainWindowWorker, shareTerrainLanes } from './TerrainWindowWorker.js';
+import { TerrainWindowWorker, shareTerrainLanes, terrainLaneBytes } from './TerrainWindowWorker.js';
 import { buildTerrainGeometry } from './TerrainMesh.js';
 import { buildRockStage } from './RockStage.js';
 import { RockStageGL } from './RockStageGL.js';
@@ -502,12 +502,12 @@ export class RangeScene {
     const p=this.prepared.get(view.id);if(!p?.windowCache)return;
     p.view=view;p.windowWorker.setTour(view.tour);p.windowCache.generation++;
     for(const [index,window]of p.windowCache.resident)if(window!==p.activeWindow){window.dispose();p.windowCache.resident.delete(index);}
-    for(const entry of p.rawAhead?.values()||[])this.residency?.release(entry.key);
+    for(const entry of p.rawAhead?.values()||[])this._dropTourRaw(entry);
     p.rawAhead?.clear();p.prefetchAttempted=null;
     if(p.activeWindow)p.activeWindow.coarse=true;
   }
 
-  _tourWindowResource(p, index, geos, forest, key, coarse = false) {
+  _tourWindowResource(p, index, geos, forest, key, coarse = false, reservation = null) {
     let disposed = false;
     const resource = { index, geos, forest, key, coarse,
       destroy: () => {
@@ -517,31 +517,111 @@ export class RangeScene {
         for (const g of Object.values(geos.fringes)) g.dispose();
         forest.dispose();
       },
-      dispose: () => { if (this.residency && key) this.residency.release(key); else resource.destroy(); },
+      dispose: () => { if (this.residency && key) this.residency.releaseReservation(reservation || { key }); else resource.destroy(); },
     };
     return resource;
   }
 
-  async _buildTourWindow(p, index) {
-    const generation=p.windowCache.generation;
-    const ahead = p.rawAhead?.get(index);
-    const raw = await (ahead?.job || p.windowWorker.build(index, p.windowOptions));
-    if (p.windowCache.closed || generation!==p.windowCache.generation || !this.prepared.has(p.view.id)) {
-      if (ahead) this.residency?.releaseReservation(ahead.reservation);
-      throw new RangeAssetError('stale', 'Tour window generation ended');
+  /** Admit a complete window's peak before worker dispatch. One reservation
+   * becomes retained ownership; source geometry is not charged twice at
+   * upload. A cancelled song cannot erase an executing worker's charge. */
+  _admitTerrainBuild(p, index = null) {
+    const view = index == null ? p.view : { ...p.view, tourWindowStartMs: index * 8000 };
+    const forest = forestPlacementBound(p.data, view, p.rules);
+    const scratch = Math.max(forest.placementBytes,
+      forest.count * 32 + forestGroupingBytes(forest.count) + FOREST_ASSET_BUILD_BYTES);
+    let terrain = 0;
+    if (index != null) {
+      const plan = planTerrainWindow(p.data, p.view.tour, index, p.windowOptions);
+      for (const tile of p.data.tiles.values()) {
+        if (!tile.visible) continue;
+        const m = p.data.cells / plan.strides.get(tile.id);
+        // Positions, indexes and a worst-case fringe for every tile.
+        terrain += 12 * (m + 1) ** 2 + 48 * m * m;
+      }
     }
-    const key = `range:tour-window:${p.view.id}:${generation}:${index}`;
-    const bytes = 2 * (Object.values(raw.built.bands).reduce((n, b) => n + b.positions.byteLength + b.indices.byteLength + b.fringe.byteLength, 0) + raw.placed.count * 7 * 4 + forestAssetBytes());
-    const reservation = this.residency?.reserve({ key, bytes, owner: 'range-tour-window', generation: p.generation,
-      protect: [p.gpuKey, p.cpuKey, p.workerKey, p.activeWindow?.key, p.windowCache.resident.get(p.windowIndex + 1)?.key].filter(Boolean) });
-    if (this.residency && !reservation) throw new RangeAssetError('budget', `No room for tour window ${index}`);
-    p.lastWindowBytes = bytes;
-    const geos = createBandGeometries(this.THREE, p.data, { built: raw.built }), forest = createForest(this.THREE, raw.placed, p.uniforms, { forestDebug: this.forestDebug });
-    const window = this._tourWindowResource(p, index, geos, forest, key);
-    window.detail = raw.plan;
-    if (reservation && !this.residency.commit(reservation, window, w => w.destroy())) throw new RangeAssetError('stale', 'Tour window cancelled');
-    if (ahead) { this.residency?.releaseReservation(ahead.reservation); if (p.rawAhead.get(index) === ahead) p.rawAhead.delete(index); }
-    return window;
+    const bytes = scratch + (index == null ? 0 : 2 * terrain + forest.count * 56 + 2 * 1024 ** 2);
+    const key = `range:build:${p.view.id}:${index ?? 'forest'}:${this._buildSerial = (this._buildSerial || 0) + 1}`;
+    const protect = [p.gpuKey, p.cpuKey, p.materialKey, p.workerKey, p.activeWindow?.key,
+      p.windowCache?.resident.get(p.windowIndex + 1)?.key].filter(Boolean);
+    this.buildAdmission ||= { requestedBytes: 0, admittedBytes: 0, denials: 0, peakBytes: 0 };
+    this.buildAdmission.requestedBytes += bytes;
+    const reservation = this.residency?.reserve({ key, bytes,
+      owner: index == null ? 'range-forest-build' : 'range-tour-window', generation: 0, evictable: false, protect });
+    if (this.residency && !reservation) {
+      this.buildAdmission.denials++;
+      throw new RangeAssetError('budget', `No room to build terrain window ${index ?? p.view.id}`);
+    }
+    this.buildAdmission.admittedBytes += bytes;
+    this.buildAdmission.peakBytes = Math.max(this.buildAdmission.peakBytes, bytes);
+    return { key, reservation, bytes };
+  }
+
+  _requestTourRaw(p, index) {
+    const entry = this._admitTerrainBuild(p, index);
+    entry.done = false;
+    try {
+      entry.job = p.windowWorker.build(index, p.windowOptions).then(raw => {
+        entry.done = true;
+        if (entry.cancelled) throw new RangeAssetError('stale', 'Tour window generation ended');
+        return raw;
+      }).catch(error => {
+        entry.done = true;
+        this.residency?.releaseReservation(entry.reservation);
+        throw error;
+      });
+    } catch (error) {
+      this.residency?.releaseReservation(entry.reservation);
+      throw error;
+    }
+    return entry;
+  }
+
+  _dropTourRaw(entry) {
+    entry.cancelled = true;
+    // postMessage cancellation is not termination. Pending output still
+    // owns its reservation until the worker settles (or is terminated).
+    if (entry.done) { entry.job = null; this.residency?.releaseReservation(entry.reservation); }
+  }
+
+  async _buildTourWindow(p, index) {
+    const generation = p.windowCache.generation;
+    const ahead = p.rawAhead?.get(index);
+    const entry = ahead || this._requestTourRaw(p, index);
+    let geos, forest, transferred = false;
+    try {
+      const raw = await entry.job;
+      if (p.windowCache.closed || generation !== p.windowCache.generation || !this.prepared.has(p.view.id)) {
+        throw new RangeAssetError('stale', 'Tour window generation ended');
+      }
+      const bytes = 2 * (Object.values(raw.built.bands).reduce((n, b) => n + b.positions.byteLength + b.indices.byteLength + b.fringe.byteLength, 0) + raw.placed.count * 7 * 4 + forestAssetBytes());
+      if (bytes > entry.bytes) throw new RangeAssetError('budget', 'Window exceeded admitted build bound');
+      geos = createBandGeometries(this.THREE, p.data, { built: raw.built });
+      forest = createForest(this.THREE, raw.placed, p.uniforms, { forestDebug: this.forestDebug });
+      const window = this._tourWindowResource(p, index, geos, forest, entry.key, false, entry.reservation);
+      window.detail = raw.plan;
+      // Raw placement/group arrays leave scope after construction. CPU
+      // BufferAttributes and uploads are the retained two-copy charge.
+      raw.placed = null;
+      this.residency?.shrink(entry.key, bytes);
+      if (entry.reservation && !this.residency.commit(entry.reservation, window, w => w.destroy())) throw new RangeAssetError('stale', 'Tour window cancelled');
+      if (entry.reservation) {
+        this.residency.retag(entry.key, p.generation);
+        this.residency.entries.get(entry.key).evictable = true;
+      }
+      transferred = true;
+      p.lastWindowBytes = bytes;
+      return window;
+    } finally {
+      entry.job = null;
+      if (ahead && p.rawAhead.get(index) === ahead) p.rawAhead.delete(index);
+      if (!transferred) {
+        forest?.dispose();
+        for (const g of Object.values(geos?.geometries || {})) g.dispose();
+        for (const g of Object.values(geos?.fringes || {})) g.dispose();
+        this.residency?.releaseReservation(entry.reservation);
+      }
+    }
   }
 
   _swapTourWindow(p, window) {
@@ -584,7 +664,7 @@ export class RangeScene {
       const built = buildTerrainGeometry(p.data, { strides: plan.strides });
       const geos = createBandGeometries(this.THREE, p.data, { built });
       const forest = createForest(this.THREE, { mesh: new Float32Array(), billboard: new Float32Array(), stride: 8, count: 0 }, p.uniforms, { forestDebug: this.forestDebug });
-      window = this._tourWindowResource(p, index, geos, forest, key, true);
+      window = this._tourWindowResource(p, index, geos, forest, key, true, reservation);
       if (reservation && !this.residency.commit(reservation, window, w => w.destroy())) return;
       p.windowCache.resident.set(index, window);
     }
@@ -594,31 +674,21 @@ export class RangeScene {
     if (window.coarse) p.windowCache.request(index, { replace: true }).catch(fail);
     else if (held) p.windowCache.request(index).catch(fail);
     if ((index + 1) * 8000 < p.view.tour.durationMs) p.windowCache.request(index + 1).catch(fail);
-    // The second-ahead result remains CPU data until it is needed on GPU.
-    // It starts only once the next window is resident: reserved earlier, it
-    // took the room the next window needed and the camera arrived at a
-    // treeless coarse window. Sized from the last real window, not a guess.
+    // Admit against this window's own plan, not the preceding window's
+    // size. Keep the admitted result until handoff, disposal or termination.
     p.rawAhead ||= new Map();
-    for (const [old, entry] of p.rawAhead) if (old < index || old > index + 2) { this.residency?.releaseReservation(entry.reservation); p.rawAhead.delete(old); }
+    for (const [old, entry] of p.rawAhead) if (old < index || old > index + 2) { this._dropTourRaw(entry); p.rawAhead.delete(old); }
     const aheadIndex = index + 2, next = p.windowCache.resident.get(index + 1);
     if (next && !next.coarse && aheadIndex * 8000 < p.view.tour.durationMs && !p.rawAhead.has(aheadIndex) && p.prefetchAttempted !== aheadIndex) {
       p.prefetchAttempted = aheadIndex;
-      const key = `range:tour-window-cpu:${p.view.id}:${aheadIndex}`;
-      const reservation = this.residency?.reserve({ key, bytes: p.lastWindowBytes || 64 * 1024 ** 2, owner: 'range-tour-window-cpu', generation: p.generation,
-        protect: [p.gpuKey, p.cpuKey, p.workerKey, window.key, next.key] });
-      if (!this.residency || reservation) {
-        const entry = { key, reservation, job: null };
-        entry.job = p.windowWorker.build(aheadIndex, p.windowOptions).then(raw => {
-          if (p.windowCache.closed || p.rawAhead.get(aheadIndex) !== entry) { this.residency?.releaseReservation(reservation); return raw; }
-          if (reservation) this.residency.commit(reservation, raw);
-          return raw;
-        }).catch(error => {
-          this.residency?.releaseReservation(reservation);
+      try {
+        const entry = this._requestTourRaw(p, aheadIndex);
+        p.rawAhead.set(aheadIndex, entry);
+        entry.job.catch(error => {
           if (p.rawAhead.get(aheadIndex) === entry) p.rawAhead.delete(aheadIndex);
-          throw error;
+          fail(error);
         });
-        entry.job.catch(fail); p.rawAhead.set(aheadIndex, entry);
-      }
+      } catch (error) { fail(error); }
     }
   }
 
@@ -647,7 +717,7 @@ export class RangeScene {
       let mat = null, res = null, published = false;
       const cpu = await prepareTerrainAssets(view, { baseUrl, residency: this.residency, generation, signal, isCurrent, owner: cpuOwner });
       let surface, geos, material, depthMaterial, ownershipMaterials = null, horizon = null, forest, stageGL, featureMaterial, actors;
-      let windowWorker = null, initialWindow = null, workerKey = null, windowReservation = null;
+      let windowWorker = null, initialWindow = null, workerKey = null, windowReservation = null, buildEntry = null, workerReservation = null;
       const featureGeometries = {};
       // This preparation's hold on its material pack (see _acquireMaterial).
       const materialOwner = { viewId: view.id, holderKey: `range:terrain-gpu:${view.id}:${this.budget}` };
@@ -672,16 +742,24 @@ export class RangeScene {
         // during playback must not freeze frames while its forest is laid.
         let rawWindow = null;
         const windowOptions = { budget: this.budget, heightPx: this.budget === 'mobile' ? 720 : 1080, aspect: 16 / 9 };
+        const buildOwner = { view, data: cpu.data, rules, windowOptions, cpuKey: cpu.key, gpuKey, materialKey: mat.key };
         if (view.tour) {
-          const shared = await shareTerrainLanes(cpu.data);
           workerKey = `range:tour-worker:${view.id}`;
-          const workerBytes = shared ? 1024 ** 2 : [...cpu.data.tiles.values()].reduce((n, t) => n + t.heightsM.byteLength + t.flowBytes.byteLength + (t.validMask?.byteLength || 0), 0);
-          const workerReservation = this.residency?.reserve({ key: workerKey, bytes: workerBytes, owner: 'range-tour-worker', generation });
+          const tourBackings = new Set(['eye', 'target', 'fov', 'meta'].map(k => view.tour[k]?.buffer).filter(Boolean));
+          const workerControlBytes = 1024 ** 2 + [...tourBackings].reduce((n, b) => n + b.byteLength, 0);
+          const workerBytes = (typeof SharedArrayBuffer === 'undefined' ? terrainLaneBytes(cpu.data) : 0) + workerControlBytes;
+          workerReservation = this.residency?.reserve({ key: workerKey, bytes: workerBytes,
+            owner: 'range-tour-worker', generation: 0, evictable: false, protect: [cpu.key, mat.key] });
           if (this.residency && !workerReservation) throw new RangeAssetError('budget', 'No room for tour window worker');
+          const shared = await shareTerrainLanes(cpu.data, { residency: this.residency, protect: [cpu.key, mat.key] });
+          if (stale()) throw new RangeAssetError('stale', `stale ${view.id}`);
+          if (shared) this.residency?.shrink(workerKey, workerControlBytes);
+          buildEntry = this._admitTerrainBuild({ ...buildOwner, workerKey }, 0);
+          windowReservation = buildEntry.reservation;
           windowWorker = new TerrainWindowWorker({ data: cpu.data, tour: view.tour, view, rules, seed: hashSeed(view.terrainSourceId || view.id) });
           if (workerReservation && !this.residency.commit(workerReservation, windowWorker, w => w.dispose())) throw new RangeAssetError('stale', 'Tour worker cancelled');
           rawWindow = await windowWorker.build(0, windowOptions);
-        }
+        } else buildEntry = this._admitTerrainBuild(buildOwner);
         const placed = rawWindow?.placed || await placeForestAsync(cpu.data, view, rules, { seed: hashSeed(view.terrainSourceId || view.id), signal });
         if (stale()) throw new RangeAssetError('stale', `stale ${view.id}`);
         // CPU arrays stay on BufferAttributes after upload; charge both copies.
@@ -710,8 +788,8 @@ export class RangeScene {
         if (this.residency && !res) throw new RangeAssetError('budget', `no GPU room for ${view.id}`);
         if (rawWindow) {
           const windowBytes = 2 * (Object.values(rawWindow.built.bands).reduce((n, b) => n + b.positions.byteLength + b.indices.byteLength + b.fringe.byteLength, 0) + forestBytes);
-          windowReservation = this.residency?.reserve({ key: `range:tour-window:${view.id}:0`, bytes: windowBytes, owner: 'range-tour-window', generation, protect: [cpu.key, gpuKey, workerKey] });
-          if (this.residency && !windowReservation) throw new RangeAssetError('budget', 'No room for initial tour window');
+          if (windowBytes > buildEntry.bytes) throw new RangeAssetError('budget', 'Initial window exceeded admitted build bound');
+          buildEntry.retainedBytes = windowBytes;
         }
         geos = createBandGeometries(THREE, cpu.data, { budget: this.budget, ...(rawWindow ? { built: rawWindow.built } : {}) });
         const scratchKey = `range:surface-scratch:${view.id}`;
@@ -856,11 +934,19 @@ export class RangeScene {
         };
         if (windowWorker) {
           prepared.windowWorker = windowWorker;
+          this.residency?.retag(workerKey, generation);
           prepared.workerKey = workerKey;
+          prepared.workerReservation = workerReservation;
           prepared.windowOptions = windowOptions;
-          initialWindow = this._tourWindowResource(prepared, 0, geos, forest, windowReservation?.key);
+          initialWindow = this._tourWindowResource(prepared, 0, geos, forest, windowReservation?.key, false, windowReservation);
           initialWindow.detail = rawWindow.plan;
+          rawWindow.placed = null;
+          this.residency?.shrink(buildEntry.key, buildEntry.retainedBytes);
           if (windowReservation && !this.residency.commit(windowReservation, initialWindow, w => w.destroy())) throw new RangeAssetError('stale', 'Initial window cancelled');
+          if (windowReservation) {
+            this.residency.retag(buildEntry.key, generation);
+            this.residency.entries.get(buildEntry.key).evictable = true;
+          }
           prepared.windowCache = new TourWindowCache({ build: index => this._buildTourWindow(prepared, index) });
           prepared.windowCache.resident.set(0, initialWindow);
           prepared.windowIndex = 0;
@@ -874,13 +960,13 @@ export class RangeScene {
         }
         this.prepared.set(view.id, prepared);
         published = true;
+        if (!view.tour) this.residency?.releaseReservation(buildEntry?.reservation);
         return prepared;
       } catch (err) {
         if (!published) {
-          if (windowReservation) this.residency?.release(windowReservation.key);
-          if (workerKey) this.residency?.release(workerKey);
+          if (workerReservation) this.residency?.releaseReservation(workerReservation);
           if (!this.residency) windowWorker?.dispose();
-          if (res) this.residency.release(res.key);
+          if (res) this.residency.releaseReservation(res);
           if (mat) this._releaseMaterial(view.id, materialOwner);
           // The decoded terrain is only worth its ledger charge to a view
           // that publishes.
@@ -898,6 +984,7 @@ export class RangeScene {
           surface?.receiverTexture?.dispose();
           if (!initialWindow) for (const g of Object.values(geos?.geometries || {})) g.dispose();
           if (!initialWindow) for (const g of Object.values(geos?.fringes || {})) g.dispose();
+          this.residency?.releaseReservation(buildEntry?.reservation);
         }
         throw err;
       }
@@ -1133,8 +1220,9 @@ export class RangeScene {
     p.featureMaterial?.dispose();
     for (const g of Object.values(p.featureGeometries || {})) g.dispose();
     p.windowCache?.dispose();
-    for (const entry of p.rawAhead?.values() || []) this.residency?.release(entry.key);
-    if (p.workerKey && this.residency) this.residency.release(p.workerKey); else p.windowWorker?.dispose();
+    for (const entry of p.rawAhead?.values() || []) this._dropTourRaw(entry);
+    p.rawAhead?.clear();
+    if (p.workerKey && this.residency) this.residency.releaseReservation(p.workerReservation || { key: p.workerKey }); else p.windowWorker?.dispose();
     if (!p.windowCache) p.forest?.dispose();
     p.actors?.dispose();
     p.stageGL?.dispose();
@@ -1708,6 +1796,7 @@ export class RangeScene {
   snapshot() {
     return {
       prepared: [...this.prepared.keys()], pending: [...this.pending.keys()], contextLost: this.contextLost,
+      buildAdmission: { requestedBytes: 0, admittedBytes: 0, denials: 0, peakBytes: 0, ...this.buildAdmission },
       windows: [...this.prepared.values()].filter(p=>p.windowCache).map(p=>({id:p.view.id,index:p.windowIndex,resident:[...p.windowCache.resident.keys()],detail:p.activeWindow?.detail,note:p.windowNote,stats:p.stats})),
       size: { ...this.size }, stats: { ...this.stats }, sideB: !!this.sideTargets.B,
       edge: { samples: this.edge?.samples ?? 0, requestedSamples: this.edge?.requestedSamples ?? 0, reason: this.edge?.reason ?? null, capability: this.edge?.capability ?? 0 },

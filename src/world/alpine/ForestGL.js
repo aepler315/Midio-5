@@ -376,6 +376,13 @@ const MESH_COVERAGE = /* glsl */`
   }
 `;
 
+// Current catalog: 557,808 typed bytes, largest asset 92,952 bytes.
+// Allow 8 MiB for JS numeric-array growth, typed conversion and position /
+// normal / branch copies while assets are built. This is an accounting
+// allowance, not a measurement of a JavaScript engine or driver heap.
+export const FOREST_ASSET_BUILD_BYTES = 8 * 1024 ** 2;
+export const forestGroupingBytes = count => count * 16 + 64 * 1024;
+
 /** A near conifer asset (ForestSpeciesAssets.js) as indexed geometry; the
  *  vertex shader maps its coordinates to each tree's species and size. */
 export function coniferGeometry(THREE, { lod = 1, family = 1, variant = 0 } = {}) {
