@@ -18,6 +18,7 @@ export class SimpleSynth {
     // sine/sawtooth/triangle-by-role voicing, byte-identical to before.
     this.patches = null;
     this._noiseBuffers = new Map();
+    this._voices = new Set();
   }
 
   /** @param {Object<number, object>|null} patches keyed by MIDI channel */
@@ -35,6 +36,43 @@ export class SimpleSynth {
     else this._tone(evt);
   }
 
+  /** Release only voices that exist at teardown. A separate per-voice gain
+   * keeps the authored envelope intact (including attack-phase stops) and
+   * leaves the shared master and any incoming song/recording untouched.
+   * Linear release reaches exact silence in 30 ms; sources stop there too.
+   * Repeated teardown does not restart or extend a voice's release. */
+  stopAll() {
+    const t = this.ae.ctx.currentTime;
+    const stopAt = t + 0.03;
+    for (const voice of this._voices) {
+      if (voice.stopping) continue;
+      voice.stopping = true;
+      voice.release.gain.setValueAtTime(1, t);
+      voice.release.gain.linearRampToValueAtTime(0, stopAt);
+      for (const source of voice.sources) source.stop(stopAt);
+    }
+  }
+
+  /** Own every source and intermediate node, including inaudible LFOs.
+   * Natural and forced completion share the same cleanup. Wait for every
+   * sibling's ended event before disconnecting the voice's signal graph. */
+  _ownVoice(output, sources, nodes, pan) {
+    const release = this.ae.ctx.createGain();
+    release.gain.value = 1;
+    output.connect(release);
+    const panner = this._connectOut(release, pan);
+    const voice = { release, sources: new Set(sources), nodes: [...nodes, release], stopping: false };
+    if (panner) voice.nodes.push(panner);
+    this._voices.add(voice);
+    for (const source of sources) {
+      source.onended = () => {
+        if (!voice.sources.delete(source) || voice.sources.size) return;
+        this._voices.delete(voice);
+        for (const node of voice.nodes) node.disconnect();
+      };
+    }
+  }
+
   /** Connects `node` to master, inserting a StereoPannerNode when pan is non-negligible. */
   _connectOut(node, pan) {
     const ctx = this.ae.ctx;
@@ -43,6 +81,7 @@ export class SimpleSynth {
       panner.pan.value = Math.max(-1, Math.min(1, pan));
       node.connect(panner);
       panner.connect(this.ae.master);
+      return panner;
     } else {
       node.connect(this.ae.master);
     }
@@ -67,7 +106,7 @@ export class SimpleSynth {
     gain.gain.linearRampToValueAtTime(peak, t + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(gain);
-    this._connectOut(gain, evt.pan);
+    this._ownVoice(gain, [osc], [osc, gain], evt.pan);
     osc.start(t);
     osc.stop(t + dur + 0.05);
   }
@@ -100,6 +139,8 @@ export class SimpleSynth {
     osc.type = patch.type;
     osc.frequency.value = freq;
     osc.connect(filter);
+    const sources = [osc];
+    const nodes = [osc, filter, gain];
 
     if (patch.vibratoDepthCents > 0) {
       const lfo = ctx.createOscillator();
@@ -108,6 +149,8 @@ export class SimpleSynth {
       const lfoGain = ctx.createGain();
       lfoGain.gain.value = patch.vibratoDepthCents;
       lfo.connect(lfoGain).connect(osc.detune);
+      sources.push(lfo);
+      nodes.push(lfo, lfoGain);
       lfo.start(t);
       lfo.stop(stopAt);
     }
@@ -121,10 +164,12 @@ export class SimpleSynth {
       const unisonGain = ctx.createGain();
       unisonGain.gain.value = patch.unisonGain;
       unison.connect(unisonGain).connect(filter);
+      sources.push(unison);
+      nodes.push(unison, unisonGain);
     }
 
     filter.connect(gain);
-    this._connectOut(gain, evt.pan);
+    this._ownVoice(gain, sources, nodes, evt.pan);
     osc.start(t);
     osc.stop(stopAt);
     if (unison) { unison.start(t); unison.stop(stopAt); }
@@ -147,7 +192,7 @@ export class SimpleSynth {
     gain.gain.setValueAtTime(0.9 * vel, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
     osc.connect(gain);
-    this._connectOut(gain, pan);
+    this._ownVoice(gain, [osc], [osc, gain], pan);
     osc.start(t);
     osc.stop(t + 0.25);
   }
@@ -177,7 +222,7 @@ export class SimpleSynth {
     gain.gain.setValueAtTime(0.5 * vel, t);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(hp).connect(gain);
-    this._connectOut(gain, pan);
+    this._ownVoice(gain, [src], [src, hp, gain], pan);
     src.start(t);
     src.stop(t + dur + 0.01);
   }

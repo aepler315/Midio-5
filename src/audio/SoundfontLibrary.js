@@ -268,13 +268,12 @@ export class SynthRouter {
     if (this.sf2) this.sf2.enabled = this._enabled;
   }
 
-  /** Silences every currently-sounding voice. The SF2 engine tracks voices
-   *  explicitly and needs an active fade+stop; the fallback SimpleSynth's
-   *  notes are all short oscillator/noise bursts with no persistent voice
-   *  list, so there's nothing to forward to there. Call this before
+  /** Releases every currently-sounding voice in both engines, including
+   *  voices left behind by a change of active font. Call this before
    *  starting a new song (or swapping fonts) so the outgoing song's notes
    *  never bleed into the incoming one. */
   stopAll() {
+    this.fallback?.stopAll?.();
     this.sf2?.stopAll?.();
   }
 }
