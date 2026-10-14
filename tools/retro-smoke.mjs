@@ -19,11 +19,13 @@ let browser;
 const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),seed:315,
   source:(await snapshotSource(process.cwd())).digest,fixture:'gen-pilot-wav/16s',audioSha256:createHash('sha256').update(await fs.readFile(wav)).digest('hex'),frames:[],errors:[],status:'failed'};
 // A bounded browser job must fail if a driver blocks a page evaluation.
+// The v2 export cases alone take 6-10 minutes on SwiftShader runners (31-56 s
+// each); the bound stays under the 30-minute job so report.json is written.
 const watchdog=setTimeout(async()=>{
-  report.error='Pixel smoke exceeded 12 minutes';console.error(report.error);
+  report.error='Pixel smoke exceeded 24 minutes';console.error(report.error);
   await fs.writeFile(path.join(out,'report.json'),JSON.stringify(report,null,2));server.kill();
   setTimeout(()=>process.exit(1),3000);await browser?.close();process.exit(1);
-},12*60*1000);
+},24*60*1000);
 async function settings(page, values) {
   for(const [key,value] of Object.entries(values)) await page.selectOption(`#display-${key}`,String(value));
 }
@@ -207,6 +209,6 @@ try {
   } finally {await shaderContext.close();}
   assert.equal((await snapshotSource(process.cwd())).digest,report.source,'source changed during smoke');
   assert.deepEqual(report.errors,[]);report.status='passed';
-  console.log(`PASS ${report.requestedBackends.join('/')}, preferences, title/playback transitions, pixel raster, six export profiles/sizes, palette membership, temporal content, context recovery and export failure`);
+  console.log(`PASS ${report.requestedBackends.join('/')}, preferences, title/playback transitions, pixel raster, eight export profiles/sizes, palette membership, temporal content, context recovery and export failure`);
 }catch(e){report.error=String(e.stack||e);throw e;}
 finally{clearTimeout(watchdog);await fs.writeFile(path.join(out,'report.json'),JSON.stringify(report,null,2));await browser?.close();server.kill();}
