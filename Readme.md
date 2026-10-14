@@ -1,14 +1,20 @@
 # Super Maudio World
 
-Drop a song, pick a world, watch it play itself. Super Maudio World is a
-browser music visualizer with an automatically choreographed cast, moving
-scenery, and musical effects. The recording supplies the sound; its
-analysed rhythm, pitch, energy, and structure drive the performance. Each
-world keeps its own look and listens to that analysis in its own way.
+Drop a song and watch The Range carry the music. Super Maudio World is a
+browser music visualizer with moving landscapes and musical effects. Your
+original recording supplies the sound; its analysed rhythm, pitch, energy,
+and structure drive the scenery. **Play a sample** starts the authored song
+*Proof*, performed live by the built-in synth.
 
-The root app uses plain JavaScript modules, Canvas 2D, and Web Audio. An
-optional WebGL2 overlay adds post-processing. There is no frontend build
-step for this app.
+The default experience is **The Range**, with no world chooser. Add
+[`?worlds=all`](?worlds=all) to explore the eight registered landscape styles
+and their shared quiet/peak previews. The current landscapes have no
+performer cast.
+
+The root app uses plain JavaScript modules and Web Audio, with Canvas 2D
+composition and **Range v2** WebGL2 scenery. If that scenery cannot load or
+WebGL2 is unavailable, painted Range scenery keeps playback running. There
+is no frontend build step for this app.
 
 ## Run locally
 
@@ -34,11 +40,11 @@ LAN access, or set `PORT` to change the port.
    your browser can decode.
 2. Wait while the recording is pulled apart: frequency bands, onsets,
    tempo, pitch, and section structure become one song profile.
-3. Choose a world. Every card is equal. Preview the **same** quiet stretch
-   and the **same** peak in each world, then **Play**. **Choose for me**
-   is optional and never ranks the cards.
-4. Watch the performance. Midio plays himself; there is no movement control
-   or failure condition. Optional taps help calibrate the groove.
+3. The song starts in **The Range**. With `?worlds=all`, you can choose a
+   world before loading, or preview the same quiet and peak passages in
+   the chooser. **Choose for me** is optional.
+4. Watch the landscape. There is no movement control or failure condition.
+   Optional taps help calibrate the groove.
 
 Several files selected or dropped together are treated as **stems of one
 song**, summed for playback and analysis. Use descriptive names such as
@@ -48,11 +54,13 @@ musical parts. They should share a common start time. This is not a playlist.
 Dropping a new recording during playback replaces the current song after
 the new recording has been prepared. **Stop** returns to the upload screen.
 
-The current page has one entry path: audio uploads. MIDI uploads, paired
-MIDI/audio playback, the built-in demo, and song-search controls are no
-longer part of the page. MIDI and synthesis modules and the local
-Soulseek/free-music bridge remain in the repository for internal or legacy
-use; Docker and a Soulseek account are not required to play uploaded audio.
+The current page accepts local recordings, a music folder, URL loads and
+the live sample. MIDI uploads, paired MIDI/audio playback and song-search
+controls are no longer exposed. MIDI/SoundFont modules and the local
+Soulseek/free-music bridge remain for internal or legacy use; Docker, a
+Soulseek account and SoundFonts are not required for playback. Recorded
+songs play their original audio with timeline synthesis muted; the sample
+uses the fallback synth.
 
 ## Your music library
 
@@ -178,10 +186,10 @@ lands on a note's onset. The visual clock compensates for reported audio
 output latency, with the optional Bluetooth trim above. Simulation runs at
 a fixed 120 Hz and rendering interpolates between steps.
 
-Musical casting assigns clean melodic material to **Midasus**, bass to
-**Broshi**, and lead material to **Midio**, with fallbacks when parts cannot
-be identified. With uploaded stems, filenames and each stem's activity
-help assign the notes.
+Melody, bass, pad and percussion estimates drive landscape motion and
+color. With uploaded stems, filenames and each stem's activity help assign
+these musical roles. Legacy performer modules remain in the repository;
+the current presentation disables performers and decorative actors.
 
 The world registry contains eight landscape styles. Cathode has been retired; old playback IDs resolve to The Range.
 
@@ -194,7 +202,7 @@ The world registry contains eight landscape styles. Cathode has been retired; ol
 - **Understory** — a forest. Nothing is built. Everything grows.
 - **The Nave** — a cathedral whose glass rebuilds with returning sections.
 
-After analysis, the chooser shows one equal card per world, in authored
+With `?worlds=all`, the chooser shows one equal card per world, in authored
 order. A **Preview** plays the same quiet or peak passage through that
 world's treatment of the song. **Play** adapts palette, terrain, and
 musical response for the selected world — alpine never grows a city, and
@@ -225,9 +233,12 @@ presets provide additional controls.
 
 ## Rendering and developer tools
 
-Canvas 2D composes the scene. Add `?renderer=webgl` to the URL to enable
-the optional WebGL2 post-processing overlay; unsupported browsers fall back
-to Canvas.
+Canvas 2D composes the scene; Range v2 supplies WebGL2 terrain by default.
+A current browser with Web Audio and audio-format decoding is required.
+WebGL2 enables the v2 scenery, while unsupported devices keep the painted
+Range fallback. `?rangeRenderer=legacy` selects that fallback explicitly.
+`?renderer=webgl` separately enables an optional post-processing overlay;
+it is not the switch for Range v2.
 
 Add `?dev=1` to enable developer shortcuts. During playback, the backtick
 key opens the debug overlay, and `V` toggles the optional vision tuning
@@ -257,16 +268,16 @@ checkout is behind), or to use another port:
 ## Repository layout
 
 ```text
-index.html   Current audio-upload page, world chooser, and playback controls
+index.html   Recording/sample entry, opt-in world chooser, playback controls
 src/
   main.js    Loading, chooser, playback lifecycle, and app coordination
   core/      NoteEvent timeline, Conductor, ParamBus, MIDI utilities
   audio/     Filtering, onset/tempo/pitch analysis, song profile, caching, playback
   lyrics/    Song identity, lyric lookup, alignment, and section interpretation
-  sim/       Fixed-step choreography, companions, calibration, and effects
+  sim/       Fixed-step music simulation, calibration, effects, legacy performers
   world/     World registry, adaptation, private fit, palettes, terrain, scenery
   eval/      Private world-quality corpus (no audio, no public scores)
-  render/    Canvas compositor, optional WebGL overlay, performance governor
+  render/    Canvas compositor, pixel presentation, optional overlay, governor
   vision/    Optional vision tuning loop and provider adapters
   ui/        Controls, world chooser, previews, accessibility, overlays, styles
 test/        Main app's Node tests and fixtures
@@ -328,8 +339,9 @@ The check generates a deterministic 24-second PCM WAV and opens a fresh
 browser context. It turns off optional lyric lookup, selects 720p, and
 uploads through **Browse files**, preserving the browser gesture needed to
 unlock audio. It exercises the real decoder, OfflineAudioContext filtering,
-analysis, the world chooser (nine equal cards, no privileged custom card),
-and the renderer after a world is picked.
+analysis, the opt-in world chooser (eight equal cards), and playback after
+a world is picked. The smoke tool enables `?worlds=all`; ordinary entry
+starts in The Range directly.
 
 Assertions require a populated timeline, an active recording with the
 timeline synth muted, advancing audio and simulation clocks, a populated

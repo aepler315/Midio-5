@@ -21,7 +21,6 @@ import { graphicsReport } from './render/GraphicsDiagnostics.js';
 import { hitTestComposerStrip } from './render/Renderer.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { SimpleSynth } from './audio/SimpleSynth.js';
-import { designSynthPatches } from './audio/SynthPatchDesigner.js';
 import { Sf2Synth } from './audio/Sf2Synth.js';
 import { SoundfontLibrary, SynthRouter } from './audio/SoundfontLibrary.js';
 import { FontRecommender } from './audio/FontRecommender.js';
@@ -200,17 +199,11 @@ const completeNewSeedRowEl = document.getElementById('completeNewSeedRow');
 const completeNewSeedInputEl = document.getElementById('completeNewSeedInput');
 const completeNewSeedStartBtnEl = document.getElementById('completeNewSeedStartBtn');
 const completeNewSeedCancelBtnEl = document.getElementById('completeNewSeedCancelBtn');
-const seedInputEl = document.getElementById('seedInput');
-const seedRandomBtnEl = document.getElementById('seedRandomBtn');
 const stageResEl = document.getElementById('stageRes');
 const stageFpsEl = document.getElementById('stageFps');
 const landscapeHintEl = document.getElementById('landscapeHint');
 const debugOverlayEl = document.getElementById('debugOverlay');
 const fpsHudEl = document.getElementById('fpsHud');
-const sfFileInputEl = document.getElementById('sfFileInput');
-const sfDirInputEl = document.getElementById('sfDirInput');
-const sfDirBtnEl = document.getElementById('sfDirBtn');
-const settingsBtnEl = document.getElementById('settingsBtn');
 const pauseBtnEl = document.getElementById('pauseBtn');
 const stopBtnEl = document.getElementById('stopBtn');
 const fullscreenBtnEl = document.getElementById('fullscreenBtn');
@@ -223,15 +216,6 @@ const trackBadgeEl = document.getElementById('trackBadge');
 const trackBadgeBtnEl = document.getElementById('trackBadgeBtn');
 const trackListEl = document.getElementById('trackList');
 const dragOverlayEl = document.getElementById('dragOverlay');
-const fontModalEl = document.getElementById('fontModal');
-const fontModalTitleEl = document.getElementById('fontModalTitle');
-const fontModalCloseEl = document.getElementById('fontModalClose');
-const fontModalListEl = document.getElementById('fontModalList');
-const fontHiddenToggleEl = document.getElementById('fontHiddenToggle');
-const fontModalFileInputEl = document.getElementById('fontModalFileInput');
-const fontModalDirInputEl = document.getElementById('fontModalDirInput');
-const fontModalDirBtnEl = document.getElementById('fontModalDirBtn');
-const fontAuditionStatusEl = document.getElementById('fontAuditionStatus');
 const filmstripEl = document.getElementById('filmstrip');
 const filmstripModalEl = document.getElementById('filmstripModal');
 const filmstripModalTitleEl = document.getElementById('filmstripModalTitle');
@@ -304,7 +288,6 @@ let fontRecommender = null;
 let rafHandle = null; // tracks the pending frame() call so a mid-song file
                        // drop can cancel the old loop instead of stacking a
                        // second one alongside it
-let fontModalView = 'list'; // 'list' (visible fonts, click-to-hide) | 'hidden' (hidden fonts, click-to-unhide)
 let reducedFlash = getReducedFlash(); // The Reel (Movement VI): persisted accessibility toggle
 let reducedMotion = getReducedMotion();
 const reducedFlashBtn = document.getElementById('reducedFlashBtn');
@@ -692,28 +675,13 @@ function fitCanvas() {
   );
 }
 
-function readPinnedSeed() {
-  return parseSeed(seedInputEl?.value);
-}
-
-function setSeedInput(seed) {
-  if (!seedInputEl) return;
-  seedInputEl.value = seed == null ? '' : formatSeed(seed);
-}
-
 function randomizeSeed() {
   const s = (Math.random() * 0x100000000) >>> 0;
-  setSeedInput(s);
   return s;
 }
 
-// URL ?seed= and stored stage res on boot.
+// Stored display preferences on boot.
 {
-  try {
-    const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
-    const qSeed = parseSeed(params.get('seed'));
-    if (qSeed != null) setSeedInput(qSeed);
-  } catch { /* ignore */ }
   for (const [key, control] of Object.entries(displayControls)) {
     if (!control) continue;
     control.value = String(displayPrefs[key]);
@@ -773,7 +741,6 @@ function randomizeSeed() {
       perfGovernor?.forgetRecoveryHistory();
     });
   }
-  seedRandomBtnEl?.addEventListener('click', () => randomizeSeed());
   fitCanvas();
   // The backing store is now sized against the element's own CSS box, so a
   // rotation or window resize changes the right answer -- nothing re-ran
@@ -835,37 +802,41 @@ async function bootAudioOnce() {
     throw new Error('Audio is blocked by the browser. Try clicking the page first, then retry.');
   }
   const fallback = new SimpleSynth(audioEngine);
-  sf2Engine = new Sf2Synth(audioEngine);
   synth = new SynthRouter(fallback);
-  synth.setSf2Engine(sf2Engine);
   // Connect exactly once: `synth`/`conductor` are both persistent
   // singletons for the lifetime of the page (bootAudio itself only ever
   // runs once, guarded by the early return above), so a second connect —
   // as used to happen on every dropped MIDI file — would add a duplicate
   // listener and fire every note twice.
   synth.connectConductor(conductor);
-  fontLibrary = new SoundfontLibrary();
-  fontLibrary.onChange = (active) => applyActiveFont(active);
-  // Auditions every font against each loaded MIDI and steers the library to
-  // the best fit (see FontRecommender.js). Fonts dropped in mid-song get
-  // auditioned against the current song as they land.
-  fontRecommender = new FontRecommender(fontLibrary, { onUpdate: () => renderFontModal() });
-  fontLibrary.onAdded = (font) => fontRecommender.auditionFont(font);
-  // Best-effort background load — never blocks song start (§ soundfonts/README.md).
-  fontLibrary.autoLoadFromServer('./soundfonts/');
   loadShow = new LoadingShow({
     canvasEl: auditionCanvasEl, textEl: auditionTextEl, barFillEl: auditionBarFillEl,
     audioEngine,
   });
 }
 
-/** MIDI/demo loads start immediately -- no more waiting on a loading
- *  screen for font ratings to land. FontRecommender still auditions every
- *  loaded font against this song in the background and steers the library
- *  to the best fit as verdicts arrive, same as fonts dropped mid-song. */
-function startImmediately(data) {
-  offerWorldsThenStart(data);
-  fontRecommender?.auditionForTimeline(data);
+let soundfontsInFlight = null;
+
+/** Optional internal font consumers explicitly request this setup. Normal
+ * recording/sample unlock never discovers fonts or constructs an SF2 engine.
+ * Concurrent consumers share one page-lifetime setup/discovery promise. */
+async function ensureSoundfonts() {
+  await bootAudio();
+  if (!soundfontsInFlight) {
+    soundfontsInFlight = (async () => {
+      sf2Engine = new Sf2Synth(audioEngine);
+      synth.setSf2Engine(sf2Engine);
+      fontLibrary = new SoundfontLibrary();
+      fontLibrary.onChange = applyActiveFont;
+      fontRecommender = new FontRecommender(fontLibrary);
+      fontLibrary.onAdded = (font) => fontRecommender.auditionFont(font);
+      // Existing diagnostic handles remain usable after explicit setup.
+      if (window.__SMW) Object.assign(window.__SMW, { fontLibrary, sf2Engine, fontRecommender });
+      await fontLibrary.autoLoadFromServer('./soundfonts/');
+      return fontLibrary;
+    })();
+  }
+  return soundfontsInFlight;
 }
 
 function applySynthMutePolicy() {
@@ -1004,106 +975,7 @@ document.addEventListener('click', (e) => {
 window.addEventListener('keydown', () => { lastInputMs = performance.now(); displaySlept = false; }, true);
 
 function applyActiveFont(active) {
-  if (sf2Engine) {
-    if (active && active.data) {
-      sf2Engine.loadSf2(active.data);
-    } else {
-      sf2Engine.loadSf2(null);
-    }
-  }
-  renderFontModal();
-}
-
-/** Renders the SoundFont switcher popup's current view: the visible-font
- *  list (click a row to activate it, × to hide) or the hidden-font list
- *  (the "settings" view, + to restore). Re-run on every fontLibrary change
- *  (load/hide/unhide/select/cycle) so an open popup always reflects the
- *  live library, and once up front so opening it is never stale. */
-function renderFontModal() {
-  if (!fontModalListEl || !fontLibrary) return;
-  const hiddenCount = fontLibrary.hiddenFonts.length;
-  if (fontHiddenToggleEl) {
-    fontHiddenToggleEl.textContent = fontModalView === 'hidden' ? '\u2190 Back' : `Hidden (${hiddenCount})`;
-  }
-  if (fontModalTitleEl) {
-    fontModalTitleEl.textContent = fontModalView === 'hidden' ? 'Hidden SoundFonts' : 'SoundFonts';
-  }
-
-  renderAuditionStatus();
-
-  const entries = fontModalView === 'hidden' ? fontLibrary.hiddenFonts : fontLibrary.visibleFonts;
-  if (entries.length === 0) {
-    const msg = fontModalView === 'hidden'
-      ? 'No hidden fonts.'
-      : 'No fonts loaded yet — drop .sf2/.zip into the soundfonts/ folder, or use the buttons below.';
-    fontModalListEl.innerHTML = `<div class="fontListEmpty">${escapeHtml(msg)}</div>`;
-    return;
-  }
-
-  const action = fontModalView === 'hidden' ? 'unhide' : 'hide';
-  const glyph = fontModalView === 'hidden' ? '+' : '\u00d7';
-  const title = fontModalView === 'hidden' ? 'Restore this font' : 'Hide this font';
-  const recommendedIndex = fontRecommender ? fontRecommender.recommendedIndex : -1;
-  fontModalListEl.innerHTML = entries.map(({ font, index }) => {
-    const active = fontModalView === 'list' && index === fontLibrary.activeIndex;
-    const star = (fontModalView === 'list' && index === recommendedIndex)
-      ? '<span class="fontRowStar" title="Best fit for this song">★</span>'
-      : '';
-    return `<div class="fontRow${active ? ' active' : ''}" data-index="${index}">`
-      + star
-      + `<span class="fontRowName">${escapeHtml(font.name)}</span>`
-      + (fontModalView === 'list' ? auditionBadge(font) : '')
-      + `<button type="button" class="fontRowAction" data-action="${action}" data-index="${index}" title="${title}">${glyph}</button>`
-      + `</div>`;
-  }).join('');
-}
-
-/** Per-row verdict from this song's audition: fit score (0-100), warning +
- *  reason for a disqualified font, or an ellipsis while still rendering. */
-function auditionBadge(font) {
-  const review = font.review;
-  if (!review) return '';
-  if (review.status === 'pending') {
-    return '<span class="fontRowBadge pending" title="Auditioning against this song…">…</span>';
-  }
-  if (review.status === 'disqualified') {
-    return `<span class="fontRowBadge dq" title="${escapeHtml(review.reason || 'Disqualified')}">⚠</span>`;
-  }
-  return `<span class="fontRowBadge ok" title="Fit score for this song: ${review.score}/100">${review.score}</span>`;
-}
-
-/** The switcher popup's one-line audition summary for the current song. */
-function renderAuditionStatus() {
-  if (!fontAuditionStatusEl) return;
-  const s = fontRecommender ? fontRecommender.status : null;
-  if (!s || !s.planned || s.total === 0 || fontModalView === 'hidden') {
-    fontAuditionStatusEl.classList.add('hidden');
-    return;
-  }
-  let text;
-  if (s.analyzing) {
-    text = `Auditioning fonts for this song… ${s.done}/${s.total}`;
-  } else if (s.allDisqualified) {
-    text = 'No loaded font fits this song — using the built-in synth.';
-  } else if (s.recommendedIndex >= 0) {
-    const name = fontLibrary.fonts[s.recommendedIndex]?.name || '';
-    text = `★ Best fit for this song: ${name}`;
-  } else {
-    fontAuditionStatusEl.classList.add('hidden');
-    return;
-  }
-  fontAuditionStatusEl.textContent = text;
-  fontAuditionStatusEl.classList.remove('hidden');
-}
-
-function openFontModal(view = 'list') {
-  fontModalView = view;
-  renderFontModal();
-  fontModalEl?.classList.remove('hidden');
-}
-
-function closeFontModal() {
-  fontModalEl?.classList.add('hidden');
+  sf2Engine?.loadSf2(active?.data || null);
 }
 
 function escapeHtml(s) {
@@ -1463,8 +1335,7 @@ function offerWorldsThenStart(data, extra = {}) {
     const autoSeed = Number.isFinite(identity?.seed)
       ? identity.seed >>> 0
       : resolveSongSeed({ timeline: data.timeline, durationMs: data.durationMs }, null);
-    const pinnedSeed = readPinnedSeed();
-    const seed = pinnedSeed != null && Number.isFinite(pinnedSeed) ? pinnedSeed >>> 0 : autoSeed;
+    const seed = autoSeed;
     if (!identity) data.songIdentity = { seed: autoSeed, songProfile: profile, customBiome: data.customBiome || null };
     pendingWorldStart = { data, extra, features, seed, profile };
     // The song's real mountain range (RangeLibrary): matched and loaded in
@@ -1923,8 +1794,8 @@ function startTimeline(timelineData, extra = {}) {
   // World construction (parallax strips, landmarks) is CPU-heavy; surface a
   // progress line so a multi-second bake never looks like a dead freeze.
   showProgress('Building world…');
-  // Seed: explicit override (replay), else pinned UI/URL input, else auto.
-  const pinned = seedOverride !== undefined ? seedOverride : readPinnedSeed();
+  // Seed: explicit replay override, otherwise the song-derived default.
+  const pinned = seedOverride !== undefined ? seedOverride : null;
   try {
     if (rangePresentation?.tourMode && timelineData.terrain && getWorld(timelineData.worldId)?.kind === 'alpine') {
       timelineData.terrain._rangeTourOriginalBiomes ||= [...timelineData.terrain.biomes];
@@ -1996,7 +1867,6 @@ function startTimeline(timelineData, extra = {}) {
     seed: sim.songSeed, previous: sim.biomes.chapterPlan, committedThroughMs: timelineData.durationMs,
   };
   lastSongSeed = sim.songSeed;
-  setSeedInput(sim.songSeed);
   sim.perf = perfGovernor;
   // A song start is the expensive moment (strip bakes, cold paths); don't let
   // that hitch vote on the shed level -- see PerfGovernor.WARMUP_MS.
@@ -2163,6 +2033,7 @@ function startTimeline(timelineData, extra = {}) {
   // rAF throttling and AudioContext clock drift make unreliable to assert on).
   window.__SMW = {
     conductor, paramBus, sim, audioEngine, visionLoop, debugOverlay, synth, fontLibrary, sf2Engine, fontRecommender,
+    ensureSoundfonts,
     renderer, rendererMode, rendererBackend: renderer?.backend || 'canvas',
     customBiome: timelineData.customBiome || null,
     analysis: timelineData.analysis || null,
@@ -3355,38 +3226,7 @@ window.addEventListener('drop', (e) => {
   if (files && files.length) handleFiles(files);
 });
 
-// --- SoundFont UI wiring ---
-if (sfFileInputEl) {
-  sfFileInputEl.addEventListener('change', async (e) => {
-    await bootAudio();
-    if (fontLibrary) await fontLibrary.addFiles(e.target.files);
-    e.target.value = '';
-  });
-}
-if (sfDirInputEl) {
-  sfDirInputEl.addEventListener('change', async (e) => {
-    await bootAudio();
-    if (fontLibrary) await fontLibrary.addFiles(e.target.files);
-    e.target.value = '';
-  });
-}
-if (sfDirBtnEl) {
-  if (window.showDirectoryPicker) {
-    sfDirBtnEl.addEventListener('click', async () => {
-      try {
-        const dirHandle = await window.showDirectoryPicker();
-        await bootAudio();
-        if (fontLibrary) await fontLibrary.useDirectory(dirHandle);
-      } catch { /* user cancelled */ }
-    });
-  } else {
-    // No File System Access API — fall back to the webkitdirectory input
-    sfDirBtnEl.addEventListener('click', () => sfDirInputEl?.click());
-  }
-}
-
-// --- SoundFont switcher popup (§ replaces the old </>  cycler arrows,
-// which had no way to show *which* fonts exist or let you set any aside).
+// --- Display settings ---
 // Reuse the same real controls during playback; closing restores their title home.
 const displayDialog = document.getElementById('displaySettingsDialog');
 const titleSettings = document.getElementById('titleSettings');
@@ -3415,69 +3255,6 @@ document.getElementById('copyGraphicsReport')?.addEventListener('click', async (
     status.textContent = 'Select and copy the report below.';
   }
 });
-
-// The settings gear opens straight to the hidden-fonts ("unhide") view; the
-// F key (below) opens the visible-fonts list.
-if (settingsBtnEl) settingsBtnEl.addEventListener('click', () => openFontModal('hidden'));
-if (fontModalCloseEl) fontModalCloseEl.addEventListener('click', () => closeFontModal());
-if (fontModalEl) {
-  // Click on the backdrop itself (not the panel or its children) closes it.
-  fontModalEl.addEventListener('click', (e) => { if (e.target === fontModalEl) closeFontModal(); });
-}
-if (fontHiddenToggleEl) {
-  fontHiddenToggleEl.addEventListener('click', () => {
-    fontModalView = fontModalView === 'hidden' ? 'list' : 'hidden';
-    renderFontModal();
-  });
-}
-if (fontModalListEl) {
-  fontModalListEl.addEventListener('click', (e) => {
-    const actionBtn = e.target.closest('.fontRowAction');
-    if (actionBtn) {
-      const idx = Number(actionBtn.dataset.index);
-      if (actionBtn.dataset.action === 'hide') fontLibrary?.hide(idx);
-      else fontLibrary?.unhide(idx);
-      // Membership changed — the recommendation may need to move with it
-      // (e.g. the starred font was just hidden).
-      fontRecommender?.reapply();
-      return; // don't also treat this click as a row-select
-    }
-    const row = e.target.closest('.fontRow');
-    if (row && fontModalView === 'list') {
-      // A hand-picked font is pinned for the rest of this song: the
-      // recommender keeps badging but stops auto-switching.
-      fontRecommender?.pinUserChoice();
-      fontLibrary?.select(Number(row.dataset.index));
-    }
-  });
-}
-if (fontModalFileInputEl) {
-  fontModalFileInputEl.addEventListener('change', async (e) => {
-    await bootAudio();
-    if (fontLibrary) await fontLibrary.addFiles(e.target.files);
-    e.target.value = '';
-  });
-}
-if (fontModalDirInputEl) {
-  fontModalDirInputEl.addEventListener('change', async (e) => {
-    await bootAudio();
-    if (fontLibrary) await fontLibrary.addFiles(e.target.files);
-    e.target.value = '';
-  });
-}
-if (fontModalDirBtnEl) {
-  if (window.showDirectoryPicker) {
-    fontModalDirBtnEl.addEventListener('click', async () => {
-      try {
-        const dirHandle = await window.showDirectoryPicker();
-        await bootAudio();
-        if (fontLibrary) await fontLibrary.useDirectory(dirHandle);
-      } catch { /* user cancelled */ }
-    });
-  } else {
-    fontModalDirBtnEl.addEventListener('click', () => fontModalDirInputEl?.click());
-  }
-}
 
 // --- Track visibility wiring ---
 if (trackBadgeBtnEl) trackBadgeBtnEl.addEventListener('click', () => toggleTrackList());
@@ -4095,7 +3872,6 @@ window.addEventListener('keydown', (e) => {
     && e.target?.closest?.('button, input, select, textarea, a')) return;
   if (running) wakeHud();
   if (e.key === 'Escape') {
-    if (fontModalEl && !fontModalEl.classList.contains('hidden')) closeFontModal();
     if (filmstripModalEl && !filmstripModalEl.classList.contains('hidden')) closeFilmstripModal();
     // Close section detail overlay on the seekbar.
     const composer = renderer?.composer;
@@ -4135,8 +3911,6 @@ window.addEventListener('keydown', (e) => {
   // an anonymous timestamp could never carry.
   if (e.key === 'f' || e.key === 'F') { beatTap(ROLE_LOW); return; }
   if (e.key === 'j' || e.key === 'J') { beatTap(ROLE_HIGH); return; }
-  // Fonts moved off F to free the left hand for calibration.
-  if (e.key === 'g' || e.key === 'G') { openFontModal('list'); return; }
   if (e.key === 'r' || e.key === 'R') { toggleReducedFlash(); return; }
 
   if (e.key === 'p' || e.key === 'P') {
@@ -4314,7 +4088,6 @@ function onSongComplete() {
     completeSongNameEl.textContent = name;
   }
   if (completeSeedEl) completeSeedEl.textContent = formatSeed(sim.songSeed);
-  setSeedInput(sim.songSeed);
   renderResultsGrid(buildRunStats(sim));
   renderFilmstrip(sim.highlightReel?.frames || []);
   completePanelEl.classList.remove('hidden');
@@ -4325,7 +4098,7 @@ function onSongComplete() {
 }
 
 /** Restart the last-loaded song. Pass songSeed to pin the world; omit for
- *  whatever is currently in the seed field (or auto if blank). */
+ *  the song-derived default. Explicit completion-screen seeds still override it. */
 function replaySong({ songSeed } = {}) {
   if (!lastTimelineData) { window.location.reload(); return; }
   // A full-song recording is the whole song: wait for its analysis rather
@@ -4344,7 +4117,7 @@ function replaySong({ songSeed } = {}) {
   const buffer = lastAudioBuffer;
   if (buffer) muteTimelineSynth = true;
   startTimeline(lastTimelineData, {
-    songSeed: songSeed !== undefined ? songSeed : readPinnedSeed(),
+    songSeed: songSeed !== undefined ? songSeed : null,
     playBuffer: buffer || undefined,
     captureMode: !!pendingExportPresetId,
   });
@@ -4363,10 +4136,9 @@ function replaySong({ songSeed } = {}) {
     lastAudioBuffer = buffer;
     audioEngine.playBuffer(buffer, 0);
   }
-  // Seed field + complete readout stay in sync with the run that just started.
+  // Completion seed readout stays in sync with the run that just started.
   if (sim?.songSeed != null) {
     lastSongSeed = sim.songSeed;
-    setSeedInput(sim.songSeed);
     if (completeSeedEl) completeSeedEl.textContent = formatSeed(sim.songSeed);
   }
 }
@@ -4455,9 +4227,7 @@ copySeedBtnEl?.addEventListener('click', async () => {
     copySeedBtnEl.textContent = 'Copied';
     setTimeout(() => { copySeedBtnEl.textContent = 'Copy'; }, 1200);
   } catch {
-    // Fallback: select into the title seed field.
-    setSeedInput(parseSeed(text) ?? lastSongSeed);
-    seedInputEl?.select?.();
+    // The seed remains visible in the completion panel for manual copying.
   }
 });
 
