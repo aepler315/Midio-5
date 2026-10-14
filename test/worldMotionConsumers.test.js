@@ -9,7 +9,7 @@ function render(draw, { reducedMotion, reducedFlash, tSec, accent = 0.9, energy 
   const ctx = { globalAlpha: 1, createLinearGradient: () => ({ addColorStop() {} }) };
   for (const name of ['save', 'restore', 'beginPath', 'closePath', 'fill', 'stroke']) ctx[name] = () => {};
   for (const name of ['moveTo', 'lineTo', 'arc', 'rect', 'fillRect']) ctx[name] = (...args) => geometry.push([name, ...args]);
-  Object.defineProperty(ctx, 'globalAlpha', { get: () => 1, set: value => light.push(value) });
+  Object.defineProperty(ctx, 'globalAlpha', { get: () => 1, set: value => { light.push(value); } });
   const mgr = { tSec, reducedMotion, reducedFlash, groundY: 290, openingGain: 1, fields: new Map(),
     sections: [], _lastSectionIdx: 0, worldRhythm: { tMs: tSec * 1000, vel: accent },
     energyCurves: { sample: () => energy, globalEnergyNorm: () => energy },
