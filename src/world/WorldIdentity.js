@@ -140,6 +140,11 @@ export function identityAllows(subject, effect) {
   return !!identityFor(subject).sharedEffects[effect];
 }
 
+/** Shared update/draw permission; sky opacity remains a painter concern. */
+export function constellationsAllowed(subject, perf) {
+  return identityAllows(subject, 'constellations') && (!perf || perf.constellationsEnabled !== false);
+}
+
 /** Keep adaptation's stock-palette contribution above the world-specific floor. */
 export function stockPaletteMixFor(subject, requested = 0) {
   return Math.max(identityFor(subject).paletteFloor, Number(requested) || 0);

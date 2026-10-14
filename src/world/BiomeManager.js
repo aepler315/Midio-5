@@ -2,7 +2,7 @@ import { stormAt, drawStormSky, arrivingStorm } from './alpine/RangeStorm.js';
 import { ridgeAdvectionPxAt } from './RidgeMotionHistory.js';
 import { RidgeMotionHistory, createRidgeMusicSampler } from './RidgeMotionHistory.js';
 import { resolveLandscapePresentation } from './LandscapePresentation.js';
-import { identityAllows } from './WorldIdentity.js';
+import { identityAllows, constellationsAllowed } from './WorldIdentity.js';
 // Orchestrates the 8-layer parallax contract (spec §4.1.1), biome
 // scheduling via novelty-curve segmentation (§4.1.3), and gamma-correct
 // profile crossfading (§4.1.4). Each biome is pure data (BiomeProfiles.js);
@@ -2732,7 +2732,7 @@ export class BiomeManager {
     const nightAlphaMul = (1 + 1.2 * dn.night) * Math.max(0.55, skyA) * dayBoost;
     // The weaver is far lighter than the rest of the phenomena layer -- it
     // must NOT drop out with them (rung 5) or The Range's sky goes dark.
-    const constellationsOn = this._perf ? this._perf.constellationsEnabled : true;
+    const constellationsOn = constellationsAllowed(this.world, this._perf);
     if (!this.rangeNarrative && this._pass('weaver') && constellationsOn && skyA > 0.02 && (!this._rangeSky || this._rangeSky.showWeaver)) {
       const live = this._rangePresentation?.liveWeaver ?? 1;
       const retained = this._rangePresentation?.retainedWeaver ?? 1;
@@ -4696,7 +4696,6 @@ export class BiomeManager {
    *  keeps it. */
   optionalEffectsActive() {
     const phenomenaFull = !this._perf || !!this._perf.phenomenaFull;
-    const constellations = !this._perf || this._perf.constellationsEnabled !== false;
     const kind = this.world?.kind || 'alpine';
     const alpine = kind === 'alpine';
     return {
@@ -4709,7 +4708,7 @@ export class BiomeManager {
       lightRig: alpine,
       murmuration: this.presentation?.decorativeActors && phenomenaFull && alpine,
       lightning: alpine,
-      weaver: constellations && identityAllows(this.world, 'constellations'),
+      weaver: constellationsAllowed(this.world, this._perf) && !this.rangeNarrative,
       meteors: phenomenaFull && identityAllows(this.world, 'meteors'),
     };
   }
