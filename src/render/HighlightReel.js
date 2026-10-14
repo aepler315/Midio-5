@@ -192,7 +192,8 @@ export class HighlightReel {
         this._thumbCanvas = document.createElement('canvas');
         this._thumbCanvas.width = THUMB_W; this._thumbCanvas.height = THUMB_H;
       }
-      this._thumbCanvas.getContext('2d').drawImage(canvas, 0, 0, THUMB_W, THUMB_H);
+      const ctx = this._thumbCanvas.getContext('2d');
+      ctx.drawImage(canvas, 0, 0, THUMB_W, THUMB_H);
       const dataUrl = this._thumbCanvas.toDataURL('image/jpeg', JPEG_QUALITY);
       this.frames.push({ dataUrl, atMs: heardTimeMs, label, eventAtMs,
         eventId: candidate?.id ?? null, category: candidate?.category ?? null, capturedAtMs: frameTimeMs });
