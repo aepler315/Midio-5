@@ -191,6 +191,7 @@ const progressEl = document.getElementById('progressText');
 const hudEl = document.getElementById('hud');
 const hudRightEl = document.getElementById('hudRight');
 const hudLeftEl = document.getElementById('hudLeft');
+const rangeCaptionDetailsEl = document.getElementById('rangeCaptionDetails');
 const completePanelEl = document.getElementById('completePanel');
 const completeSongNameEl = document.getElementById('completeSongName');
 const completeSeedEl = document.getElementById('completeSeed');
@@ -1740,7 +1741,7 @@ function applyRangeCaptions(timelineData, exportMode) {
 }
 function syncCaptionDetails() {
   const caption = sim?.biomes?.world?.kind === 'alpine' ? captionAt(sim.rangeCaptions || sim.rangeCaption, sim.timeMs)?.caption : null;
-  setCaptionDetails(document.getElementById('rangeCaptionDetails'), caption || null);
+  setCaptionDetails(rangeCaptionDetailsEl, caption || null);
 }
 
 function startTimeline(timelineData, extra = {}) {
@@ -3766,6 +3767,14 @@ function hudIdleTick(nowRafMs) {
     hudSleepAtMs = nowRafMs + HUD_FADE_MS;
     return;
   }
+  // Full names and credits need time to read; keyboard focus must keep
+  // the summary reachable even before the reader opens it.
+  if (rangeCaptionDetailsEl && !rangeCaptionDetailsEl.hidden
+    && (rangeCaptionDetailsEl.open || rangeCaptionDetailsEl.contains(document.activeElement))) {
+    wakeHud();
+    hudSleepAtMs = nowRafMs + HUD_FADE_MS;
+    return;
+  }
   if (hudAwake && nowRafMs >= hudSleepAtMs) {
     hudAwake = false;
     hudRightEl?.classList.add('hud-faded');
@@ -3774,6 +3783,9 @@ function hudIdleTick(nowRafMs) {
 }
 hudRightEl?.addEventListener('pointerdown', wakeHud);
 hudLeftEl?.addEventListener('pointerdown', wakeHud);
+hudRightEl?.addEventListener('focusin', wakeHud);
+hudLeftEl?.addEventListener('focusin', wakeHud);
+rangeCaptionDetailsEl?.addEventListener('toggle', wakeHud);
 
 // Mountain seekbar: click to seek; click a section to open its debug detail.
 // Anywhere else on the canvas -- not a button, not the seekbar -- resyncs

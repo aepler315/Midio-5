@@ -79,9 +79,14 @@ test('actual successful fingerprint loading degrades gracefully when IndexedDB i
 
 test('actual replacement aborts old fingerprint and prevents late cache publication or adoption', async () => {
   let late;
+  let workerStarted;
+  const started = new Promise(resolve => { workerStarted = resolve; });
   await workers((worker, { signals }, number) => {
     const reply = worker.onmessage;
-    if (number === 1) late = () => reply({ data: { ok: true, ...fingerprintSignals(signals) } });
+    if (number === 1) {
+      late = () => reply({ data: { ok: true, ...fingerprintSignals(signals) } });
+      workerStarted();
+    }
     else queueMicrotask(() => reply({ data: { ok: true, ...fingerprintSignals(signals) } }));
   }, async instances => {
     const { context, load, keys } = harness();
@@ -90,7 +95,10 @@ test('actual replacement aborts old fingerprint and prevents late cache publicat
     context.offerWorldsThenStart = data => offered.push(data.sourceFileName);
     context.putBundle = async key => published.push(key);
     const old = load(['old.wav']);
-    for (let i = 0; i < 100 && !late; i++) await new Promise(resolve => setImmediate(resolve));
+    // Preparation yields through timers; rapid immediates can finish their
+    // poll budget before it reaches the worker. Await the real postMessage,
+    // bounded by the client's existing deadline and load completion.
+    await Promise.race([started, old.then(() => { throw new Error('old load completed before its fingerprint worker started'); })]);
     assert.ok(late, 'old fingerprint began');
     const current = load(['current.wav']);
     assert.equal(instances[0].terminations, 1, 'replacement terminates the old worker immediately');
