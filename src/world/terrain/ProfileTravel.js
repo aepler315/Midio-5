@@ -124,6 +124,7 @@ export function terrainScrollPx({
   curves = null,
   durationMs = 0,
   stripWidth = 0,
+  reducedMotion = false,
   reducedFlash = false,
   response = null,
   depth = 1,
@@ -141,7 +142,7 @@ export function terrainScrollPx({
     start = fitted.startPx;
     rate = fitted.rate;
   }
-  return start + profileTravelPx(tSec, curves, reducedFlash, response) * rate;
+  return start + (reducedMotion ? 0 : profileTravelPx(tSec, curves, reducedFlash, response) * rate);
 }
 
 /**

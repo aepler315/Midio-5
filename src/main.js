@@ -1,3 +1,4 @@
+import { resizeStageCanvas } from './render/CanvasResidency.js';
 import { ensureRidgeMusicSession, upgradeRidgeMusicSession } from './world/RidgeMotionHistory.js';
 // Bootstrap: file loading UI, audio-clock-driven game loop (spec §6.1).
 import { Conductor } from './core/Conductor.js';
@@ -328,6 +329,7 @@ reducedMotionBtn?.addEventListener('click', () => {
   setReducedMotion(reducedMotion);
   sim?.setReducedMotion(reducedMotion);
   syncMotionButton();
+  if (pendingWorldStart) startChooserPreviews();
 });
 let lyricsDisabled = getLyricsDisabled(); // "No lyrics": persisted opt-out from the lyric fetch/prompt
 let btLatencyTrimMs = getBtLatencyTrimMs(); // manual Bluetooth output-latency correction, player-entered ms; 0 = off
@@ -636,7 +638,7 @@ function fitCanvas() {
       perfGovernor.targetCanvasWidth = active.pixelated ? 320 : w;
       perfGovernor.canvasWidth = active.pixelated ? 320 : w;
     }
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    resizeStageCanvas(canvas, w, h);
     canvas.classList.toggle('retro', active.pixelated);
     landscapeHintEl?.classList.remove('is-visible');
     return;
@@ -665,10 +667,7 @@ function fitCanvas() {
   const scale = !retro && perfGovernor ? perfGovernor.resolutionScale(fit.h, { adaptive }) : 1;
   const w = Math.round(fit.w * scale);
   const h = Math.round(fit.h * scale);
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
-  }
+  resizeStageCanvas(canvas, w, h);
   // Assigning canvas.width/height resets every 2D context attribute, this
   // one included -- so it has to be re-applied after each resize rather than
   // set once at boot. Nearest-neighbour is both what makes 8-bit read as
@@ -1349,7 +1348,7 @@ function previewAudioHandlers() {
 /** One card for the select grid. CSS swatch is the fallback until a real
  *  still from this song's world instance is ready. */
 function worldCardEl({
-  worldId, playWorldId, name, tagline, kind, description,
+  worldId, playWorldId, name, tagline, kind, description, previewLabel,
 }) {
   const card = document.createElement('article');
   card.className = 'worldCard';
@@ -1369,6 +1368,11 @@ function worldCardEl({
   preview.appendChild(still);
   preview.appendChild(live);
   card.appendChild(preview);
+  if (previewLabel) {
+    const note = document.createElement('p');
+    note.className = 'worldCardWhy worldCardPreviewNote'; note.textContent = previewLabel;
+    card.appendChild(note); still.alt = previewLabel;
+  }
 
   const top = document.createElement('div');
   top.className = 'worldCardTop';
@@ -1528,6 +1532,7 @@ function startChooserPreviews() {
     features: pending.features,
     seed: pending.seed,
     reducedFlash,
+    reducedMotion,
     playAudio: audio.play,
     stopAudio: audio.stop,
     onStill: ({ worldId, dataUrl }) => applyWorldStill(worldId, dataUrl),
@@ -2118,9 +2123,9 @@ function startTimeline(timelineData, extra = {}) {
       };
       // A view refused GPU room: legacy strips baked for biomes the scene
       // covers are fallback-only and cannot be evicted by the ledger.
-      rangePresentation.onBudgetRefusal = () => {
+      rangePresentation.onBudgetRefusal = (viewId, options) => {
         if (sim !== owner) return;
-        sim.biomes?.dropCoveredStrips?.();
+        sim.biomes?.dropCoveredStrips?.(options);
       };
     }
     // Biomes after the first load in the background; name them once they
@@ -3477,7 +3482,7 @@ function frame(tRaf) {
     // "frames" is exactly the shape the severity escalation is built to
     // believe, so it would shed rung after rung while nothing was being
     // drawn at all, and hand the player back a degraded show on return.
-    if (!document.hidden) perfGovernor.sample(rafDeltaMs, tRaf);
+    if (!document.hidden) perfGovernor.sample(rafDeltaMs, tRaf, { capFps: 1000 / fpsCapMs });
     if (perfGovernor.level !== prevLevel) fitCanvas();
     fpsEma = emaFps(fpsEma, rafDeltaMs);
     if (fpsHudVisible && fpsHudEl) {

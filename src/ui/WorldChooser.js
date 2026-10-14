@@ -15,6 +15,7 @@ export function buildWorldChoices(worlds, customWorld = null, features = null, e
     name: world.name,
     tagline: world.tagline,
     kind: world.kind,
+    previewLabel: world.kind === 'alpine' ? 'Range illustration. Playback uses a 3D landscape.' : null,
     description: describeWorldResponse(world.kind, features || {}, extras),
     identity: {
       landmark: identity.landmark,

@@ -193,7 +193,7 @@ export function drawRoad(mgr, frame, music) {
   ctx.strokeStyle = '#987c68'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(vx - 5, vy); ctx.lineTo(w * -1.2, bottom);
   ctx.moveTo(vx + 5, vy); ctx.lineTo(w * 2.2, bottom); ctx.stroke();
-  const travel = cruiseTravel(mgr.tSec, mgr.energyCurves, mgr.reducedFlash, mgr.world?.response);
+  const travel = cruiseTravel(mgr.tSec, mgr.energyCurves, mgr.reducedFlash, mgr.world?.response, mgr.reducedMotion);
   const phase = ((travel % 90) + 90) % 90 / 90;
   ctx.fillStyle = '#c8b58a';
   for (let lane = 0; lane < 2; lane++) {

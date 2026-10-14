@@ -149,12 +149,12 @@ const catalog = { catalogVersion: 1, views: [{
 function presentationWith(scene, extra = {}) {
   return new RangePresentation({ mode: 'v2', catalog, sceneFactory: async () => scene, ...extra });
 }
-function fakeScene({ fail = null } = {}) {
+function fakeScene({ fail = null, reason = 'http' } = {}) {
   const prepared = new Set();
   return {
     prepared: new Map(), contextLost: false,
     isReady: (id) => prepared.has(id),
-    prepare: (view) => (fail ? Promise.reject(Object.assign(new Error(fail), { reason: 'http' })) : (prepared.add(view.id), Promise.resolve({}))),
+    prepare: (view) => (fail ? Promise.reject(Object.assign(new Error(fail), { reason })) : (prepared.add(view.id), Promise.resolve({}))),
     resize() {}, release() {}, snapshot: () => ({}),
     renderPartition: () => ({ width: 2, height: 2 }),
   };
@@ -182,7 +182,7 @@ test('an assigned view that is still preparing keeps the frame on legacy, then s
 });
 
 test('a failed asset takes the legacy path with a recorded reason and no retry storm', async () => {
-  const scene = fakeScene({ fail: 'HTTP 404' });
+  const scene = fakeScene({ fail: 'invalid manifest', reason: 'manifest' });
   let tries = 0;
   const prepare = scene.prepare;
   scene.prepare = (...a) => { tries++; return prepare(...a); };
@@ -190,7 +190,7 @@ test('a failed asset takes the legacy path with a recorded reason and no retry s
   p.setSong({ terrain: { sceneByBiome: new Map([['RAINFOREST', { view: catalog.views[0], fallbackReason: null }]]) }, generation: 1 });
   await p.whenReady();
   for (let i = 0; i < 5; i++) { p.setFrameInputs(inputs()); assert.equal(p.beginScenic(), false); }
-  assert.match(p.snapshot().reason, /404/);
+  assert.match(p.snapshot().reason, /manifest/);
   assert.equal(tries, 1);
 });
 
@@ -308,7 +308,7 @@ test('blending toward a biome with no view fades the outgoing view out over lega
 });
 
 test('a view that fails to prepare asks for the captions to be rebuilt', async () => {
-  const p = presentationWith(fakeScene({ fail: 'HTTP 404' }));
+  const p = presentationWith(fakeScene({ fail: 'invalid manifest', reason: 'manifest' }));
   let refreshed = 0;
   p.onAvailabilityChange = () => { refreshed++; };
   p.setSong({ terrain: { sceneByBiome: new Map([['RAINFOREST', { view: catalog.views[0], fallbackReason: null }]]) }, generation: 1 });
@@ -618,4 +618,102 @@ test('over a Range view the spectrum massif keeps its body but its crest cap fad
     assert.deepEqual(strokes.map(a => +a.toFixed(4)), presence ? [+(full * presence).toFixed(4)] : []);
     m.dispose();
   }
+});
+
+test('transient HTTP assets retry after backoff and recover in the same song (M6)', async () => {
+  const scene = fakeScene(), prepare = scene.prepare;
+  let attempts = 0;
+  scene.prepare = (...args) => ++attempts === 1
+    ? Promise.reject(Object.assign(new Error('Failed to fetch'), { reason: 'http' })) : prepare(...args);
+  const p = presentationWith(scene);
+  p.setSong({ terrain: { sceneByBiome: new Map([['RAINFOREST', { view: catalog.views[0] }]]) }, generation: 1 });
+  await p.whenReady();
+  assert.equal(p.failures.has('v'), false);
+  assert.ok(p.deferred.has('v'));
+  p._prepare(catalog.views[0], p.deferred.get('v') - 1);
+  assert.equal(attempts, 1);
+  p._prepare(catalog.views[0], p.deferred.get('v'));
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(attempts, 2);
+  assert.equal(scene.isReady('v'), true);
+});
+
+test('persistent HTTP failures stop after three attempts without a per-frame retry storm', async () => {
+  const scene = fakeScene({ fail: 'Failed to fetch' });
+  let attempts = 0; const prepare = scene.prepare;
+  scene.prepare = (...args) => { attempts++; return prepare(...args); };
+  const p = presentationWith(scene);
+  p.setSong({ terrain: { sceneByBiome: new Map([['RAINFOREST', { view: catalog.views[0] }]]) }, generation: 1 });
+  await p.whenReady();
+  for (let i = 0; i < 5; i++) {
+    p._prepare(catalog.views[0], p.deferred.get('v') ?? Date.now() + 600000);
+    await new Promise(r => setTimeout(r, 0));
+  }
+  assert.equal(attempts, 3);
+  assert.match(p.failures.get('v'), /http/);
+});
+
+test('render-target refusals reclaim once per retry window (M4)', async () => {
+  const scene = fakeScene();
+  scene.resize = () => { throw Object.assign(new Error('No room'), { reason: 'budget' }); };
+  const p = presentationWith(scene);
+  p.setSong({ terrain: { sceneByBiome: new Map([['RAINFOREST', { view: catalog.views[0] }]]) }, generation: 1 });
+  await p.whenReady();
+  const refusals = [];
+  p.onBudgetRefusal = (id, options) => refusals.push({ id, options });
+  for (let i = 0; i < 26; i++) { p.setFrameInputs(inputs()); assert.equal(p.beginScenic(), false); }
+  assert.equal(refusals.length, 1);
+  assert.equal(refusals[0].options.preserveVisible, true);
+});
+
+test('budget reclamation keeps the visible legacy strips the fallback will draw', () => {
+  const { m } = manager();
+  m.currentBlend = { from: 'RAINFOREST', to: 'RAINFOREST', t: 1 };
+  m.rangePresentation = { coversBiome: () => true };
+  m.strips = { entries: new Map([['RAINFOREST', {}], ['DESERT', {}]]), delete(k) { this.entries.delete(k); }, clear() { this.entries.clear(); } };
+  assert.equal(m.dropCoveredStrips({ preserveVisible: true }), 1);
+  assert.deepEqual([...m.strips.entries.keys()], ['RAINFOREST']);
+  m.dispose();
+});
+
+test('reduced flashing removes the full-frame cut flash over a composed v2 view (M1)', () => {
+  for (const reducedFlash of [false, true]) {
+    const { m } = manager(), ctx = anyCtx(), white = [];
+    m.rangePresentation = { ...fakePresentation(), hasViewComposition: true, arrival: 1 };
+    m._drawTransitionOverlays = BiomeManager.prototype._drawTransitionOverlays;
+    m._cutFlash = 1; m.reducedFlash = reducedFlash;
+    ctx.fillRect = (x, y, w, h) => { if (ctx.fillStyle === '#ffffff' && w === 1408 && h === 848) white.push(ctx.globalAlpha); };
+    m.draw(ctx, { width: 1408, height: 848 }, 0, 0, null, 1, null, groundView);
+    assert.deepEqual(white, reducedFlash ? [] : [.35]);
+    m.dispose();
+  }
+});
+
+test('tour downloads retry only HTTP failures, with a bound and cancellation', async () => {
+  const { retryAssetDownload } = await import('../src/world/alpine/RangePresentation.js');
+  let attempts = 0;
+  assert.equal(await retryAssetDownload(async () => { if (++attempts < 3) throw { reason: 'http' }; return 'loaded'; }, { delaysMs: [0, 0] }), 'loaded');
+  assert.equal(attempts, 3);
+  attempts = 0;
+  await assert.rejects(retryAssetDownload(async () => { attempts++; throw new Error('integrity'); }, { delaysMs: [0, 0] }), /integrity/);
+  assert.equal(attempts, 1);
+  const controller = new AbortController(); attempts = 0;
+  const job = retryAssetDownload(async () => { attempts++; throw { reason: 'http' }; }, { signal: controller.signal, delaysMs: [10000] });
+  await new Promise(r => setTimeout(r, 0)); controller.abort();
+  await assert.rejects(job, /abort/i); assert.equal(attempts, 1);
+});
+
+test('one slow failed asset preparation consumes one retry attempt across many frames', async () => {
+  const scene = fakeScene();
+  let reject; let calls = 0;
+  const pending = new Promise((resolve, fail) => { reject = fail; });
+  scene.prepare = () => { calls++; return pending; };
+  const p = presentationWith(scene); await p._ensureRuntime();
+  for (let frame = 0; frame < 60; frame++) p._prepare(catalog.views[0], Date.now());
+  reject(Object.assign(new Error('HTTP 503'), { reason: 'http' }));
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(calls, 1, 'one job, regardless of frame count');
+  assert.equal(p.assetFailures.get('v'), 1, 'one failed job consumes one retry');
+  assert.equal(p.failures.has('v'), false);
+  assert.ok(p.deferred.get('v') > Date.now() + 1500, 'backoff starts at settlement');
 });

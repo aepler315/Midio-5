@@ -236,3 +236,38 @@ test('retain blocks pressure eviction only; its release is idempotent and exact'
   r.cancelGeneration(7);
   assert.equal(r.has('g'), false);
 });
+
+test('cached holders make their retained material available for pressure eviction (R1)', () => {
+  const r = ledger(100), disposed = [];
+  r.commit(r.reserve({ key: 'mat', bytes: 30 * MiB }), {}, () => disposed.push('mat'));
+  const holder = r.reserve({ key: 'view', bytes: 50 * MiB });
+  const lease = r.retain('mat', holder.key);
+  r.commit(holder, {}, () => { disposed.push('view'); lease(); });
+  assert.equal(r.canFit(85 * MiB), true);
+  assert.ok(r.reserve({ key: 'new', bytes: 85 * MiB }));
+  assert.deepEqual(disposed, ['view', 'mat']);
+  assert.equal(r.snapshot().denials, 0);
+});
+
+test('shared materials stay held while any holder is pinned, protected, pending or untracked', () => {
+  for (const mode of ['pinned', 'protected', 'pending', 'untracked']) {
+    const r = ledger(100);
+    r.commit(r.reserve({ key: 'mat', bytes: 30 * MiB }), {});
+    const a = r.reserve({ key: 'a', bytes: 20 * MiB });
+    r.retain('mat', a.key);
+    r.commit(a, {});
+    const b = r.reserve({ key: 'b', bytes: 20 * MiB });
+    r.retain('mat', mode === 'untracked' ? undefined : b.key);
+    if (mode !== 'pending') r.commit(b, {});
+    if (mode === 'pinned') r.pin(['b']);
+    const protect = mode === 'protected' ? ['b'] : [];
+    assert.equal(r.canFit(85 * MiB, protect), false, mode);
+    assert.equal(r.reserve({ key: 'new', bytes: 85 * MiB, protect }), null, mode);
+    assert.equal(r.has('a'), true, 'denial is non-destructive');
+  }
+});
+
+test('a large touch device without deviceMemory receives the conservative mobile budget', () => {
+  assert.deepEqual(residencyBudgetFor({ navigator: { maxTouchPoints: 5 }, screen: { width: 1366, height: 1024 } }),
+    { name: 'mobile', bytes: 192 * MiB });
+});

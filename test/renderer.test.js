@@ -182,5 +182,5 @@ test('Range skips full-frame bloom even during a maximum drop', () => {
   renderer._drawBloom({}, { width: 960, height: 540 }, {
     biomes: { world: { kind: 'alpine' } }, hype: fakeHype(1, 1), fever: fakeFever(1),
   });
-  assert.equal(renderer._bloomA, undefined);
+  assert.ok(!renderer._bloomA, 'the dormant bloom owns no buffer');
 });

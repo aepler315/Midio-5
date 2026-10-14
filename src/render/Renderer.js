@@ -1,3 +1,4 @@
+import { CanvasBuffers } from './CanvasResidency.js';
 import { resolveLandscapePresentation } from '../world/LandscapePresentation.js';
 import { drawInhabitedShore, kickHop01 } from '../world/InhabitedShore.js';
 // Canvas 2D compositor. Draws sky -> parallax biome layers -> ground ->
@@ -188,6 +189,7 @@ export function applyFixedGroundTransform(ctx, { sx, sy, width, height, camera, 
 
 export class Renderer {
   constructor(canvas) {
+    this._postBuffers = new CanvasBuffers();
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this._midioRestLengths = computeRestLengths(MIDIO_MESH);
@@ -220,7 +222,7 @@ export class Renderer {
     this.drawCount = 0;
   }
 
-  dispose() { this._groundResponse.dispose(); this._capture?.dispose(); }
+  dispose() { this._postBuffers.dispose(); this._groundResponse.dispose(); this._capture?.dispose(); }
 
   draw(sim, alpha) {
     this.drawCount++;
@@ -290,6 +292,12 @@ export class Renderer {
     const narrative = sim.rangeNarrativeAt?.() || null;
     this.rangeListeningActive = !!narrative;
     const presentation = resolveLandscapePresentation(biomeManager?.world);
+    if (!presentation.performers) {
+      this._postBuffers.release('motion'); this._motionHistory = null;
+    }
+    if (!presentation.performers || sim.perf?.particleMul < 1) {
+      this._postBuffers.release('shock'); this._shockCanvas = null;
+    }
     const groundY = sim.stageAnchor?.groundY ?? sim.midio?.groundY ?? 625;
     this._capture?.dispose(); this._capture = null;
     if (biomeManager) biomeManager.rangeNarrative = narrative;
@@ -411,8 +419,8 @@ export class Renderer {
     if (biomeManager?.world?.kind === 'alpine' && biomeManager._pass?.('ground-response') !== false) {
       const lights = [];
       this._groundResponse.draw(ctx, { receivers: biomeManager._groundReceivers,
-        lights, nowMs: sim.timeMs,
-        hits: recentConductorHits(sim.conductor?.timeline, sim.timeMs),
+        lights, nowMs: sim.heardTimeMs ?? sim.timeMs,
+        hits: recentConductorHits(sim.conductor?.timeline, sim.heardTimeMs ?? sim.timeMs),
         reducedFlash: !!sim.reducedFlash, reducedMotion: !!sim.reducedMotion,
         quality: perf?.level ?? 0 });
     }
@@ -860,26 +868,31 @@ export class Renderer {
    *  PerfGovernor has shed particle budget -- this is squarely a "budget
    *  allowing" flourish, not core feedback. */
   _drawDropImpact(ctx, canvas, sim, pose) {
+    const perf = sim.perf;
+    if (perf?.particleMul < 1) {
+      this._postBuffers?.release('shock'); this._shockCanvas = null;
+      return;
+    }
     const hype = sim.hype;
     // This IS the drop's own vocabulary, so folding focusMul into the
     // source strength scales every downstream alpha in this function at
     // once (the RGB-split shock and the speed-lines both derive from `s`).
     const s = dropImpactStrength(sim.timeMs, hype.dropAtMs) * (sim.focus ? sim.focus.mul('drop') : 1);
     if (s <= 0) return;
-    const perf = sim.perf;
-    if (perf && perf.particleMul < 1) return;
     const reducedFlash = !!sim.reducedFlash;
 
     // Chromatic shock — half-res offscreen: the RGB split is a soft additive
     // glow, so the upscale blur is actually desirable and saves 4x fill.
-    if (!this._shockCanvas) {
-      this._shockCanvas = document.createElement('canvas');
-    }
-    const off = this._shockCanvas;
     const src = ctx.canvas;
     const shockScale = src.width > 1920 ? 2 : 1;
     const shockW = Math.round(src.width / shockScale);
     const shockH = Math.round(src.height / shockScale);
+    if (this._postBuffers) {
+      this._shockCanvas = this._postBuffers.ensure('shock', shockW, shockH);
+      if (!this._shockCanvas) return;
+    }
+    if (!this._shockCanvas) this._shockCanvas = document.createElement('canvas');
+    const off = this._shockCanvas;
     if (off.width !== shockW || off.height !== shockH) {
       off.width = shockW;
       off.height = shockH;
@@ -939,10 +952,10 @@ export class Renderer {
    *  never core feedback. */
   _drawHeatDistortion(ctx, canvas, sim, pose, viewStage, outputFit = null) {
     const perf = sim.perf;
-    if (perf && !perf.heavyPostFx) return;
+    if (perf && !perf.heavyPostFx) { this._postBuffers?.release('heat'); this._heatCanvas = null; return; }
     // Reduced motion: no animated whole-frame displacement at all. Fire
     // keeps its colour and light (drawn elsewhere); only the shimmer goes.
-    if (sim.reducedMotion) return;
+    if (sim.reducedMotion) { this._postBuffers?.release('heat'); this._heatCanvas = null; return; }
 
     // The drop shock radiates from the performer's position; the Range has
     // no performer, so a drop there would ripple the mountains around an
@@ -957,6 +970,10 @@ export class Renderer {
     const ambientAmpPx = HEAT_AMBIENT_MAX_PX * ambient * ampMul;
     if (dropAmpPx < 0.15 && ambientAmpPx < 0.15) return;
 
+    if (this._postBuffers) {
+      this._heatCanvas = this._postBuffers.ensure('heat', canvas.width, canvas.height);
+      if (!this._heatCanvas) return;
+    }
     if (!this._heatCanvas) this._heatCanvas = document.createElement('canvas');
     const src = this._heatCanvas;
     if (src.width !== canvas.width || src.height !== canvas.height) {
@@ -1030,9 +1047,12 @@ export class Renderer {
    *  impact pack (a budget-allowing flourish, not core feedback). */
   _drawBloom(ctx, canvas, sim, salience = null) {
     // Range already has luminous crest lines; a full-frame bloom obscures them.
-    if (sim.biomes?.world?.kind === 'alpine') return;
     const perf = sim.perf;
-    if (perf && !perf.bloomEnabled) return;
+    if (sim.biomes?.world?.kind === 'alpine' || perf && !perf.bloomEnabled) {
+      this._postBuffers?.release('bloom');
+      this._bloomA = this._bloomB = null;
+      return;
+    }
     const strength = bloomStrength(
       sim.hype, sim.fever, !!sim.reducedFlash, sim.opening ? sim.opening.gain : 1,
       salience?.bloom ?? 1,
@@ -1042,6 +1062,11 @@ export class Renderer {
     const bloomScale = postFxDownscale(canvas.width);
     const wSmall = Math.max(1, Math.round(canvas.width / bloomScale));
     const hSmall = Math.max(1, Math.round(canvas.height / bloomScale));
+    if (this._postBuffers) {
+      const buffers = this._postBuffers.ensure('bloom', wSmall, hSmall, 2);
+      if (!buffers) return;
+      [this._bloomA, this._bloomB] = buffers;
+    }
     if (!this._bloomA) this._bloomA = document.createElement('canvas');
     if (!this._bloomB) this._bloomB = document.createElement('canvas');
     const a = this._bloomA, b = this._bloomB;
@@ -1161,11 +1186,11 @@ export class Renderer {
     // shed its vision loop, particles, rim light, bloom, the veil and the
     // entire phenomena layer before ever reaching it. The new gate sheds it
     // first at that size and is identical to the old one at 1080p and below.
-    if (perf && !perf.fullFrameFxEnabled) {
+    if (perf && !perf.fullFrameFxEnabled || sim.reducedFlash || sim.reducedMotion) {
+      this._postBuffers?.release('motion');
       this._motionHistory = null;
       return;
     }
-    if (sim.reducedFlash) return;
 
     // The ring captures at reduced resolution -- see postFxDownscale. This
     // is not the drop shock's situation (a single-frame effect that only
@@ -1188,15 +1213,15 @@ export class Renderer {
 
     // (Re)allocate the ring if the backing store (or its downscale) changed.
     let history = this._motionHistory;
-    if (!history || history[0].width !== histW || history[0].height !== histH) {
-      history = this._motionHistory = [0, 1, 2].map(() => {
-        const c = document.createElement('canvas');
-        c.width = histW;
-        c.height = histH;
-        return c;
+    if (!history || !history[0] || history[0].width !== histW || history[0].height !== histH) {
+      history = this._postBuffers ? this._postBuffers.ensure('motion', histW, histH, 3) : [0, 1, 2].map(() => {
+        const c = document.createElement('canvas'); c.width = histW; c.height = histH; return c;
       });
+      if (!history) { this._motionHistory = null; return; }
+      this._motionHistory = history;
       this._motionRing = 0;
     }
+    if (history.some(c => !c)) { this._motionHistory = null; return; }
 
     const hype = sim.hype;
     const strength = hype

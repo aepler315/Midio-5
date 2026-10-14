@@ -46,7 +46,7 @@ export function drawUnderstoryWorld(mgr, frame) {
   // other heavy-post-fx layer in BiomeManager is.
   const heavyOk = !mgr._perf || mgr._perf.heavyPostFx;
   if (phenomenaFull && heavyOk) {
-    const sway = music.current * canvas.width * 0.03;
+    const sway = mgr.reducedMotion ? 0 : music.current * canvas.width * 0.03;
     ctx.save();
     ctx.globalCompositeOperation = flashCompositeOp(mgr.reducedFlash);
     for (let i = 0; i < 3; i++) {
@@ -143,7 +143,7 @@ export function drawCanopy(mgr, { ctx, canvas, worldX, A }, music) {
   const w = canvas.width, h = canvas.height;
   const spacing = w / 4;
   const phase = ((worldX * 0.08) % spacing + spacing) % spacing;
-  const sway = mgr.reducedFlash ? 0 : music.current * 5;
+  const sway = (mgr.reducedMotion || mgr.reducedFlash) ? 0 : music.current * 5;
   ctx.save();
   ctx.fillStyle = A.silhouette;
   for (let i = -1; i < 6; i++) {

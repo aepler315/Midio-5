@@ -764,3 +764,27 @@ test('forgetRecoveryHistory does not itself change the level', () => {
   gov.forgetRecoveryHistory();
   assert.equal(gov.level, before);
 });
+
+test('30 fps cap retains quality while real FrameCadence delivers its requested cadence (M5)', async () => {
+  const { FrameCadence } = await import('../src/render/FrameCadence.js');
+  for (const [fps, work, expected] of [[30, 20, 0], [30, 40, 6], [60, 20, 6]]) {
+    const g = new PerfGovernor(), cadence = new FrameCadence();
+    let previous = 0, now = 0, drawn = 0;
+    for (let i = 0; i < 1200; i++) {
+      if (i) g.sample(now - previous, now, { capFps: fps });
+      previous = now;
+      const draw = cadence.shouldDraw(now, fps);
+      if (draw) drawn++;
+      now += draw ? Math.ceil(work / (1000 / 60)) * (1000 / 60) : 1000 / 60;
+    }
+    assert.equal(g.level, expected, `${fps} fps cap with ${work}ms work`);
+    if (work === 20 && fps === 30) assert.ok(Math.abs(drawn * 1000 / now - 30) < .1);
+  }
+});
+
+test('governor accepts the FPS period roundtrip main.js actually passes', () => {
+  const g = new PerfGovernor();
+  const capFps = 1000 / (1000 / 30);
+  for (let i = 0; i < 600; i++) g.sample(1000 / 30, i * 1000 / 30, { capFps });
+  assert.equal(g.level, 0);
+});

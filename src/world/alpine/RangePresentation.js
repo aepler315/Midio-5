@@ -61,6 +61,23 @@ const PASS_LAYER = { far: 'L2', mid: 'L4', near: 'L5' };
 export const ARRIVAL_SEC = 1.2;
 // A view refused room is tried again after this long (wall clock).
 export const BUDGET_RETRY_MS = 1000;
+export const ASSET_RETRY_MS = Object.freeze([2000, 8000]);
+/** Shared tour-package download retries. Integrity/decode errors stay final. */
+export async function retryAssetDownload(load, { signal = null, delaysMs = ASSET_RETRY_MS } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    if (signal?.aborted) throw new Error('asset download aborted');
+    try { return await load(); }
+    catch (error) {
+      if (error?.reason !== 'http' || attempt >= delaysMs.length || signal?.aborted) throw error;
+      await new Promise((resolve, reject) => {
+        const abort = () => { clearTimeout(timer); reject(new Error('asset download aborted')); };
+        const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve(); }, delaysMs[attempt]);
+        signal?.addEventListener('abort', abort, { once: true });
+      });
+    }
+  }
+}
+
 // Feather bands across a view-to-view travel seam (the legacy strips use
 // TRAVEL_BANDS = 4; on real terrain four steps read as vertical stripes).
 export const V2_TRAVEL_BANDS = 16;
@@ -129,6 +146,9 @@ export class RangePresentation {
     // A budget refusal is not a failure: the view is retried once room may
     // have been freed (eviction of views no longer on screen), and its
     // biome still counts as covered, so no legacy strips are baked for it.
+    this._preparing = new Map();
+    this.assetFailures = new Map();
+    this._budgetRefusalAt = new Map();
     this.deferred = new Map(); // viewId -> retry-at (ms)
     this._needed = new Set(); // views this frame wanted on screen but lacked
     this._wants = []; // every view this frame wanted (both travel sides)
@@ -184,6 +204,9 @@ export class RangePresentation {
     this.sceneByBiome = terrain?.sceneByBiome || null;
     this.failures.clear();
     this.deferred.clear();
+    this.assetFailures.clear();
+    this._preparing.clear();
+    this._budgetRefusalAt.clear();
     this._needed.clear();
     this._wants = [];
     this.shown.clear();
@@ -195,8 +218,8 @@ export class RangePresentation {
       this._tourAbort = controller;
       this._tourCpuKey = `range:tour-cpu:${generation}`;
       const reservation = this.residency?.reserve({ key: this._tourCpuKey, bytes: 80 * 1024 ** 2, owner: 'range-tour-cpu', generation });
-      const load = this.residency && !reservation ? Promise.reject(new Error('No room to plan the tour')) : loadTourPackage(new URL(view.tourManifestUrl, this.assetBase).href,
-        { signal: controller.signal, expectManifestSha256: view.tourManifestSha256, terrainViewId: view.id })
+      const load = this.residency && !reservation ? Promise.reject(new Error('No room to plan the tour')) : retryAssetDownload(() => loadTourPackage(new URL(view.tourManifestUrl, this.assetBase).href,
+        { signal: controller.signal, expectManifestSha256: view.tourManifestSha256, terrainViewId: view.id }), { signal: controller.signal })
       ;
       this._tourPromise = load
         .then(async pkg => {
@@ -211,7 +234,7 @@ export class RangePresentation {
           this.scene?.release(view.id);
         }).catch(error => {
           if (controller.signal.aborted || this.generation !== generation) return;
-          if (reservation) this.residency?.release(reservation.key);
+          if (reservation) this.residency?.releaseReservation(reservation);
           this.failures.set(view.id, `tour: ${error.message}`);
           console.warn('[range tour] preparation failed', error);
         });
@@ -317,34 +340,54 @@ export class RangePresentation {
 
   _prepare(view, now = Date.now()) {
     if (view.tourManifestUrl && !this.tour) return;
-    if (view.tourManifestUrl) { view = { ...view, tour: this.tour }; this._tourManager?.dropCoveredStrips?.(); }
-    if (!this.scene || this.failures.has(view.id) || this.scene.isReady(view.id)) return;
+    if (view.tourManifestUrl) view = { ...view, tour: this.tour };
+    if (!this.scene || this.failures.has(view.id) || this.scene.isReady(view.id) || this._preparing.has(view.id)) return;
     const retryAt = this.deferred.get(view.id);
     if (retryAt != null && now < retryAt) return;
     this.deferred.delete(view.id);
-    const gen = this.generation;
+    const gen = this.generation, preparation = {};
+    this._preparing.set(view.id, preparation);
     this.scene.prepare(view, { generation: gen, baseUrl: this.assetBase, tourData: this.tourData, tourCpuKey: this._tourCpuKey, isCurrent: (g) => g === this.generation })
+      .then(() => { if (gen === this.generation) this.assetFailures.delete(view.id); })
       .catch((err) => {
         if (gen !== this.generation) return; // stale: the new song decides again
+        const settledAt = Date.now();
         if (err?.reason === 'context-lost') {
           // Built across a context loss/restore: nothing is wrong with the
           // view; prepare it again once the context is back.
           this.deferred.set(view.id, Date.now() + BUDGET_RETRY_MS);
           return;
         }
+        if (err?.reason === 'http') {
+          const failures = (this.assetFailures.get(view.id) || 0) + 1;
+          this.assetFailures.set(view.id, failures);
+          if (failures <= ASSET_RETRY_MS.length) {
+            this.deferred.set(view.id, settledAt + ASSET_RETRY_MS[failures - 1]);
+            return;
+          }
+        }
         if (err?.reason === 'budget') {
           // No room right now (other views still pending or pinned): try
           // again shortly instead of dropping the biome to legacy for good,
           // and let the owner free fallback scenery the retry can use.
           this.deferred.set(view.id, Date.now() + BUDGET_RETRY_MS);
-          try { this.onBudgetRefusal?.(view.id); } catch (e) { console.warn('[range v2] budget reclaim failed', e); }
+          this._budgetRefused(view.id, settledAt);
           return;
         }
         const reason = err?.reason ? `${err.reason}: ${err.message}` : String(err?.message || err);
         this.failures.set(view.id, reason);
         console.warn(`[range v2] ${view.id} unavailable; legacy Range for its sections`, err);
         this._availabilityChanged();
+      }).finally(() => {
+        if (this._preparing.get(view.id) === preparation) this._preparing.delete(view.id);
       });
+  }
+
+  _budgetRefused(viewId, now = Date.now()) {
+    if (now < (this._budgetRefusalAt.get(viewId) ?? -Infinity) + BUDGET_RETRY_MS) return;
+    this._budgetRefusalAt.set(viewId, now);
+    try { this.onBudgetRefusal?.(viewId, { preserveVisible: true }); }
+    catch (err) { console.warn('[range v2] budget reclaim failed', err); }
   }
 
   /** A view (or the renderer) became unavailable: whoever named scenic
@@ -372,14 +415,12 @@ export class RangePresentation {
     const ready = [];
     for (const v of unique) {
       if (Date.now() >= deadline) break;
-      this.deferred.delete(v.id);
       this._prepare(v);
       while (Date.now() < deadline && !this.scene.isReady(v.id) && !this.failures.has(v.id) && !this.deferred.has(v.id)) {
         await new Promise((r) => setTimeout(r, 25));
       }
       if (this.deferred.has(v.id)) {
         // Full: this and later views prepare on demand, not now.
-        this.deferred.delete(v.id);
         break;
       }
       if (this.scene.isReady(v.id)) ready.push(v.id);
@@ -610,7 +651,7 @@ export class RangePresentation {
       this.reason = `budget: ${err.message}`;
       // The render target was refused room: let the owner free fallback
       // scenery (legacy strips for covered biomes) before the next frame.
-      try { this.onBudgetRefusal?.(view.id); } catch (e) { console.warn('[range v2] budget reclaim failed', e); }
+      this._budgetRefused(view.id);
       return false;
     }
     // The incoming side needs its own target and a composition buffer,

@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { renderWorldFrame } from './world-frame.mjs';
 import { withAllWorlds } from './lib/allWorlds.mjs';
+import { worldMotionAudit } from './lib/world-motion-audit.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const url = process.argv[2] || 'http://127.0.0.1:8080';
@@ -272,6 +273,8 @@ try {
       await page.locator('#stageRes').selectOption('720');
       await page.locator('#fileInput').setInputFiles(wav);
       await page.locator('#worldSelect:not(.hidden)').waitFor({ timeout: 90000 });
+      assert.ok(await page.locator('.worldCardPreviewNote').isVisible(), 'Range illustration label is visible');
+      assert.match(await page.locator('.worldCardPreviewNote').textContent(), /illustration/);
       await page.locator('.worldCard').filter({ has: page.getByText(name, { exact: true }) }).click();
       await page.waitForFunction(() => window.__SMW?.sim?.timeMs > 1200, null, { timeout: 60000 });
       const liveState = await page.evaluate(() => {
@@ -310,6 +313,14 @@ try {
       await page.locator('#reducedMotionBtn').evaluate((b) => b.click());
       assert.equal(await page.evaluate(() => window.__SMW.sim.biomes.reducedMotion), false);
       assert.equal(await page.locator('#pauseBtn').getAttribute('aria-pressed'), 'true');
+      const reducedMotionSamples = await page.evaluate(worldMotionAudit);
+      if (reducedMotionSamples) {
+        const [normal, reduced] = reducedMotionSamples.samples;
+        assert.ok(normal.geometryCount > 0 && normal.geometryChanged, name + ' geometry moves between the two normal frames');
+        assert.equal(reduced.geometryChanged, false, name + ' reduced motion holds the same drawn geometry');
+        assert.ok(normal.changedPixels > 0, name + ' normal movement reaches rendered pixels');
+        if (kind !== 'city') assert.equal(reduced.changedPixels, 0, name + ' reduced motion holds rendered pixels');
+      }
       const samples = [];
       for (const [label, atMs] of [['quiet', 6000], ['energetic', 18000], ['return', 27000]]) {
         const configuration = await page.evaluate(renderWorldFrame, { atMs, quality: 0 });
@@ -393,7 +404,7 @@ try {
         }
       }
             assert.deepEqual(errors, [], name + ' has no browser errors');
-      report.worlds.push({ name, kind, liveState, seekTimes, samples, auditConfiguration, paint, degradedConfiguration, degradedPaint, motion, errors });
+      report.worlds.push({ name, kind, liveState, seekTimes, samples, auditConfiguration, paint, degradedConfiguration, degradedPaint, motion, reducedMotionSamples, errors });
       const painted = paint
         ? Object.entries(paint).filter(([, s]) => s.paintedPx > 0).map(([k]) => k).join(', ')
         : 'pixel renderer';

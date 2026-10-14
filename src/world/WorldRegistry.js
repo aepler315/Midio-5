@@ -73,7 +73,7 @@ export const WORLD_CONTRACT = Object.freeze({
     '_moonPhase01', '_celestialApproachAt',
   ],
   // Presentation budget: how fancy, how bright, how fast.
-  budget: ['visualStyle', 'reducedFlash', '_perf', 'lerpCache'],
+  budget: ['visualStyle', 'reducedFlash', 'reducedMotion', '_perf', 'lerpCache'],
 });
 
 // Flattened for membership checks.

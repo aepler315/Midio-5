@@ -1,5 +1,6 @@
 // Chooser previews: stills and one live passage, rendered by the same world
-// configuration playback will use. Pure passage/copy helpers live here so
+// configuration (the Range uses a labeled legacy illustration). Pure
+// passage/copy helpers live here so
 // Node tests can pin the contract without a document. Canvas work is
 // browser-only and injectable, so a test never has to boot BiomeManager.
 import { Conductor } from '../core/Conductor.js';
@@ -147,9 +148,9 @@ export function describeWorldResponse(kind, features = {}, extras = {}) {
 }
 
 export function previewCacheKey({
-  worldId, seed, tMs, reducedFlash = false, version = PREVIEW_VERSION,
+  worldId, seed, tMs, reducedFlash = false, reducedMotion = false, version = PREVIEW_VERSION,
 } = {}) {
-  return `${version}|${worldId}|${seed >>> 0}|${Math.round(tMs || 0)}|${reducedFlash ? 1 : 0}`;
+  return `${version}|${worldId}|${seed >>> 0}|${Math.round(tMs || 0)}|${reducedFlash ? 1 : 0}|${reducedMotion ? 1 : 0}`;
 }
 
 function withCustomWorld(world, fn) {
@@ -164,12 +165,13 @@ function withCustomWorld(world, fn) {
 }
 
 /**
- * Build the same tailored world playback will use, then draw it at `tMs`.
+ * Build a tailored world, then draw it at `tMs`. The Range illustrates its
+ * legacy configuration; its chooser card labels this explicitly.
  * Caller must dispose(). Browser-only: strip bakes need a canvas factory.
  */
 export function createPreviewWorld({
   worldId, data = {}, features = null, seed = 1,
-  reducedFlash = false, width = PREVIEW_W, height = PREVIEW_H,
+  reducedFlash = false, reducedMotion = false, width = PREVIEW_W, height = PREVIEW_H,
 } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -200,6 +202,7 @@ export function createPreviewWorld({
     worldId: 'custom',
   }));
   mgr.reducedFlash = !!reducedFlash;
+  mgr.reducedMotion = !!reducedMotion;
   mgr.openingGain = 1;
   const scale = height / 720;
   const speed = 220 * scale;
@@ -259,7 +262,7 @@ function defaultSchedule(fn) {
  */
 export class PreviewSession {
   constructor({
-    data, features, seed = 1, reducedFlash = false,
+    data, features, seed = 1, reducedFlash = false, reducedMotion = false,
     worldIds = null,
     renderStill = null,
     createWorld = null,
@@ -276,6 +279,7 @@ export class PreviewSession {
     this.features = features || {};
     this.seed = seed >>> 0;
     this.reducedFlash = !!reducedFlash;
+    this.reducedMotion = !!reducedMotion;
     this.passages = pickPreviewPassages(this.data);
     this.passage = 'peak';
     this.worldIds = worldIds || listWorlds().map((w) => w.id);
@@ -309,6 +313,7 @@ export class PreviewSession {
       seed: this.seed,
       tMs: passageStart(this.passages, which),
       reducedFlash: this.reducedFlash,
+      reducedMotion: this.reducedMotion,
     });
   }
 
@@ -346,8 +351,8 @@ export class PreviewSession {
     this.stopPreview();
     this.enqueue(worldId, true);
     this._previewWorldId = worldId;
-    this.onPreviewStart({ worldId, reduced: this.reducedFlash });
-    if (this.reducedFlash) return;
+    this.onPreviewStart({ worldId, reduced: this.reducedFlash || this.reducedMotion });
+    if (this.reducedFlash || this.reducedMotion) return;
 
     const t0 = passageStart(this.passages, this.passage);
     const create = this._createWorld || ((args) => {
@@ -364,6 +369,7 @@ export class PreviewSession {
         features: this.features,
         seed: this.seed,
         reducedFlash: this.reducedFlash,
+        reducedMotion: this.reducedMotion,
       });
     } catch (err) {
       this._previewWorldId = null;
@@ -453,6 +459,7 @@ export class PreviewSession {
         seed: this.seed,
         tMs: passageStart(this.passages, job.passage),
         reducedFlash: this.reducedFlash,
+        reducedMotion: this.reducedMotion,
       });
       if (result && typeof result.then === 'function') {
         result.then(finish, () => finish(null));

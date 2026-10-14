@@ -183,7 +183,7 @@ function drawTraffic(ctx, canvas, worldX, originX, mgr, music) {
   // Fixed density; fast songs brighten one pair of lights instead of
   // spawning more cars or accelerating the street on every drum hit.
   const spacing = canvas.width / 4;
-  const travel = mgr.reducedFlash ? 0 : mgr.tSec * 24;
+  const travel = (mgr.reducedMotion || mgr.reducedFlash) ? 0 : mgr.tSec * 24;
   for (let i = 0; i < 6; i++) {
     const x = ((i * spacing + travel - worldX * 0.12) % (canvas.width + spacing)
       + canvas.width + spacing) % (canvas.width + spacing) - spacing / 2;
