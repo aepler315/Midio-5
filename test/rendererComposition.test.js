@@ -9,6 +9,7 @@ import { Renderer } from '../src/render/Renderer.js';
 import { createPresentingRenderer } from '../src/render/PresentingRenderer.js';
 import { BiomeManager } from '../src/world/BiomeManager.js';
 import { GraphicsResidency } from '../src/render/GraphicsResidency.js';
+import { pixelRenderPolicy } from '../src/render/PixelRenderPolicy.js';
 
 function anyCtx() {
   const noop = () => {};
@@ -111,6 +112,17 @@ test('latent ground response samples heard time and excludes future speaker-late
   assert.equal(frame.nowMs, 5000);
   assert.deepEqual(frame.hits.map(hit => hit.tMs), [4900]);
   m.dispose();
+});
+test('pixel caption glyphs enter the composed source after film effects', () => {
+  const { renderer, sim, m, log } = composedFrame();
+  renderer.canvas = { width: 320, height: 180 };
+  renderer.ctx.fillRect = () => { if (renderer.ctx.fillStyle === '#f2f0f8') log.push('pixel-caption'); };
+  renderer.pixelPolicy = pixelRenderPolicy({ pixelated: true });
+  sim.rangeCaption = { rows: [{ name: 'Teton' }], credit: 'Elevation: USGS 3DEP' };
+  renderer.draw(sim, 1);
+  assert.ok(log.includes('pixel-caption'));
+  assert.ok(log.indexOf('pixel-caption') > log.indexOf('filmfinish'));
+  renderer.dispose(); m.dispose();
 });
 
 test('shedding shock quality releases its canvas outside the active drop window', () => {

@@ -1,4 +1,5 @@
 import { CanvasBuffers } from './CanvasResidency.js';
+import { drawPixelGlow, pixelHeatOffset } from './PixelEffects.js';
 import { resolveLandscapePresentation } from '../world/LandscapePresentation.js';
 import { drawInhabitedShore, kickHop01 } from '../world/InhabitedShore.js';
 // Canvas 2D compositor. Draws sky -> parallax biome layers -> ground ->
@@ -12,6 +13,7 @@ import { easeHueDeg } from './stellar.js';
 import { MIDIO_IDENTITY_HUE, REWARD_HUE } from './ColorLaw.js';
 import { ComposerStrip } from './ComposerStrip.js';
 import { drawRangeCaption } from '../ui/RangeCaption.js';
+import { drawPixelCaption } from '../ui/PixelCaption.js';
 import { GOLD_AFTERIMAGE_LIFE_MS } from '../sim/MidioPerformer.js';
 import { clamp01 } from '../utils/math.js';
 import { capFlashAlpha, flashCompositeOp } from '../ui/Accessibility.js';
@@ -549,7 +551,12 @@ export class Renderer {
       const captionStage = this._captionStageView || (this._captionStageView = { width: nominalW, height: nominalH });
       captionStage.width = nominalW;
       captionStage.height = nominalH;
-      try { drawRangeCaption(ctx, captionStage, sim.rangeCaptions || sim.rangeCaption, sim.timeMs); }
+      try {
+        if (this.pixelPolicy?.active) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          this.pixelCaptionLayout = drawPixelCaption(ctx, sim.rangeCaptions || sim.rangeCaption, sim.timeMs, { grid: this.pixelPolicy.grid });
+        } else drawRangeCaption(ctx, captionStage, sim.rangeCaptions || sim.rangeCaption, sim.timeMs);
+      }
       catch (err) { console.warn('[range caption]', err); }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
@@ -576,7 +583,7 @@ export class Renderer {
     if (sim.highlightReel) {
       const heardMs = sim.heardTimeMs ?? sim.timeMs;
       const dropAgeMs = sim.timeMs - (sim.hype?.dropAtMs ?? -Infinity);
-      const bloomVisible = !!this._bloomA && !!this._bloomB && biomeManager?.world?.kind !== 'alpine'
+      const bloomVisible = (!!this._pixelGlowVisible || !!this._bloomA && !!this._bloomB) && biomeManager?.world?.kind !== 'alpine'
         && (perf?.bloomEnabled ?? true)
         && bloomStrength(sim.hype, sim.fever, !!sim.reducedFlash, sim.opening?.gain ?? 1, salience.bloom) > BLOOM_BASE + .005;
       const filmVisible = !!sim.filmFinish && (perf?.heavyPostFx ?? true) && biomeManager?._pass?.('film') !== false;
@@ -964,7 +971,7 @@ export class Renderer {
     if (perf && !perf.heavyPostFx) { this._postBuffers?.release('heat'); this._heatCanvas = null; return; }
     // Reduced motion: no animated whole-frame displacement at all. Fire
     // keeps its colour and light (drawn elsewhere); only the shimmer goes.
-    if (sim.reducedMotion) { this._postBuffers?.release('heat'); this._heatCanvas = null; return; }
+    if (sim.reducedMotion || this.pixelPolicy?.active && this.pixelPolicy.heatMaxOffset === 0) { this._postBuffers?.release('heat'); this._heatCanvas = null; return; }
 
     // A performer shock requires a visible performer. Landscape presentation
     // keeps fire and ember heat, whose visible owners remain in the scene.
@@ -975,8 +982,9 @@ export class Renderer {
     if (dropS <= 0.02 && ambient <= 0.02) return;
 
     const ampMul = sim.reducedFlash ? 0.5 : 1; // less pixel-shove, reads as haze not a jolt
-    const dropAmpPx = HEAT_DROP_MAX_PX * dropS * ampMul;
-    const ambientAmpPx = HEAT_AMBIENT_MAX_PX * ambient * ampMul;
+    const pixelUnit = this.pixelPolicy?.active ? this.pixelPolicy.unit : 0;
+    const dropAmpPx = HEAT_DROP_MAX_PX * dropS * ampMul * (pixelUnit || 1);
+    const ambientAmpPx = HEAT_AMBIENT_MAX_PX * ambient * ampMul * (pixelUnit || 1);
     if (dropAmpPx < 0.15 && ambientAmpPx < 0.15) return;
 
     if (this._postBuffers) {
@@ -990,16 +998,18 @@ export class Renderer {
       src.height = canvas.height;
     }
     const srcCtx = src.getContext('2d');
+    if (pixelUnit) srcCtx.imageSmoothingEnabled = false;
     srcCtx.globalCompositeOperation = 'copy';
     srcCtx.drawImage(canvas, 0, 0);
 
     // Coarser grid at higher resolutions -- same cost, same apparent cell
     // size on screen, matching bloom's own downscale-by-canvas-width steps.
-    const cell = HEAT_GRID_PX * (canvas.width > 2560 ? 2.2 : canvas.width > 1920 ? 1.6 : 1);
+    const cell = pixelUnit ? 8 * pixelUnit : HEAT_GRID_PX * (canvas.width > 2560 ? 2.2 : canvas.width > 1920 ? 1.6 : 1);
+    const pad = pixelUnit || HEAT_PAD_PX;
     const picture = outputFit || { x: 0, y: 0, width: canvas.width, height: canvas.height };
     const cols = Math.ceil(picture.width / cell);
     const rows = Math.ceil(picture.height / cell);
-    const t = sim.timeMs / 1000;
+    const t = (pixelUnit ? (sim.heardTimeMs ?? sim.timeMs) : sim.timeMs) / 1000;
     // pose.midioDrawX / sim.midio.groundY are logical (viewStage) coords;
     // this pass runs post identity-reset against the full physical canvas,
     // so rescale by the same sx/sy the rest of draw() uses for that jump.
@@ -1018,6 +1028,7 @@ export class Renderer {
     // over the frame it came from, and any pixel no cell lands on simply keeps
     // its original unwarped content instead of being punched out.
     ctx.globalCompositeOperation = 'source-over';
+    if (pixelUnit) ctx.imageSmoothingEnabled = false;
     for (let ry = 0; ry < rows; ry++) {
       const cy = picture.y + ry * cell + cell / 2;
       for (let rx = 0; rx < cols; rx++) {
@@ -1027,7 +1038,7 @@ export class Renderer {
           const dx = cx - originX, dy = cy - originY;
           const dist = Math.hypot(dx, dy);
           const nx = dist > 1e-3 ? dx / dist : 0, ny = dist > 1e-3 ? dy / dist : 0;
-          const radial = Math.sin(dist * 0.05 - t * 9) * dropAmpPx;
+          const radial = Math.sin(dist / (pixelUnit || 1) * 0.05 - t * 9) * dropAmpPx;
           offX += radial * nx;
           offY += radial * ny;
         }
@@ -1035,11 +1046,12 @@ export class Renderer {
           // Canvas Y grows downward. Reach full sway at the actual ground
           // in backing-store coordinates, with the weaker floor above it.
           const heightFrac = clamp01((cy - picture.y) / Math.max(1, originY - picture.y));
-          offX += Math.sin((cx - picture.x) * 0.045 + t * 2.4 + (cy - picture.y) * 0.03) * ambientAmpPx * (0.35 + 0.65 * heightFrac);
+          offX += Math.sin((cx - picture.x) / (pixelUnit || 1) * 0.045 + t * 2.4 + (cy - picture.y) / (pixelUnit || 1) * 0.03) * ambientAmpPx * (0.35 + 0.65 * heightFrac);
         }
+        if (pixelUnit) { offX = pixelHeatOffset(offX, { unit: pixelUnit }); offY = pixelHeatOffset(offY, { unit: pixelUnit }); }
         if (Math.abs(offX) < 0.05 && Math.abs(offY) < 0.05) continue; // no-op cell -- skip the blit entirely
-        const sx = picture.x + rx * cell - HEAT_PAD_PX, sy = picture.y + ry * cell - HEAT_PAD_PX;
-        const sw = cell + HEAT_PAD_PX * 2, sh = cell + HEAT_PAD_PX * 2;
+        const sx = picture.x + rx * cell - pad, sy = picture.y + ry * cell - pad;
+        const sw = cell + pad * 2, sh = cell + pad * 2;
         ctx.drawImage(src, sx, sy, sw, sh, sx + offX, sy + offY, sw, sh);
       }
     }
@@ -1057,8 +1069,11 @@ export class Renderer {
   _drawBloom(ctx, canvas, sim, salience = null) {
     // Range already has luminous crest lines; a full-frame bloom obscures them.
     const perf = sim.perf;
+    this._pixelGlowVisible = false;
+    if (!this.pixelPolicy?.active) this._postBuffers?.release('pixel-glow');
     if (sim.biomes?.world?.kind === 'alpine' || perf && !perf.bloomEnabled) {
       this._postBuffers?.release('bloom');
+      this._postBuffers?.release('pixel-glow');
       this._bloomA = this._bloomB = null;
       return;
     }
@@ -1067,6 +1082,12 @@ export class Renderer {
       salience?.bloom ?? 1,
     );
     if (strength <= 0.005) return;
+
+    if (this.pixelPolicy?.active) {
+      this._postBuffers?.release('bloom'); this._bloomA = this._bloomB = null;
+      this._pixelGlowVisible = drawPixelGlow(ctx, canvas, { buffers: this._postBuffers, unit: this.pixelPolicy.unit, strength, reducedFlash: !!sim.reducedFlash });
+      return;
+    }
 
     const bloomScale = postFxDownscale(canvas.width);
     const wSmall = Math.max(1, Math.round(canvas.width / bloomScale));

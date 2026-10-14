@@ -1,24 +1,35 @@
+import { pixelGrid } from './PixelRenderPolicy.js';
 // Versioned display preferences. Stage resolution remains in smw:stageRes.
-export const DISPLAY_PREFS_KEY = 'smw:display:v1';
-export const DEFAULT_DISPLAY_PREFS = Object.freeze({ version: 1, look: 'natural', quality: 'auto', palette: 'range32', dither: .35, scaling: 'fit' });
+export const DISPLAY_PREFS_KEY = 'smw:display:v2';
+export const LEGACY_DISPLAY_PREFS_KEY = 'smw:display:v1';
+export const DEFAULT_DISPLAY_PREFS = Object.freeze({ version: 2, look: 'natural', quality: 'auto', palette: 'world', dither: .35, ditherMode: 'selective', pixelGrid: 'classic', scaling: 'fit' });
+function parseRecord(saved) {
+  try { return typeof saved === 'string' ? JSON.parse(saved) : saved; } catch { return null; }
+}
+function validRecord(prefs) { return prefs && [1, 2].includes(prefs.version) && ['natural', 'pixel', 'palette'].includes(prefs.look); }
 
 export function resolveDisplayPrefs({ saved, legacyStagePreset } = {}) {
-  let prefs = saved;
-  try { if (typeof prefs === 'string') prefs = JSON.parse(prefs); } catch { prefs = null; }
-  if (prefs?.version === 1 && ['natural', 'pixel', 'palette'].includes(prefs.look)
-      && ['auto', 'economy'].includes(prefs.quality) && ['range32', 'rgb332'].includes(prefs.palette)
-      && [0, .35, 1].includes(prefs.dither) && ['fit', 'integer'].includes(prefs.scaling)) {
-    return { version: 1, look: prefs.look, quality: prefs.quality, palette: prefs.palette, dither: prefs.dither, scaling: prefs.scaling };
+  const prefs = parseRecord(saved);
+  if (validRecord(prefs)) {
+    const old = prefs.version === 1;
+    const defaults = { ...DEFAULT_DISPLAY_PREFS, ...(old ? { palette: 'range32', ditherMode: 'ordered' } : {}) };
+    const choices = { look: ['natural', 'pixel', 'palette'], quality: ['auto', 'economy'],
+      palette: old ? ['range32', 'rgb332'] : ['world', 'range32', 'chroma32', 'rgb332'],
+      dither: [0, .35, 1], ditherMode: ['ordered', 'selective'], pixelGrid: ['classic', 'detailed'], scaling: ['fit', 'integer'] };
+    for (const [key, values] of Object.entries(choices)) if (values.includes(prefs[key]) && !(old && ['ditherMode', 'pixelGrid'].includes(key))) defaults[key] = prefs[key];
+    return defaults;
   }
   const defaults = { ...DEFAULT_DISPLAY_PREFS };
-  if (legacyStagePreset === '8bit') return { ...defaults, look: 'pixel', quality: 'economy' };
-  if (legacyStagePreset === '8bit-intensive') return { ...defaults, look: 'palette', quality: 'economy', palette: 'rgb332', dither: 1 };
+  if (legacyStagePreset === '8bit') return { ...defaults, look: 'pixel', quality: 'economy', palette: 'range32', ditherMode: 'ordered' };
+  if (legacyStagePreset === '8bit-intensive') return { ...defaults, look: 'palette', quality: 'economy', palette: 'rgb332', dither: 1, ditherMode: 'ordered' };
   return defaults;
 }
 
 export function readDisplayPrefs(storage) {
-  try { return resolveDisplayPrefs({ saved: storage?.getItem(DISPLAY_PREFS_KEY), legacyStagePreset: storage?.getItem('smw:stageRes') }); }
-  catch { return resolveDisplayPrefs(); }
+  const read = key => { try { return storage?.getItem(key); } catch { return null; } };
+  const current = parseRecord(read(DISPLAY_PREFS_KEY));
+  if (current?.version === 2 && validRecord(current)) return resolveDisplayPrefs({ saved: current });
+  return resolveDisplayPrefs({ saved: read(LEGACY_DISPLAY_PREFS_KEY), legacyStagePreset: read('smw:stageRes') });
 }
 export function writeDisplayPrefs(storage, prefs) {
   try { storage?.setItem(DISPLAY_PREFS_KEY, JSON.stringify(resolveDisplayPrefs({ saved: prefs }))); return !!storage; }
@@ -27,6 +38,6 @@ export function writeDisplayPrefs(storage, prefs) {
 export function resolvePresentation(prefs) {
   const p = resolveDisplayPrefs({ saved: prefs });
   const pixelated = p.look !== 'natural';
-  return { pixelated, grid: pixelated ? { width: 320, height: 180 } : null,
-    paletteId: p.look === 'palette' ? p.palette : 'none', dither: p.dither, quality: p.quality, scaling: p.scaling };
+  return { pixelated, grid: pixelated ? pixelGrid(p.pixelGrid) : null,
+    paletteId: p.look === 'palette' ? p.palette : 'none', dither: p.dither, ditherMode: p.ditherMode, quality: p.quality, scaling: p.scaling };
 }

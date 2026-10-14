@@ -121,7 +121,7 @@ Choose at least a quiet/sparse recording, a rhythmically clear recording, and a 
 ## What is held fixed
 
 - SHA-256 of each copied audio file, requested and actual timestamps.
-- Seed, quality level, viewport, DPR 1, frame cadence, capture mode, view and biome pin.
+- Browser-construction seed, actual song seed, quality level, viewport, DPR 1, frame cadence, capture mode, view and biome pin. The construction seed is recorded independently: production derives song identity from the uploaded song, so those two seeds need not be equal. Matched reports require equal actual song seeds.
 - Chromium version and reported GL renderer/vendor/device memory.
 - An immutable in-memory snapshot of `index.html` and the entire public `src/` tree, including terrain assets and runtime code. Its hashes and git commit/dirty state are recorded. A source edit during the capture makes the run fail and preserves its evidence.
 - External page requests are blocked; lyrics lookup is disabled; service workers are blocked. Real upload, decode, analysis and rendering still run.
@@ -155,11 +155,45 @@ The `Visual evaluation` CI workflow captures the committed default fixtures and 
 
 ## Pixel presentation evidence
 
-A focused manifest may set `settings.presentation` to a version-1 display
-profile (`look`, `quality`, `palette`, `dither`, `scaling`). The runner applies
-that profile through the production bulk-export entry point; each saved frame
-records requested/effective presentation, backend, grid, output size and DPR.
-Use identical manifests for Natural, Pixel and Palette before/after runs.
+A focused manifest may set `settings.presentation` to a complete version-1
+display profile (`look`, `quality`, `palette`, `dither`, `scaling`) or a complete
+version-2 profile, adding `pixelGrid` (`classic`/`detailed`) and `ditherMode`
+(`ordered`/`selective`). v2 palette choices are `world`, `range32`, `chroma32`
+and `rgb332`. The manifest validator rejects unknown fields and values;
+valid v1 normalizes to Classic/Ordered while preserving its choices. This
+is stricter than the forgiving stored-preference reader.
+
+The runner applies the profile through the production bulk-export entry
+point. Each saved frame records requested/effective presentation, actual
+palette/grid/style, backend, output size, DPR and pixel policy version.
+Diagnostics separate readback, mask, transform, writeback and presentation
+CPU; the last excludes scene drawing. Native source size and delivered-frame
+behavior must be interpreted separately from requested output resolution.
+
+Use identical unchanged v1 requests to compare revisions that both support
+them. New palette/grid/style options need separately labeled reference and
+candidate runs: an older revision cannot honor them. Do not change baseline
+metadata or relax comparison to manufacture a match. Candidate deterministic
+repeats use the exact same settings in both runs.
+
+`test/fixtures/visual-evaluation-pixel.json` provides a focused opening,
+quiet/attack/return, lake/inland, continuous and Natural control matrix. Run
+one case into a new directory, bounded by the existing watchdog or a stated
+external limit:
+
+```sh
+npm run visual:eval -- --manifest test/fixtures/visual-evaluation-pixel.json --case classic-pixel-opening --out .smoke/pixel-base
+# Capture the identical request after a change:
+npm run visual:eval -- --manifest test/fixtures/visual-evaluation-pixel.json --case classic-pixel-opening --out .smoke/pixel-candidate
+npm run visual:eval -- --compare .smoke/pixel-base .smoke/pixel-candidate --out .smoke/pixel-comparison
+```
+
+Inspect native glyphs, credit pages, gradients and moving silhouettes at
+the recorded song times, with corresponding audio when available. A
+Selective mask is only an edge heuristic; a still alone cannot establish
+moving-boundary quality. Label a bounded partial run as partial, retain its
+completed evidence and explain which checks remain unavailable. Do not keep
+relaunching an equivalent stalled software-GPU matrix.
 
 `settings.startMs` optionally bounds continuous drawing to a later start.
 Checkpoints and clips before that start are rejected. Such a run does not
@@ -169,12 +203,15 @@ still draw consecutive frames within each selected clip and its pre-roll.
 The selected driver and actual GL environment are recorded. Driver changes
 must not be mixed in a matched comparison.
 
-`npm run test:retro` uses real Canvas/CSS checkerboards at four DPRs and eight
-resized viewports, then checks the default Range v2 and explicit legacy path.
+`npm run test:retro` uses real Canvas/CSS checkerboards at both native grids,
+four DPRs and eight resized viewports, then checks the default Range v2 and explicit legacy path.
 It rejects silent v2 fallback, blank/frozen controlled sequences, missing
 capture, nonpalette raw pixels, incorrect scene bars and failed exports.
-`npm run test:export` records and decodes live Pixel and Palette transitions
-through SongRecorder, preserving encoded dimensions. Opaque raw palette
+`tools/export-smoke.mjs` records and decodes live Pixel and Palette transitions,
+including Classic-to-Detailed, through SongRecorder, preserving encoded dimensions.
+Start a local app server separately and pass its URL and a fresh output
+directory; an optional third script argument `v2` requires the actual v2
+backend (see [display presentation](pixel-presentation.md)). Opaque raw palette
 membership is exact; decoded H.264 bars permit peak RGB sum <=96 and <=20%
 weakly lit pixels away from the boundary (<=35% at the adjacent boundary).
 These codec tolerances do not establish exact palette membership after loss.

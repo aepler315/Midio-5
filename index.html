@@ -170,16 +170,20 @@
               <select id="display-look"><option value="natural">Natural</option><option value="pixel">Pixel</option><option value="palette">Palette</option></select>
               <label for="display-quality">Quality</label>
               <select id="display-quality"><option value="auto">Auto</option><option value="economy">Economy</option></select>
+              <label for="display-pixelGrid">Pixel detail</label>
+              <select id="display-pixelGrid" title="Detailed uses four times the pixel work. Quality remains independent."><option value="classic">Classic — 320×180</option><option value="detailed">Detailed — 640×360</option></select>
               <label><input id="range-tour-toggle" type="checkbox"> Range: Tetons only</label>
               <span id="pixelGridHint" hidden>320 × 180 grid</span>
             </div>
             <div class="resRow displayRow">
               <label for="display-palette">Palette</label>
-              <select id="display-palette"><option value="range32">Landscape</option><option value="rgb332">Legacy RGB332</option></select>
+              <select id="display-palette"><option value="world">World colors</option><option value="range32">Landscape</option><option value="chroma32">Chroma</option><option value="rgb332">Legacy RGB332</option></select>
               <label for="display-dither">Dither</label>
               <select id="display-dither"><option value="0">Off</option><option value="0.35">Subtle</option><option value="1">Full</option></select>
+              <label for="display-ditherMode">Dither style</label>
+              <select id="display-ditherMode"><option value="selective">Selective</option><option value="ordered">Ordered</option></select>
               <label for="display-scaling">Scaling</label>
-              <select id="display-scaling"><option value="fit">Fit</option><option value="integer">Integer</option></select>
+              <select id="display-scaling" title="Fit fills the available space while preserving aspect. Integer uses evenly sized physical pixels, with borders when needed."><option value="fit">Fit</option><option value="integer">Integer</option></select>
             </div>
             <div class="resRow" title="Stage render resolution (sim stays 16:9 logical; canvas upscales to this).">
               <label for="stageRes">Stage</label>
@@ -264,6 +268,10 @@
         </div>
       </div>
       <div id="hudRight">
+        <details id="rangeCaptionDetails" hidden>
+          <summary>Landscape details</summary>
+          <p></p>
+        </details>
         <details id="rangeNavigation" class="hidden">
           <summary>Seek</summary>
           <input id="rangeSeek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position in seconds" />

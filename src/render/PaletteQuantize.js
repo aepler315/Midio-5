@@ -1,4 +1,6 @@
-import { RANGE32_COLORS } from './PaletteCatalog.js';
+import { PALETTES } from './PaletteCatalog.js';
+import { buildDitherWeights } from './PixelDither.js';
+import { PIXEL_GRIDS, MAX_PIXEL_PIXELS, pixelGrid } from './PixelRenderPolicy.js';
 // Palette quantization for "8-bit intensive" (StagePresets.PALETTE_PRESET).
 //
 // Plain 8-bit mode gets its look from pixel SIZE alone -- a 320x180 buffer
@@ -113,7 +115,7 @@ export function quantizeImageData(imageData, { dither = 1 } = {}) {
  *  simply is not quantized", never to a dead render loop. */
 export function quantizeCanvas(ctx, canvas) {
   const w = canvas.width | 0, h = canvas.height | 0;
-  if (w <= 0 || h <= 0 || w * h > 57600) return false;
+  if (w <= 0 || h <= 0 || w * h > pixelGrid().pixels) return false;
   try {
     const frame = ctx.getImageData(0, 0, w, h);
     quantizeImageData(frame);
@@ -124,21 +126,30 @@ export function quantizeCanvas(ctx, canvas) {
   }
 }
 
-export function applyPalette(ctx, canvas, { paletteId = 'rgb332', dither = 1 } = {}) {
+export function applyPalette(ctx, canvas, { paletteId = 'rgb332', dither = 1, ditherMode = 'ordered', weights = null, grid = null, compiled = null } = {}) {
   const pixels = (canvas?.width || 0) * (canvas?.height || 0);
   if (!pixels) return { applied: false, reason: 'empty', pixels };
-  if (pixels > 57600) return { applied: false, reason: 'oversize', pixels };
+  if (pixels > MAX_PIXEL_PIXELS) return { applied: false, reason: 'oversize', pixels };
+  const allowed = grid ? PIXEL_GRIDS[grid.id] : Object.values(PIXEL_GRIDS).find(g => g.width === canvas.width && g.height === canvas.height);
+  if (!allowed || grid && (grid.width !== allowed.width || grid.height !== allowed.height)
+    || canvas.width !== allowed.width || canvas.height !== allowed.height) return { applied: false, reason: 'grid-mismatch', pixels };
   if (!ctx) return { applied: false, reason: 'unavailable', pixels };
   try {
     const start = performance.now();
     const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const transformStart = performance.now();
-    if (paletteId === 'range32') quantizePalette(frame, compilePalette(RANGE32_COLORS), { dither });
+    const selective = !!PALETTES[paletteId] && ditherMode === 'selective' && dither > 0 && !!weights;
+    if (selective) buildDitherWeights(frame, weights);
+    const maskEnd = performance.now();
+    if (PALETTES[paletteId]) quantizePalette(frame, compiled || compilePalette(PALETTES[paletteId].colors), { dither, weights: selective ? weights : null });
     else if (paletteId === 'rgb332') quantizeImageData(frame, { dither });
     else return { applied: false, reason: 'unavailable', pixels };
     const transformEnd = performance.now();
     ctx.putImageData(frame, 0, 0);
-    return { applied: true, reason: null, pixels, cpuMs: transformEnd - transformStart, readbackMs: transformStart - start };
+    const end = performance.now();
+    return { applied: true, reason: null, pixels, ditherMode: selective ? 'selective' : 'ordered',
+      cpuMs: transformEnd - transformStart, maskMs: maskEnd - transformStart, transformMs: transformEnd - maskEnd,
+      readbackMs: transformStart - start, writebackMs: end - transformEnd, totalMs: end - start };
   } catch (err) {
     return { applied: false, reason: err?.name === 'SecurityError' ? 'security' : 'unavailable', pixels };
   }
@@ -179,7 +190,7 @@ export function compilePalette(colors) {
   COMPILED.set(colors, compiled);
   return compiled;
 }
-export function quantizePalette(imageData, compiled, { dither = .35 } = {}) {
+export function quantizePalette(imageData, compiled, { dither = .35, weights = null } = {}) {
   const { data, width, height } = imageData;
   const strength = [0, .35, 1].includes(dither) ? dither : .35;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -189,7 +200,8 @@ export function quantizePalette(imageData, compiled, { dither = .35 } = {}) {
     if (index === undefined) {
       const key = ((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3);
       const threshold = (BAYER_4X4[(y & 3) * 4 + (x & 3)] + .5) / 16;
-      index = threshold < compiled.mix[key] * strength ? compiled.second[key] : compiled.first[key];
+      const weight = weights ? weights[y * width + x] / 255 : 1;
+      index = threshold < compiled.mix[key] * strength * weight ? compiled.second[key] : compiled.first[key];
     }
     const color = compiled.rgb[index];
     data[i] = color[0]; data[i + 1] = color[1]; data[i + 2] = color[2];

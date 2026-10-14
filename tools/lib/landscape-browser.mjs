@@ -22,6 +22,7 @@ export async function installLandscapeRanges(fixtures) {
 }
 
 export function seedBrowserConstruction(seed) {
+  window.__landscapeConstructionSeed = seed >>> 0;
   window.__resetLandscapeRandom = () => {
     let state = seed >>> 0;
     Math.random = () => {

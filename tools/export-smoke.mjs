@@ -27,6 +27,7 @@ import { landscapeOwnership, assertLandscapeOwnership } from './range-scene-smok
 import { seedBrowserConstruction, installSeedReceiver } from './lib/landscape-browser.mjs';
 import { snapshotSource } from './lib/visual-evaluation-server.mjs';
 import { inspectPixelFrame, assertMeaningfulFrame } from './lib/pixel-evidence.mjs';
+import { worldAnalysisReady } from './world-frame.mjs';
 
 const url = process.argv[2] || 'http://127.0.0.1:8080';
 const out = path.resolve(process.argv[3] || '.smoke/export');
@@ -124,7 +125,8 @@ const inspect = async (page, bytes, mime, sampleTime = 2) => page.evaluate(async
 }, { b64: bytes.toString('base64'), type: mime, sampleTime });
 
 const provenance={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),source:(await snapshotSource(process.cwd())).digest};
-let runError;
+let runError, failureState, page;
+const errors = [];
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH,
   args: ['--use-angle=gl', '--ignore-gpu-blocklist'] });
 try {
@@ -134,8 +136,7 @@ try {
   await context.route('**/soundfonts/', (route) => route.fulfill({ json: [] }));
   await context.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
   await context.route(/^https:\/\//, route => route.abort());
-  const page = await context.newPage();
-  const errors = [];
+  page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   // A forced click can land on the canvas after the HUD fades during
@@ -161,11 +162,21 @@ try {
       await page.keyboard.press('Enter');
       if (await expected()) return;
     }
-    throw lastErr;
+    const state = await page.evaluate(() => ({
+      songMs: window.__SMW?.sim?.timeMs, durationMs: window.__SMW?.durationMs, paused: window.__SMW?.paused,
+      hudHidden: document.querySelector('#hud')?.classList.contains('hidden'),
+      hudFaded: document.querySelector('#hudRight')?.classList.contains('hud-faded'),
+      completeVisible: !document.querySelector('#completePanel')?.classList.contains('hidden'),
+      displaySlept: window.__SMW?.carMode?.displaySlept,
+    }));
+    throw new Error(`${lastErr?.message || 'HUD action failed'}\nPlayback state: ${JSON.stringify(state)}`, { cause: lastErr });
   };
   const recordingArmed = async () => await page.getAttribute('#recordBtn', 'aria-pressed') === 'true';
   const recordingStopped = async () => await page.getAttribute('#recordBtn', 'aria-pressed') === 'false';
   const displaySettingsOpen = () => page.locator('#displaySettingsDialog').evaluate(node => node.open);
+  const setPlaybackPaused = paused => page.locator('#pauseBtn').evaluate((node, paused) => {
+    if ((node.getAttribute('aria-pressed') === 'true') !== paused) node.click();
+  }, paused);
 
   const entry = new URL(url);
   entry.searchParams.set('seed', '315');
@@ -189,9 +200,9 @@ try {
   check('the browser offers a recordable container', !!candidate, candidate?.mimeType);
   if (!candidate) throw new Error('no recordable container');
 
-  if(v2) await page.evaluate(()=>{
-    // Pause through the app before the first live callback. Software GL
-    // shader warm-up must not consume the entire deterministic fixture.
+  await page.evaluate(()=>{
+    // Pause through the app before the first live callback. Neither shader
+    // warm-up nor the opening-only analysis may consume the recording cases.
     let value=window.__SMW,first=true;
     Object.defineProperty(window,'__SMW',{configurable:true,get:()=>value,set(next){
       value=next;if(first&&next?.sim){first=false;document.querySelector('#pauseBtn').click();}
@@ -200,7 +211,10 @@ try {
   await page.locator('#fileInput').setInputFiles(wav);
   await page.locator('#worldSelect[open]').waitFor({ timeout: 120000 });
   await page.locator('.worldCard').first().click();
-  await page.waitForFunction(v2 => v2 ? !!window.__SMW?.sim : window.__SMW?.sim?.timeMs>1500, v2, { timeout: 60000 });
+  await page.waitForFunction(() => !!window.__SMW?.sim, null, { timeout: 60000 });
+  const throughMs = await page.evaluate(() => Math.max(0, window.__SMW.durationMs - 1000));
+  await page.waitForFunction(worldAnalysisReady, { throughMs }, { timeout: 180000 });
+  check('recording cases use the complete admitted song analysis', await page.evaluate(worldAnalysisReady, { throughMs }), `through ${throughMs}ms`);
 
   assertLandscapeOwnership(await landscapeOwnership(page));
   if (v2) {
@@ -225,7 +239,7 @@ try {
   await page.evaluate(() => window.__SMW.seek(1500));
   // --- record from the HUD, mid-song
   await clickHudButton('#recordBtn', recordingArmed);
-  if(v2)await page.locator('#pauseBtn').evaluate(n=>{if(n.getAttribute('aria-pressed')==='true')n.click();});
+  await setPlaybackPaused(false);
   check('recording is armed', await page.getAttribute('#recordBtn', 'aria-pressed') === 'true');
   // Armed includes preparation; wait for the real recorder before measuring.
   await page.waitForFunction(() => document.getElementById('recordBtn').title === 'Stop recording and save the video', null, { timeout: 120000 });
@@ -247,6 +261,7 @@ try {
   const saved = await hudDownload;
   const hudPath = path.join(out, 'hud' + path.extname(saved.suggestedFilename()));
   await saved.saveAs(hudPath);
+  await setPlaybackPaused(true);
   const hudBytes = await fs.readFile(hudPath);
   check('a HUD recording saves a file', hudBytes.length > 10000, `${hudBytes.length} bytes as ${saved.suggestedFilename()}`);
   check('recording is disarmed after saving', await page.getAttribute('#recordBtn', 'aria-pressed') === 'false');
@@ -280,6 +295,7 @@ try {
     await clickHudButton('#displaySettingsBtn', displaySettingsOpen);
     await page.selectOption('#display-look',look);
     await page.selectOption('#display-quality',look==='pixel'?'auto':'economy');
+    await page.selectOption('#display-pixelGrid','classic');
     await page.selectOption('#display-scaling','integer');
     if(look==='palette') {
       await page.selectOption('#display-palette','range32');
@@ -291,16 +307,20 @@ try {
     assertMeaningfulFrame(raw);assert.equal(raw.paletteErrors,0);
     await fs.writeFile(path.join(out,`${look}-pre-encode.png`),Buffer.from(raw.png,'base64'));delete raw.png;
     await clickHudButton('#recordBtn', recordingArmed);
+    await setPlaybackPaused(false);
     await page.waitForFunction(()=>document.querySelector('#recordBtn').title==='Stop recording and save the video',null,{timeout:120000});
     await page.waitForTimeout(2000);
     await clickHudButton('#displaySettingsBtn', displaySettingsOpen);
     const nextLook=look==='pixel'?'palette':'pixel';
     await page.selectOption('#display-look',nextLook);await page.selectOption('#display-scaling','fit');
+    await page.selectOption('#display-pixelGrid','detailed');
     await page.click('#displaySettingsClose');
     await page.waitForFunction(look=>window.__SMW.presentationDiagnostics?.effectiveLook===look,nextLook);
     await page.waitForTimeout(2000);
+    assert.ok(await recordingArmed(), `recording stopped during ${look} → ${nextLook}/Detailed: ${await page.textContent('#exportNote')}`);
     const download=page.waitForEvent('download',{timeout:60000});
     await clickHudButton('#recordBtn', recordingStopped);const saved=await download;
+    await setPlaybackPaused(true);
     const file=path.join(out,`${look}-transition${path.extname(saved.suggestedFilename())}`);await saved.saveAs(file);
     const bytes=await fs.readFile(file);
     const first=await inspect(page,bytes,candidate.mimeType,1);
@@ -319,6 +339,7 @@ try {
 
   // --- full-song export at the car preset
   await page.evaluate(() => window.__SMW.seek(window.__SMW.durationMs - 3000));
+  await setPlaybackPaused(false);
   await page.locator('#completePanel:not(.hidden)').waitFor({ timeout: 120000 });
   await page.selectOption('#exportPreset', 'car');
   check('the export note names the target and the format',
@@ -371,14 +392,25 @@ try {
     (await page.textContent('#exportNote')).slice(0, 120));
 
   check('no browser errors', errors.length === 0, errors.join(' | '));
-} catch(error) { runError=String(error.stack||error);check('browser run completed',false,runError); } finally {
+} catch(error) {
+  runError=String(error.stack||error);
+  if (page) failureState = await page.evaluate(() => ({
+    songMs: window.__SMW?.sim?.timeMs, durationMs: window.__SMW?.durationMs, paused: window.__SMW?.paused,
+    hudHidden: document.querySelector('#hud')?.classList.contains('hidden'),
+    completeVisible: !document.querySelector('#completePanel')?.classList.contains('hidden'),
+    recordArmed: document.querySelector('#recordBtn')?.getAttribute('aria-pressed'),
+    recordTitle: document.querySelector('#recordBtn')?.title, exportNote: document.querySelector('#exportNote')?.textContent,
+    display: window.__SMW?.displayPrefs, presentation: window.__SMW?.presentationDiagnostics,
+  })).catch(() => null);
+  check('browser run completed',false,`${runError}\nState: ${JSON.stringify(failureState)}\nBrowser errors: ${errors.join(' | ')}`);
+} finally {
   await browser.close();
 }
 
 check('public source stayed fixed during recording',(await snapshotSource(process.cwd())).digest===provenance.source);
 const failed = checks.filter((c) => !c.ok);
 await fs.writeFile(path.join(out, 'report.json'), JSON.stringify({ ...provenance,
-  seed:315,fixture:'gen-test-wav/120bpm',audioSha256:createHash('sha256').update(await fs.readFile(wav)).digest('hex'),error:runError,browser:browser.version(),checks,pixelRecordings }, null, 2));
+  seed:315,fixture:'gen-test-wav/120bpm',audioSha256:createHash('sha256').update(await fs.readFile(wav)).digest('hex'),error:runError,failureState,errors,browser:browser.version(),checks,pixelRecordings }, null, 2));
 if (failed.length) {
   console.error(`\nExport smoke FAILED (${failed.length}/${checks.length}).`);
   process.exitCode = 1;

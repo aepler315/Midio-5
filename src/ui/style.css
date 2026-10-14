@@ -3082,7 +3082,7 @@ html, body {
 /* A centered integer image has its own hit rectangle; surrounding bars reject taps. */
 #stage.integerPixels {
   position: fixed; left: 0; top: 0;
-  width: 320px; height: 180px;
+  width: var(--pixel-grid-width); height: var(--pixel-grid-height);
   /* Resolved offsets, never 50% centering. Transforms preserve sub-CSS-pixel
      precision at fractional DPR; layout positions AND dimensions quantize
      to 1/64 CSS px. Scale the logical dimensions in the transform instead. */
@@ -3092,6 +3092,8 @@ html, body {
 }
 .displayRow { flex-wrap: wrap; }
 .displayRow select { min-width: 6em; }
+#rangeCaptionDetails { position: relative; }
+#rangeCaptionDetails p { position: absolute; right: 0; width: min(28em, 80vw); max-height: 60vh; overflow: auto; white-space: pre-line; padding: 12px; background: #111a25; color: #f2f0f8; border: 1px solid #647080; border-radius: 8px; }
 
 #displaySettingsDialog { color: inherit; background: #111a25; border: 1px solid #647080; border-radius: 12px; max-width: min(90vw, 680px); }
 #displaySettingsDialog::backdrop { background: #0009; }

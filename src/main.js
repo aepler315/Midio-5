@@ -38,7 +38,9 @@ import {
   openAudioUrl, UrlAudioError, fetchAudioAsFile, classifyUrl,
 } from './net/UrlAudioSource.js';
 import { RecalibrationOverlay } from './ui/RecalibrationOverlay.js';
-import { rangeCaptionFor, sceneCaptionFor, CAPTION_DELAY_MS } from './ui/RangeCaption.js';
+import { rangeCaptionFor, sceneCaptionFor, captionAt, CAPTION_DELAY_MS } from './ui/RangeCaption.js';
+import { setCaptionDetails } from './ui/PixelCaption.js';
+import { pixelRenderPolicy, pixelGrid } from './render/PixelRenderPolicy.js';
 import { realBiomeByName, ecoregionOfRange } from './world/RealBiomes.js';
 import { travelMs } from './world/BiomeSchedule.js';
 import { noteRangeShown } from './world/terrain/RangeHistory.js';
@@ -189,6 +191,7 @@ const progressEl = document.getElementById('progressText');
 const hudEl = document.getElementById('hud');
 const hudRightEl = document.getElementById('hudRight');
 const hudLeftEl = document.getElementById('hudLeft');
+const rangeCaptionDetailsEl = document.getElementById('rangeCaptionDetails');
 const completePanelEl = document.getElementById('completePanel');
 const completeSongNameEl = document.getElementById('completeSongName');
 const completeSeedEl = document.getElementById('completeSeed');
@@ -434,7 +437,7 @@ function displayStorage() { try { return localStorage; } catch { return null; } 
 let displayPrefs = readDisplayPrefs(displayStorage());
 writeDisplayPrefs(displayStorage(), displayPrefs);
 let presentation = resolvePresentation(displayPrefs);
-const displayControls = Object.fromEntries(['look', 'quality', 'palette', 'dither', 'scaling'].map(key => [key, document.getElementById(`display-${key}`)]));
+const displayControls = Object.fromEntries(['look', 'quality', 'palette', 'dither', 'ditherMode', 'pixelGrid', 'scaling'].map(key => [key, document.getElementById(`display-${key}`)]));
 const STAGE_FPS_KEY = 'smw:stageFps';
 let simTime = 0;
 let acc = 0;
@@ -519,12 +522,15 @@ const perfStartLevel = resolvePerfStartLevel(
 function syncDisplayControls() {
   for (const [key, control] of Object.entries(displayControls)) if (control) {
     control.value = String(displayPrefs[key]);
-    control.disabled = (key === 'palette' || key === 'dither') && displayPrefs.look !== 'palette'
-      || key === 'scaling' && displayPrefs.look === 'natural';
+    control.disabled = ['palette', 'dither', 'ditherMode'].includes(key) && displayPrefs.look !== 'palette'
+      || key === 'ditherMode' && (displayPrefs.palette === 'rgb332' || displayPrefs.dither === 0)
+      || ['scaling', 'pixelGrid'].includes(key) && displayPrefs.look === 'natural';
   }
   if (stageResEl) stageResEl.disabled = presentation.pixelated;
   const grid = document.getElementById('pixelGridHint');
-  if (grid) grid.hidden = !presentation.pixelated;
+  const selectedGrid = presentation.grid || pixelGrid(displayPrefs.pixelGrid);
+  if (grid) { grid.hidden = !presentation.pixelated; grid.textContent = `${selectedGrid.width} × ${selectedGrid.height} grid`; }
+  if (stageResEl) stageResEl.title = `Natural look resolution. Auto matches the visible stage and follows frame pressure. Pixel looks use ${selectedGrid.width}×${selectedGrid.height}.`;
 }
 
 function storedStagePreset() {
@@ -575,7 +581,9 @@ function fitPixelLayout() {
   if (integer) {
     const box = canvas.parentElement.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
-    const fit = fitPixelRect(320, 180, box.width * dpr, box.height * dpr, 'integer', { x: box.left * dpr, y: box.top * dpr });
+    const fit = fitPixelRect(p.grid.width, p.grid.height, box.width * dpr, box.height * dpr, 'integer', { x: box.left * dpr, y: box.top * dpr });
+    canvas.style.setProperty('--pixel-grid-width', `${p.grid.width}px`);
+    canvas.style.setProperty('--pixel-grid-height', `${p.grid.height}px`);
     canvas.style.setProperty('--pixel-width', `${fit.width / dpr}px`);
     canvas.style.setProperty('--pixel-height', `${fit.height / dpr}px`);
     canvas.style.setProperty('--pixel-scale', String(fit.scale / dpr));
@@ -620,8 +628,8 @@ function fitCanvas() {
   if (bulkExportSize) {
     const { w, h } = bulkExportSize;
     if (perfGovernor) {
-      perfGovernor.targetCanvasWidth = active.pixelated ? 320 : w;
-      perfGovernor.canvasWidth = active.pixelated ? 320 : w;
+      perfGovernor.targetCanvasWidth = active.pixelated ? active.grid.width : w;
+      perfGovernor.canvasWidth = active.pixelated ? active.grid.width : w;
     }
     resizeStageCanvas(canvas, w, h);
     canvas.classList.toggle('retro', active.pixelated);
@@ -646,7 +654,7 @@ function fitCanvas() {
   // nothing. A desktop displaying the stage at or above its preset size is
   // unaffected -- this only ever reduces.
   const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
-  const fit = retro ? { w: 320, h: 180 } : adaptive
+  const fit = retro ? { w: active.grid.width, h: active.grid.height } : adaptive
     ? autoStageSize(canvas.clientWidth, canvas.clientHeight, dpr, isCoarsePointer)
     : displayLimitedSize(dims.w, dims.h, canvas.clientWidth, canvas.clientHeight, dpr);
   const scale = !retro && perfGovernor ? perfGovernor.resolutionScale(fit.h, { adaptive }) : 1;
@@ -694,6 +702,12 @@ function randomizeSeed() {
       syncDisplayControls();
       perfGovernor?.forgetRecoveryHistory();
       fitCanvas();
+      if (paused && sim && renderer && !bulkExportArmed) {
+        try {
+          const frame = renderer.draw(sim, 1);
+          if (frame?.presented) songRecorder?.captureFrame(renderer.getCaptureSource());
+        } catch (err) { console.warn('[display presentation]', err); }
+      }
     });
   }
   syncDisplayControls();
@@ -1723,6 +1737,11 @@ function applyRangeCaptions(timelineData, exportMode) {
   if (!exportMode) {
     for (const r of shown) if (r?.id) noteRangeShown(r.id);
   }
+  syncCaptionDetails();
+}
+function syncCaptionDetails() {
+  const caption = sim?.biomes?.world?.kind === 'alpine' ? captionAt(sim.rangeCaptions || sim.rangeCaption, sim.timeMs)?.caption : null;
+  setCaptionDetails(rangeCaptionDetailsEl, caption || null);
 }
 
 function startTimeline(timelineData, extra = {}) {
@@ -3312,6 +3331,7 @@ function frame(tRaf) {
   try {
     const result = renderer.draw(sim, alpha);
     presented = !!result?.presented;
+    syncCaptionDetails();
     if (!presented) throw new Error(`Presentation failed: ${result?.reason || 'no completed frame'}`);
   } catch (err) {
     // One bad frame must not kill the whole run (canvas NaN colors used to
@@ -3503,15 +3523,16 @@ function titleFrame(tRaf) {
   // was constructed with, so one built for a 1920x1080 buffer draws almost
   // entirely off-frame after a switch to 320x180 -- and the control that
   // makes that switch lives on this very screen.
-  if (!titleBackdrop || titleBackdrop.width !== canvas.width || titleBackdrop.height !== canvas.height) {
-    titleBackdrop = new TitleBackdrop({ seed: 1, width: canvas.width, height: canvas.height });
-  }
   titlePresentation ??= new PixelPresentation({ canvas, presentation: effectivePresentation(), residency: sharedResidency() });
+  titlePresentation.setFrameContext({ worldKind: null });
   const source = titlePresentation.beginFrame();
   if (!source) { titleRafHandle = requestAnimationFrame(titleFrame); return; }
+  if (!titleBackdrop || titleBackdrop.width !== source.width || titleBackdrop.height !== source.height) {
+    titleBackdrop = new TitleBackdrop({ seed: 1, width: source.width, height: source.height });
+  }
   const ctx = source.getContext('2d');
   ctx.clearRect(0, 0, source.width, source.height);
-  titleBackdrop.draw(ctx, tRaf / 1000);
+  titleBackdrop.draw(ctx, tRaf / 1000, { pixelPolicy: pixelRenderPolicy({ ...effectivePresentation(), reducedMotion, reducedFlash }), reducedFlash });
   titlePresentation.finishFrame();
   // 8-bit intensive quantizes the title screen too. The song path runs this
   // from Renderer.draw(); doing it here as well means choosing the mode
@@ -3746,6 +3767,14 @@ function hudIdleTick(nowRafMs) {
     hudSleepAtMs = nowRafMs + HUD_FADE_MS;
     return;
   }
+  // Full names and credits need time to read; keyboard focus must keep
+  // the summary reachable even before the reader opens it.
+  if (rangeCaptionDetailsEl && !rangeCaptionDetailsEl.hidden
+    && (rangeCaptionDetailsEl.open || rangeCaptionDetailsEl.contains(document.activeElement))) {
+    wakeHud();
+    hudSleepAtMs = nowRafMs + HUD_FADE_MS;
+    return;
+  }
   if (hudAwake && nowRafMs >= hudSleepAtMs) {
     hudAwake = false;
     hudRightEl?.classList.add('hud-faded');
@@ -3754,6 +3783,9 @@ function hudIdleTick(nowRafMs) {
 }
 hudRightEl?.addEventListener('pointerdown', wakeHud);
 hudLeftEl?.addEventListener('pointerdown', wakeHud);
+hudRightEl?.addEventListener('focusin', wakeHud);
+hudLeftEl?.addEventListener('focusin', wakeHud);
+rangeCaptionDetailsEl?.addEventListener('toggle', wakeHud);
 
 // Mountain seekbar: click to seek; click a section to open its debug detail.
 // Anywhere else on the canvas -- not a button, not the seekbar -- resyncs

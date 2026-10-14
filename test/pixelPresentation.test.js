@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { fitPixelRect, PixelPresentation } from '../src/render/PixelPresentation.js';
 import { createPresentingRenderer } from '../src/render/PresentingRenderer.js';
 import { GraphicsResidency } from '../src/render/GraphicsResidency.js';
+import { pixelGrid } from '../src/render/PixelRenderPolicy.js';
 
 const pixel = { pixelated: true, grid: { width: 320, height: 180 }, paletteId: 'none', dither: 1, quality: 'auto', scaling: 'fit' };
 function surface(width = 800, height = 480) {
@@ -50,6 +51,36 @@ test('adapter forwards compositor state and draws at the working resolution', ()
   assert.equal(adapter.drawCount, 1); assert.equal(adapter.getCaptureSource().pixelated, true);
   adapter.dispose();
 });
+for (const backend of ['canvas', 'webgl']) test(`pixel context reaches ${backend} scene and Range before drawing`, () => {
+  const range = {}, scene = {};
+  const inner = backend === 'canvas' ? scene : { canvasRenderer: scene };
+  inner.rangePresentation = range;
+  inner.dispose = () => {};
+  inner.draw = () => {
+    assert.equal(scene.pixelPolicy?.active, true);
+    assert.equal(scene.pixelPolicy?.minGlyphHeight, 7);
+    assert.equal(range.pixelPolicy, scene.pixelPolicy);
+    assert.equal(range.pixelated, true);
+    assert.equal(scene.pixelPolicy.heatMaxOffset, 0);
+  };
+  const adapter = createPresentingRenderer({ canvas: surface(), presentation: pixel, rendererFactory: () => inner });
+  assert.equal(adapter.draw({ reducedMotion: true, biomes: { world: { kind: 'alpine' } } }, 0).presented, true);
+  adapter.dispose();
+});
+test('identical frame context preserves a completed capture and generation', () => {
+  const owner = new PixelPresentation({ canvas: surface(), presentation: pixel });
+  assert.equal(typeof owner.setFrameContext, 'function');
+  owner.setFrameContext({ worldKind: 'alpine' });
+  owner.beginFrame(); owner.finishFrame();
+  const capture = owner.getCaptureSource(), generation = owner.generation;
+  owner.setFrameContext({ worldKind: 'alpine' });
+  assert.equal(owner.generation, generation);
+  assert.equal(owner.getCaptureSource(), capture);
+  owner.setPresentation({ ...pixel, scaling: 'integer' });
+  assert.equal(owner.getCaptureSource(), null);
+  assert.ok(owner.generation > generation);
+  owner.dispose();
+});
 test('profile and song changes release bounded working resources', () => {
   const residency = new GraphicsResidency({ budgetBytes: 1000000 });
   const baseline = residency.entries.size;
@@ -69,6 +100,17 @@ test('allocation refusal never bypasses the residency budget', () => {
   assert.equal(residency.entries.size, 0);
   owner.dispose();
 });
+test('changing to a grid-sized output releases its obsolete working buffer', () => {
+  const canvas = surface(), residency = new GraphicsResidency();
+  const owner = new PixelPresentation({ canvas, presentation: pixel, residency });
+  const working = owner.beginFrame(); owner.finishFrame();
+  canvas.width = 320; canvas.height = 180;
+  assert.equal(owner.beginFrame(), canvas);
+  assert.equal(residency.usedBytes, 0);
+  assert.equal(working.width, 0);
+  assert.equal(owner.finishFrame().presented, true);
+  owner.dispose();
+});
 test('persistent readback failures retry only after a presentation generation changes', () => {
   const canvas = surface(320, 180);
   let attempts = 0;
@@ -81,6 +123,134 @@ test('persistent readback failures retry only after a presentation generation ch
   owner.beginFrame(); owner.finishFrame();
   assert.equal(attempts, 2);
   owner.dispose();
+});
+test('world palette context resolves before drawing and changes only on an effective palette change', () => {
+  const owner = new PixelPresentation({ canvas: surface(), presentation: { ...pixel, paletteId: 'world' } });
+  owner.setFrameContext({ worldKind: 'city' });
+  owner.beginFrame(); owner.finishFrame();
+  assert.equal(owner.diagnostics.effectivePalette, 'chroma32');
+  assert.equal(owner.diagnostics.effectiveLook, 'palette');
+  const capture = owner.getCaptureSource(), compiled = owner.compiledPalette, generation = owner.generation;
+  owner.setFrameContext({ worldKind: 'custom' });
+  assert.equal(owner.generation, generation);
+  assert.equal(owner.getCaptureSource(), capture);
+  assert.equal(owner.compiledPalette, compiled);
+  owner.setFrameContext({ worldKind: 'alpine' });
+  assert.ok(owner.generation > generation);
+  assert.equal(owner.getCaptureSource(), null);
+  owner.beginFrame(); owner.finishFrame();
+  assert.equal(owner.getCaptureSource().paletteId, 'range32');
+  assert.equal(owner.diagnostics.effectivePalette, 'range32');
+  owner.dispose();
+});
+test('same effective world palette keeps taint backoff and Natural/Pixel compile no palette', () => {
+  const canvas = surface(320, 180); let attempts = 0;
+  canvas.getContext().getImageData = () => { attempts++; throw Object.assign(Error('tainted'), { name: 'SecurityError' }); };
+  const owner = new PixelPresentation({ canvas, presentation: { ...pixel, paletteId: 'world' } });
+  owner.setFrameContext({ worldKind: 'city' }); owner.beginFrame(); owner.finishFrame();
+  for (const worldKind of ['city', 'airless', 'custom', null]) { owner.setFrameContext({ worldKind }); owner.beginFrame(); owner.finishFrame(); }
+  assert.equal(attempts, 1);
+  owner.setFrameContext({ worldKind: 'alpine' }); owner.beginFrame(); owner.finishFrame();
+  assert.equal(attempts, 2);
+  owner.setPresentation(pixel); assert.equal(owner.compiledPalette, null);
+  owner.setPresentation({ ...pixel, pixelated: false, paletteId: 'world' }); assert.equal(owner.compiledPalette, null);
+  owner.dispose();
+});
+test('mask admission denial falls back to a valid Ordered palette frame once per generation', () => {
+  const residency = new GraphicsResidency({ budgetBytes: 1 });
+  const canvas = surface(320, 180), profile = { ...pixel, paletteId: 'chroma32', ditherMode: 'selective', dither: .35 };
+  const owner = new PixelPresentation({ canvas, presentation: profile, residency });
+  for (let i = 0; i < 5; i++) { owner.beginFrame(); assert.equal(owner.finishFrame().presented, true); }
+  assert.equal(residency.denials, 1);
+  assert.equal(owner.diagnostics.effectiveLook, 'palette');
+  assert.equal(owner.diagnostics.effectiveDitherMode, 'ordered');
+  assert.equal(owner.diagnostics.ditherFallbackReason, 'allocation-denied');
+  assert.ok(owner.getCaptureSource());
+  residency.budgetBytes = 100000;
+  owner.setFrameContext({ worldKind: 'city' }); owner.beginFrame(); owner.finishFrame();
+  assert.equal(owner.diagnostics.effectiveDitherMode, 'ordered', 'no retry without a new generation');
+  owner.setPresentation({ ...profile, dither: 1 }); owner.beginFrame(); owner.finishFrame();
+  assert.equal(owner.diagnostics.effectiveDitherMode, 'selective');
+  assert.equal(owner.ditherWeights.length, 57600);
+  assert.equal(residency.usedBytes, 57600);
+  owner.dispose(); assert.equal(residency.usedBytes, 0); assert.equal(owner.getCaptureSource(), null);
+});
+test('mask ownership is reused, cleaned on Off/Pixel/Natural, and excluded for RGB332', () => {
+  const residency = new GraphicsResidency({ budgetBytes: 1000000 });
+  const owner = new PixelPresentation({ canvas: surface(), presentation: { ...pixel, paletteId: 'range32', ditherMode: 'selective' }, residency });
+  owner.beginFrame(); owner.finishFrame();
+  const mask = owner.ditherWeights; assert.ok(mask instanceof Uint8Array);
+  owner.beginFrame(); owner.finishFrame(); assert.equal(owner.ditherWeights, mask);
+  for (const profile of [
+    { ...pixel, paletteId: 'range32', ditherMode: 'selective', dither: 0 },
+    { ...pixel, paletteId: 'rgb332', ditherMode: 'selective' }, pixel, { ...pixel, pixelated: false },
+  ]) {
+    owner.setPresentation(profile); owner.beginFrame(); owner.finishFrame();
+    assert.equal(owner.ditherWeights, null);
+  }
+  owner.dispose(); assert.equal(residency.usedBytes, 0);
+  assert.equal(owner.beginFrame(), null); assert.equal(owner.finishFrame().presented, false);
+});
+test('failed mask commit releases its reservation and does not retry each frame', () => {
+  const residency = new GraphicsResidency({ budgetBytes: 1000000 });
+  let attempts = 0;
+  const commit = residency.commit.bind(residency);
+  residency.commit = (reservation, resource, dispose) => {
+    if (resource instanceof Uint8Array) { attempts++; return false; }
+    return commit(reservation, resource, dispose);
+  };
+  const owner = new PixelPresentation({ canvas: surface(320, 180), presentation: { ...pixel, paletteId: 'range32', ditherMode: 'selective' }, residency });
+  for (let i = 0; i < 3; i++) { owner.beginFrame(); assert.equal(owner.finishFrame().presented, true); }
+  assert.equal(attempts, 1); assert.equal(residency.usedBytes, 0);
+  assert.equal(owner.diagnostics.ditherFallbackReason, 'reservation-commit');
+  owner.dispose();
+});
+for (const phase of ['before-first-frame', 'pending-frame', 'completed-paused-frame']) test(`grid changes invalidate capture and release all old dimensions during ${phase}`, () => {
+  const residency = new GraphicsResidency({ budgetBytes: 4000000 });
+  const profile = { ...pixel, grid: pixelGrid(), paletteId: 'chroma32', ditherMode: 'selective' };
+  const owner = new PixelPresentation({ canvas: surface(1280, 720), presentation: profile, residency });
+  let old;
+  if (phase !== 'before-first-frame') { old = owner.beginFrame(); if (phase === 'completed-paused-frame') owner.finishFrame(); }
+  const generation = owner.generation;
+  owner.setPresentation({ ...profile, grid: pixelGrid('detailed') });
+  assert.ok(owner.generation > generation);
+  assert.equal(owner.getCaptureSource(), null);
+  assert.equal(owner.finishFrame().presented, false);
+  assert.equal(residency.usedBytes, 0, 'working surface and mask retire together');
+  if (old) assert.equal(old.width, 0);
+  const source = owner.beginFrame();
+  assert.deepEqual([source.width, source.height], [640, 360]);
+  assert.equal(owner.finishFrame().presented, true);
+  assert.equal(owner.getCaptureSource().grid.id, 'detailed');
+  assert.equal(owner.diagnostics.paletteStatus.pixels, 230400);
+  assert.equal(owner.ditherWeights.length, 230400);
+  assert.equal(residency.usedBytes, 230400 * 5);
+  owner.setPresentation(profile); assert.equal(owner.getCaptureSource(), null);
+  assert.equal(residency.usedBytes, 0);
+  owner.beginFrame(); owner.finishFrame();
+  assert.equal(owner.getCaptureSource().width, 320);
+  owner.dispose(); assert.equal(residency.usedBytes, 0);
+});
+test('direct-source optimization requires the selected grid and retires obsolete working storage', () => {
+  const canvas = surface(320, 180), residency = new GraphicsResidency();
+  const owner = new PixelPresentation({ canvas, presentation: { ...pixel, grid: pixelGrid('detailed') }, residency });
+  const source = owner.beginFrame();
+  assert.notEqual(source, canvas); assert.equal(source.width, 640);
+  owner.finishFrame();
+  canvas.width = 640; canvas.height = 360;
+  assert.equal(owner.getCaptureSource(), null);
+  assert.equal(owner.beginFrame(), canvas);
+  assert.equal(residency.usedBytes, 0); assert.equal(source.width, 0);
+  assert.equal(owner.finishFrame().presented, true);
+  owner.dispose();
+});
+test('disposal diagnostics discard readiness and owned scratch charges', () => {
+  const owner = new PixelPresentation({ canvas: surface(), presentation: { ...pixel, paletteId: 'range32', ditherMode: 'selective' } });
+  owner.beginFrame(); owner.finishFrame();
+  assert.ok(owner.diagnostics.ownedPixelScratchBytes > 0);
+  owner.dispose();
+  assert.equal(owner.diagnostics.ownedPixelScratchBytes, 0);
+  assert.equal(owner.diagnostics.frame.presented, false);
 });
 
 for (const failure of ['denied', 'output-context', 'working-context', 'creation', 'commit']) {
