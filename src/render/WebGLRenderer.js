@@ -38,7 +38,7 @@ out vec4 outColor;
 void main() {
   vec2 c = v_uv - 0.5;
   float r = length(c);
-  float vig = smoothstep(0.95, 0.25, r);
+  float vig = 1.0 - smoothstep(0.25, 0.95, r);
   float pulse = 0.55 + 0.45 * sin(u_time * 2.4 + r * 6.0);
   float a = (0.04 + 0.12 * u_energy) * vig * pulse;
   // Soft hue wash — additive feel via low alpha over the canvas below.

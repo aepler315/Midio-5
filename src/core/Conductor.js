@@ -20,11 +20,11 @@ export class Conductor {
     this.aheadRegs = [];
   }
 
-  load({ timeline, barGrid, durationMs, bpm, beatPeriodMs, confidence, freeTime, firstBarMs, localTempo }) {
+  load({ timeline, barGrid, durationMs, bpm, beatPeriodMs, confidence, freeTime, firstBarMs, localTempo, phaseConfidence, downbeatConfidence, meterConfidence }) {
     this.timeline = sortNoteEvents([...timeline]);
     this.barGrid = barGrid || [];
     this.durationMs = durationMs || 0;
-    this.beatMetadata = { bpm, beatPeriodMs, confidence, freeTime, firstBarMs, localTempo: localTempo || [],
+    this.beatMetadata = { bpm, beatPeriodMs, confidence, phaseConfidence, downbeatConfidence, meterConfidence, freeTime, firstBarMs, localTempo: localTempo || [],
       barGrid: this.barGrid, authored: this.timeline.some(e => e.src === 'midi') };
     this.cursor = 0;
     this.barCursor = 0;

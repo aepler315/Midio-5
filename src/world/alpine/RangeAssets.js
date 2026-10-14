@@ -109,6 +109,34 @@ export function terrainCpuBytes(manifest) {
   return manifest.payload.byteLength + manifest.payload.decodedByteLength + samples * (4 + 1 + 1);
 }
 
+// Acquisition owns the hold before its Promise can yield to a consumer.
+// Named GPU holders become evictable only once their complete view can retire.
+function retainTerrain(prepared, residency, owner) {
+  if (!residency || !owner) return prepared;
+  prepared.owners ||= new Set();
+  prepared.reservation ||= { key: prepared.key, id: residency.entries.get(prepared.key)?.id };
+  const lease = residency.retain(prepared.key, owner.holderKey);
+  if (!lease) throw new RangeAssetError('stale', 'Terrain owner retired during acquisition');
+  prepared.owners.add(owner);
+  owner.lease = lease;
+  owner.retired = false;
+  owner.release = () => {
+    if (!prepared.owners.delete(owner)) return;
+    lease();
+    owner.lease = null;
+    if (!prepared.owners.size) residency.releaseReservation(prepared.reservation);
+  };
+  return prepared;
+}
+
+function retireTerrain(prepared) {
+  for (const owner of [...(prepared.owners || [])]) {
+    owner.retired = true;
+    owner.release();
+    owner.onRetire?.();
+  }
+}
+
 /**
  * Prepare one view's terrain under a residency ledger and a generation.
  *   view       SceneView (catalog entry)
@@ -120,13 +148,14 @@ export function terrainCpuBytes(manifest) {
  * never published into a newer song or world.
  */
 export async function prepareTerrainAssets(view, {
-  baseUrl, residency, generation = 0, signal = null, isCurrent = () => true, fetchImpl,
+  baseUrl, residency, generation = 0, signal = null, isCurrent = () => true, fetchImpl, owner = null,
 } = {}) {
   const key = `range:terrain-cpu:${view.id}`;
+  const stale = () => signal?.aborted || residency?.cancelled.has(generation) || !isCurrent(generation);
+  if (stale()) throw new RangeAssetError('stale', `stale generation ${generation} for ${view.id}`);
   const live = residency?.get(key);
-  if (live) return live;
+  if (live) return retainTerrain(live, residency, owner);
   const manifestUrl = new URL(view.terrainManifestUrl, baseUrl).href;
-  const stale = () => signal?.aborted || !isCurrent(generation);
   const manifestBytes = await fetchBytes(manifestUrl, { signal, fetchImpl });
   if (stale()) throw new RangeAssetError('stale', `stale generation ${generation} for ${view.id}`);
   if (view.terrainManifestSha256) {
@@ -140,7 +169,9 @@ export async function prepareTerrainAssets(view, {
   if (!shape.ok) throw new RangeAssetError('manifest', `manifest rejected: ${shape.errors.slice(0, 3).join('; ')}`);
   if (manifest.viewId !== view.id) throw new RangeAssetError('manifest', `manifest is for ${manifest.viewId}, not ${view.id}`);
   const reservation = residency
-    ? residency.reserve({ key, bytes: terrainCpuBytes(manifest), owner: 'range-terrain-cpu', generation })
+    // A scene owner releases its exact charge after executing consumers have
+    // stopped. Canceling a song cannot erase their still-owned shared lanes.
+    ? residency.reserve({ key, bytes: terrainCpuBytes(manifest), owner: 'range-terrain-cpu', generation: owner ? 0 : generation })
     : null;
   if (residency && !reservation) throw new RangeAssetError('budget', `no room for ${view.id} terrain`);
   try {
@@ -150,17 +181,17 @@ export async function prepareTerrainAssets(view, {
         ? new Response(manifestBytes) : (fetchImpl || globalThis.fetch)(url, init)),
     });
     if (stale()) throw new RangeAssetError('stale', `stale generation ${generation} for ${view.id}`);
-    const prepared = { viewId: view.id, generation, key, ...pkg };
-    if (reservation && !residency.commit(reservation, prepared, null)) {
+    const prepared = { viewId: view.id, generation, key, reservation, ...pkg };
+    if (reservation && !residency.commit(reservation, prepared, retireTerrain)) {
       throw new RangeAssetError('stale', `generation ${generation} cancelled during ${view.id}`);
     }
     if (view.tourManifestUrl && reservation) {
       const liveBytes = [...pkg.data.tiles.values()].reduce((n, t) => n + t.heightsM.byteLength + t.flowBytes.byteLength + (t.validMask?.byteLength || 0), 0);
       residency.shrink(key, liveBytes);
     }
-    return prepared;
+    return retainTerrain(prepared, residency, owner);
   } catch (err) {
-    if (reservation) residency.release(key);
+    if (reservation) residency.releaseReservation(reservation);
     throw err instanceof RangeAssetError ? err : new RangeAssetError('decode', err?.message || String(err));
   }
 }

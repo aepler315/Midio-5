@@ -1,6 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderWorldFrame } from '../tools/world-frame.mjs';
+import { renderWorldFrame, worldAnalysisReady } from '../tools/world-frame.mjs';
+import { EnergyCurves } from '../src/audio/EnergyCurves.js';
+import { adoptFullAnalysis } from '../src/audio/OpeningAnalysis.js';
+
+test('whole-song captures wait for full analysis and its live scene adoption', () => {
+  const data = { opening: { provisional: true }, energyCurves: new EnergyCurves(15000), durationMs: 32000 };
+  const openingSim = { analysisOpening: data.opening, energyCurves: data.energyCurves, biomes: { energyCurves: data.energyCurves } };
+  globalThis.window = { __SMW: { sim: openingSim } };
+  try {
+    assert.equal(worldAnalysisReady({ throughMs: 27000 }), false, 'later passages would still clamp to the opening tail');
+    // FFT framing rounds the analyzed endpoint down from the media duration.
+    const full = { durationMs: 31985, energyCurves: new EnergyCurves(31985) };
+    adoptFullAnalysis(data, full);
+    assert.equal(worldAnalysisReady({ throughMs: 27000 }), false, 'data adoption alone does not replace the captured scene');
+    const fullSim = { analysisOpening: data.opening, energyCurves: data.energyCurves, biomes: { energyCurves: data.energyCurves } };
+    window.__SMW.sim = fullSim;
+    assert.equal(worldAnalysisReady({ throughMs: 27000 }), true);
+    fullSim.biomes.energyCurves = openingSim.energyCurves;
+    assert.equal(worldAnalysisReady({ throughMs: 27000 }), false, 'the manager must sample the same admitted analysis');
+  } finally { delete globalThis.window; }
+});
 
 test('controlled capture seeks before reading the replacement scene and rendering', () => {
   const calls = [];

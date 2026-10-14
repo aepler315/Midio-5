@@ -360,7 +360,7 @@ test('SynthRouter.stopAll forwards to the SF2 engine when one is set', () => {
   router.setSf2Engine(sf2Engine);
   router.stopAll();
   assert.equal(sf2Engine.stopAllCalls, 1);
-  assert.equal(fallback.stopAllCalls, 0, 'the fallback has no persistent voice list to stop');
+  assert.equal(fallback.stopAllCalls, 1, 'release fallback voices even when SF2 is current');
 });
 
 test('SynthRouter.stopAll is a no-op (never throws) before an SF2 engine is set', () => {

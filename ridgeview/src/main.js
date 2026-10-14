@@ -1,6 +1,7 @@
 // Ridgeview: jump between mountain ranges and look at their crests from
 // viewpoints calculated to show them well.
 import { Engine } from './engine/Engine.js';
+import { resolveQuality } from './engine/TerrainTiles.js';
 import { Controls } from './scene/Controls.js';
 import { Flight } from './scene/Flight.js';
 import { LIGHTS, WEATHERS, STYLES, OVERLAYS } from './scene/Looks.js';
@@ -19,8 +20,9 @@ if (!document.createElement('canvas').getContext('webgl2')) {
   throw new Error('WebGL2 unavailable');
 }
 const coarse = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600;
-let quality = params.get('quality') || store.get('rv-quality') || (coarse ? 'medium' : 'high');
-const userPickedQuality = params.has('quality') || !!store.get('rv-quality');
+const storedQuality = store.get('rv-quality');
+let quality = resolveQuality(params.has('quality') ? params.get('quality') : storedQuality ?? (coarse ? 'medium' : 'high'));
+const userPickedQuality = params.has('quality') || storedQuality !== null;
 const engine = new Engine(canvas, { proxy: params.get('proxy') === '1', quality, preserve: params.has('test') });
 
 const [data, peakData] = await Promise.all([
@@ -222,6 +224,7 @@ function cycle(group, list, cur) {
 function setLabels(on) { state.labels = on; labels.setEnabled(on); ui.setLabels(on); persist(); }
 
 function setQuality(q, byUser) {
+  q = resolveQuality(q);
   quality = q;
   engine.setQuality(q);
   ui.setQuality(q);

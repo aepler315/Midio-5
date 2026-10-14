@@ -22,7 +22,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { renderWorldFrame } from './world-frame.mjs';
+import { renderWorldFrame, worldAnalysisReady } from './world-frame.mjs';
 import { withAllWorlds } from './lib/allWorlds.mjs';
 import { worldMotionAudit } from './lib/world-motion-audit.mjs';
 
@@ -284,6 +284,15 @@ try {
       });
       assert.equal(liveState.kind, kind);
       assert.ok(Number.isFinite(liveState.rhythmMs), name + ' receives detected rhythm during live playback');
+      // This fixture exceeds the opening-analysis threshold. Do not compare
+      // later passages against its clamped 15-second tail or mix admissions.
+      await page.waitForFunction(worldAnalysisReady, { throughMs: 27000 }, { timeout: 180000 });
+      const analysisState = await page.evaluate(() => {
+        const { sim } = window.__SMW;
+        const curves = sim.energyCurves;
+        return { opening: sim.analysisOpening, frames: curves.n, rateHz: curves.rateHz,
+          spanMs: (curves.n - 1) * 1000 / curves.rateHz };
+      });
       // Pause after real playback, then verify an actual backward seek in
       // one page task. A wall-clock wait for 4.5–12s could miss that entire
       // interval on a loaded software renderer and fail after song end.
@@ -334,7 +343,11 @@ try {
           const pixels = ctx.getImageData(0, 0, 64, 36).data;
           const colors = new Set();
           for (let i = 0; i < pixels.length; i += 4) colors.add(pixels.slice(i, i + 3).join(','));
-          return { timeMs: mgr.tSec * 1000, music, rhythmMs: mgr.worldRhythm?.tMs, colors: colors.size };
+          return { timeMs: mgr.tSec * 1000, music, rhythmMs: mgr.worldRhythm?.tMs, colors: colors.size,
+            curves: { manager: !!mgr.energyCurves, simulation: !!sim.energyCurves,
+              managerFrames: mgr.energyCurves?.n, simulationFrames: sim.energyCurves?.n,
+              opening: sim.analysisOpening,
+              spanMs: (sim.energyCurves.n - 1) * 1000 / sim.energyCurves.rateHz } };
         });
         assert.ok(sample.colors > 16, name + ' renders a composed ' + label + ' scene');
         assert.ok(sample.rhythmMs == null || Number.isFinite(sample.rhythmMs), name + ' rhythm is absent or finite after destination rebuild');
@@ -342,7 +355,9 @@ try {
         await saveStage(page, path.join(out, `${kind}-${label}.png`));
         samples.push({ label, ...configuration, ...sample });
       }
-      assert.ok(samples[1].music.energy > samples[0].music.energy, name + ' recognizes the louder passage');
+      report.currentWorld = { name, kind, samples };
+      assert.ok(samples[1].music.energy > samples[0].music.energy,
+        `${name} recognizes the louder passage (quiet=${samples[0].music.energy}, energetic=${samples[1].music.energy})`);
 
       // The per-pass audit, on the energetic passage -- the busiest frame,
       // and the one where every optional layer is in play.
@@ -404,7 +419,8 @@ try {
         }
       }
             assert.deepEqual(errors, [], name + ' has no browser errors');
-      report.worlds.push({ name, kind, liveState, seekTimes, samples, auditConfiguration, paint, degradedConfiguration, degradedPaint, motion, reducedMotionSamples, errors });
+      report.worlds.push({ name, kind, liveState, analysisState, seekTimes, samples, auditConfiguration, paint, degradedConfiguration, degradedPaint, motion, reducedMotionSamples, errors });
+      delete report.currentWorld;
       const painted = paint
         ? Object.entries(paint).filter(([, s]) => s.paintedPx > 0).map(([k]) => k).join(', ')
         : 'pixel renderer';

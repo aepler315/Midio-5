@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MusicLibrary } from '../src/library/MusicLibrary.js';
+import { listTracks } from '../src/library/LibraryDB.js';
 import { fakeIdb } from './helpers/fakeLibraryIdb.js';
 
 function fakeFile(name, { lastModified = 1 } = {}) {
@@ -470,4 +471,79 @@ test('a webkitdirectory row is playable the moment it appears, not when the scan
   });
   await lib.adoptFileList(files);
   assert.equal(playableMidScan, true);
+});
+
+test('playing through a stale row increments the stored count and reconciles the current row', async () => {
+  const scope = scopeWith(fakeDirHandle('Music', { 'a.mp3': fakeFile('a.mp3') }));
+  const lib = new MusicLibrary({ scope });
+  await lib.pickFolder();
+  const stale = { ...lib.tracks[0] };
+  await lib.notePlayed(lib.tracks[0], 180);
+  assert.equal(await lib.notePlayed(stale, 181), true);
+  assert.equal(stale.playCount, 2);
+  assert.equal(lib.tracks[0].playCount, 2);
+  assert.equal(lib.tracks[0].durationSec, 181);
+  assert.equal((await listTracks(lib.root.id, scope))[0].playCount, 2);
+});
+
+test('a failed play save keeps the session edit and marks it unsaved', async () => {
+  const scope = fakeIdb({ rejectPut: (row, store) => store === 'tracks' && row.playCount > 0 });
+  const lib = new MusicLibrary({ scope });
+  await lib.adoptFileList([Object.assign(fakeFile('a.mp3'), { webkitRelativePath: 'Music/a.mp3' })]);
+  const target = lib.tracks[0];
+  assert.equal(await lib.notePlayed(target, 180), false);
+  assert.equal(target.playCount, 1);
+  assert.equal(target.durationSec, 180);
+  assert.equal(target.unsaved, true);
+  assert.equal((await listTracks(lib.root.id, scope))[0].playCount, 0);
+});
+
+test('failed tag saves stay marked after a different field commits successfully', async () => {
+  let refuseTags = true;
+  const scope = fakeIdb({ rejectPut: (row, store) => store === 'tracks' && refuseTags && row.tagSource === 'auto' });
+  const lib = new MusicLibrary({ scope, fetchFn: async () => ({
+    ok: true,
+    json: async () => ({ recordings: [{ score: 98, title: 'Xtal', 'artist-credit': [{ name: 'Aphex Twin' }], releases: [{ title: 'Fetched album' }] }] }),
+  }) });
+  await lib.adoptFileList([Object.assign(fakeFile('Aphex Twin - Xtal.mp3'), { webkitRelativePath: 'Music/Aphex Twin - Xtal.mp3' })]);
+  assert.equal(await lib.autoTag(), 1);
+  const target = lib.tracks[0];
+  assert.equal(target.album, 'Fetched album');
+  assert.equal(target.unsaved, true);
+  assert.equal((await listTracks(lib.root.id, scope))[0].tagSource, 'filename');
+  refuseTags = false;
+  assert.equal(await lib.notePlayed(target, 180), true);
+  assert.equal(target.unsaved, true, 'committing a play must not claim the failed tags were saved');
+  assert.equal((await listTracks(lib.root.id, scope))[0].tagSource, 'filename');
+});
+
+test('a failed rescan carries session history forward and marks the displayed rows unsaved', async () => {
+  let refuseScan = false;
+  const scope = fakeIdb({ rejectPut: (row, store) => store === 'tracks' && refuseScan });
+  const lib = new MusicLibrary({ scope });
+  lib.root = { id: 'root:music', name: 'Music' };
+  lib.handle = fakeDirHandle('Music', { 'a.mp3': fakeFile('a.mp3') });
+  await lib.rescan();
+  await lib.notePlayed(lib.tracks[0], 180);
+  refuseScan = true;
+  await lib.rescan();
+  assert.equal(lib.tracks[0].playCount, 1);
+  assert.equal(lib.tracks[0].durationSec, 180);
+  assert.equal(lib.tracks[0].unsaved, true);
+  assert.equal((await listTracks(lib.root.id, scope))[0].playCount, 1);
+});
+
+test('storage-free scan, tag and play edits are explicitly session-only', async () => {
+  const lib = new MusicLibrary({ scope: {}, fetchFn: async () => ({
+    ok: true,
+    json: async () => ({ recordings: [{ score: 98, title: 'Xtal', 'artist-credit': [{ name: 'Aphex Twin' }] }] }),
+  }) });
+  await lib.adoptFileList([Object.assign(fakeFile('Aphex Twin - Xtal.mp3'), { webkitRelativePath: 'Music/Aphex Twin - Xtal.mp3' })]);
+  assert.equal(lib.tracks[0].unsaved, true);
+  await lib.autoTag();
+  assert.equal(lib.tracks[0].tagSource, 'auto');
+  assert.equal(lib.tracks[0].unsaved, true);
+  assert.equal(await lib.notePlayed(lib.tracks[0], 180), false);
+  assert.equal(lib.tracks[0].playCount, 1);
+  assert.equal(lib.tracks[0].unsaved, true);
 });

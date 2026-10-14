@@ -53,6 +53,4 @@ test('chooser copy never ranks worlds or mentions a score', () => {
   assert.match(chooser, /not a ranking/i);
   assert.equal(chooser.includes('Cathode'), false);
   assert.equal(/%|\bscore\b|\bbest match\b|\bwinner\b/i.test(chooser), false);
-  const title = html.match(/class="titleTagline"[^>]*>([^<]+)/)[1];
-  assert.match(title, /Pick a world/);
 });

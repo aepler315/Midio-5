@@ -53,7 +53,7 @@ test('with no patches set, noteOn plays the original plain tone (single oscillat
   synth.noteOn(note({}));
   assert.equal(calls.oscillators, 1);
   assert.equal(calls.filters, 0);
-  assert.equal(calls.gains, 1);
+  assert.equal(calls.gains, 2, 'authored envelope plus independent teardown release');
 });
 
 test('setPatches(null/empty) is a no-op: still plays the plain tone', () => {

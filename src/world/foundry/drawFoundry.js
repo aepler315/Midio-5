@@ -28,15 +28,17 @@ export function drawFoundryWorld(mgr, frame) {
   // constellations and meteors belong to open-air worlds.
 
   // Celestial body — often veiled behind smoke, small in the hot palettes.
-  const moonAlt = Math.max(dn.moonAlt, 0.30);
-  const celestialYFrac = celestialYFracFor(moonAlt);
-  const celestialXFrac = celestialXFracFor(dn.moonAz01 ?? 0.60);
   const sunUp = (dn.sunAlt ?? 0) > 0.01;
+  // Keep the authored night moon floor; a rising sun uses its real altitude.
+  const activeAlt = sunUp ? dn.sunAlt : Math.max(dn.moonAlt, 0.30);
+  const celestialYFrac = celestialYFracFor(activeAlt);
+  const celestialXFrac = celestialXFracFor((sunUp ? dn.sunAz01 : dn.moonAz01) ?? 0.60);
+  const visibility = horizonFade(activeAlt) * 0.5;
   if (sunUp) {
-    mgr._drawCelestial?.(ctx, canvas, A, B, t, celestialYFrac, horizonFade(moonAlt) * 0.5, celestialXFrac);
+    mgr._drawCelestial?.(ctx, canvas, A, B, t, celestialYFrac, visibility, celestialXFrac);
   } else {
     mgr._drawMoon(
-      ctx, canvas, celestialYFrac, horizonFade(moonAlt) * 0.5,
+      ctx, canvas, celestialYFrac, visibility,
       0, celestialXFrac,
       0.5, 1.0, mgr._moonPhase01?.() ?? 0.45,
     );
@@ -136,7 +138,7 @@ function drawMills(ctx, canvas, worldX, mgr, music, heat, pour, operation) {
     const stroke = machineStroke({
       accent: music.accent, group: music.group, operation, machine: mill,
     });
-    const drop = mgr.reducedFlash ? 0 : stroke * 16;
+    const drop = mgr.reducedFlash || mgr.reducedMotion ? 0 : stroke * 16;
     ctx.globalAlpha = capFlashAlpha(0.18 + 0.55 * awake, mgr.reducedFlash);
     ctx.fillStyle = mill === operation ? '#c06028' : '#6a4030';
     ctx.fillRect(x - 7, gy - 36, 14, 36);
@@ -163,7 +165,7 @@ export function drawMachinery(mgr, frame, music) {
   for (let machine = 0; machine < 3; machine++) {
     const x = w * (0.22 + machine * 0.29), half = w * 0.075, top = floor - h * (0.31 + machine % 2 * 0.05);
     const stroke = machineStroke({ accent: music.accent, group: music.group, operation, machine });
-    const drop = mgr.reducedFlash ? 0 : stroke * h * 0.035;
+    const drop = mgr.reducedFlash || mgr.reducedMotion ? 0 : stroke * h * 0.035;
     ctx.fillStyle = A.silhouette;
     ctx.beginPath(); ctx.rect(x - half, top, half * 2, 15);
     ctx.rect(x - half, top, 13, floor - top); ctx.rect(x + half - 13, top, 13, floor - top);

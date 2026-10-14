@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Renderer } from '../src/render/Renderer.js';
+import { resolveLandscapePresentation } from '../src/world/LandscapePresentation.js';
 
 // Composite operations that clear the destination OUTSIDE the region being
 // drawn. In a loop that blits many small cells onto one canvas, any of these
@@ -38,6 +39,7 @@ function makeSim() {
     fire: null,
     midio: { groundY: 625 },
     reducedFlash: false,
+    presentation: { performers: true },
   };
 }
 
@@ -56,6 +58,20 @@ test('heat distortion actually blits the frame back through its warp grid', () =
   const { blitOps } = runPass();
   assert.ok(blitOps.length > 10, `expected a grid of blits, got ${blitOps.length}`);
 });
+
+for (const kind of ['city', 'foundry', 'strip']) {
+  test(`WP12 ${kind} landscape drop heat has no invisible performer origin, ambient fire remains`, () => {
+    const sim = { ...makeSim(), presentation: resolveLandscapePresentation({ kind }),
+      biomes: { world: { kind }, currentFxAlpha: () => 0 } };
+    const blits = [], ctx = makeCtx(blits), self = { _heatCanvas: makeHeatCanvas() };
+    const canvas = { width: 1280, height: 720 };
+    Renderer.prototype._drawHeatDistortion.call(self, ctx, canvas, sim, { midioDrawX: 300 }, canvas);
+    assert.equal(blits.length, 0, 'retired actor does not own landscape heat');
+    sim.fire = { active: true, intensity01: 1 };
+    Renderer.prototype._drawHeatDistortion.call(self, ctx, canvas, sim, { midioDrawX: 300 }, canvas);
+    assert.ok(blits.length > 10, 'physical ambient heat stays visible');
+  });
+}
 
 test('heat distortion never blits cells under a destructive composite op', () => {
   const { blitOps } = runPass();

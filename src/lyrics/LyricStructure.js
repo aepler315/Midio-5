@@ -120,7 +120,17 @@ export function toBlocks(lines, { synced = false } = {}) {
   if (!Array.isArray(lines) || lines.length === 0) return [];
 
   if (synced) {
-    const sorted = [...lines].sort((a, b) => a.tMs - b.tMs);
+    // Alternate producers (including cached records) need the same admission
+    // policy as LRC. Keep distinct simultaneous voices, dedup exact pairs.
+    const seen = new Set();
+    const sorted = lines.filter((line) => {
+      if (!Number.isFinite(line?.tMs) || line.tMs < 0) return false;
+      const key = JSON.stringify([line.tMs, line.text]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).sort((a, b) => a.tMs - b.tMs);
+    if (!sorted.length) return [];
     const gaps = [];
     for (let i = 1; i < sorted.length; i++) gaps.push(sorted[i].tMs - sorted[i - 1].tMs);
     const threshold = Math.max(BLOCK_GAP_FLOOR_MS, BLOCK_GAP_MEDIAN_MUL * median(gaps.filter((g) => g > 0)));
@@ -227,6 +237,32 @@ const KIND_CONFIDENCE = {
   explicit: 0.9, repeatChorus: 0.55, positionBridge: 0.35, defaultVerse: 0.5,
 };
 
+/** Normalize timed spans without inventing a recording duration. Clip only
+ *  spans intersecting the song, omit nonnumeric/empty/backward/late spans,
+ *  sort starts, keep the first duplicate start, and end overlapping spans
+ *  at the next onset. Valid input keeps its array and object identities. */
+export function normalizeTimedSections(sections, durationMs = null) {
+  if (!Array.isArray(sections)) return [];
+  if (durationMs !== null && (!Number.isFinite(durationMs) || durationMs <= 0)) return [];
+  const limit = durationMs ?? Infinity;
+  const sorted = sections.filter((s) => Number.isFinite(s?.startMs) && Number.isFinite(s.endMs)
+    && s.startMs < s.endMs && s.endMs > 0 && s.startMs < limit)
+    .map((s) => {
+      const startMs = Math.max(0, s.startMs), endMs = Math.min(limit, s.endMs);
+      return startMs === s.startMs && endMs === s.endMs ? s : { ...s, startMs, endMs };
+    }).sort((a, b) => a.startMs - b.startMs);
+  const out = [];
+  for (const section of sorted) {
+    const previous = out.at(-1);
+    if (previous?.startMs === section.startMs) continue;
+    if (previous && previous.endMs > section.startMs) {
+      out[out.length - 1] = { ...previous, endMs: section.startMs };
+    }
+    out.push(section);
+  }
+  return out.length === sections.length && out.every((s, i) => s === sections[i]) ? sections : out;
+}
+
 /** Clusters blocks into repetition families (Jaccard >= threshold joins the
  *  first matching family; kept as `familyId`/`occurrenceIndex`, separate
  *  from the structural kind below) and assigns a structural kind: an
@@ -239,8 +275,10 @@ const KIND_CONFIDENCE = {
  *  Returns lyricSections: [{startMs?,endMs?,kind,kindConfidence,familyId,
  *  occurrenceIndex,intensity,valence,confidence,text}]. */
 export function labelBlocks(blocks, { durationMs = null } = {}) {
+  if (!Array.isArray(blocks) || blocks.length === 0) return [];
+  const synced = blocks.some((b) => b?.startMs !== undefined || b?.endMs !== undefined);
+  if (synced) blocks = normalizeTimedSections(blocks, durationMs);
   if (blocks.length === 0) return [];
-  const synced = blocks[0].startMs !== undefined;
 
   const tags = blocks.map((b) => explicitTag(b.lines));
   const cleanLines = blocks.map((b, i) => (tags[i] ? stripTag(b.lines) : b.lines));

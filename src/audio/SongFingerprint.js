@@ -44,6 +44,22 @@
 // report a high bit error rate against themselves under any noise at all.
 // Treat a match verdict over near-silent audio as no verdict.
 import { fft } from './PitchTracker.js';
+import { throwIfAborted } from './loadLimits.js';
+
+function exhaust(steps) {
+  let step;
+  do { step = steps.next(); } while (!step.done);
+  return step.value;
+}
+
+async function exhaustCooperatively(steps, signal) {
+  for (;;) {
+    throwIfAborted(signal);
+    const step = steps.next();
+    if (step.done) return step.value;
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+}
 
 // Everything below happens at a reduced rate, and that single decision is
 // what makes the fingerprint both fast and alignable.
@@ -108,6 +124,10 @@ export function toMono(buffer) {
  * the fingerprint of the bass line underneath it.
  */
 export function resampleMono(mono, fromRate, toRate = FP_RATE) {
+  return exhaust(resampleSteps(mono, fromRate, toRate));
+}
+
+function* resampleSteps(mono, fromRate, toRate) {
   if (!(fromRate > 0) || fromRate === toRate) return mono;
   const ratio = fromRate / toRate;
   const n = Math.floor(mono.length / ratio);
@@ -120,6 +140,7 @@ export function resampleMono(mono, fromRate, toRate = FP_RATE) {
     let sum = 0, count = 0;
     for (let k = i0; k < i1; k++) { sum += mono[k]; count++; }
     out[i] = count > 0 ? sum / count : 0;
+    if ((i + 1) % 8192 === 0) yield;
   }
   return out;
 }
@@ -146,6 +167,15 @@ function fingerprintChannels(channels, sampleRate) {
  *  half of a fingerprint, and the half fingerprintWorker.js runs off the
  *  main thread. */
 export function fingerprintSignals(signals) {
+  return exhaust(fingerprintSignalSteps(signals));
+}
+
+/** Same arithmetic and frames, yielding between bounded groups of FFTs. */
+export function fingerprintSignalsAsync(signals, { signal = null } = {}) {
+  return exhaustCooperatively(fingerprintSignalSteps(signals), signal);
+}
+
+function* fingerprintSignalSteps(signals) {
   const frameHz = FP_RATE / FP_HOP;
   const sig = signals[0];
   const count = Math.max(0, Math.floor((sig.length - FP_WINDOW) / FP_HOP) + 1);
@@ -183,6 +213,7 @@ export function fingerprintSignals(signals) {
       frames[f - 1] = bits >>> 0;
     }
     prev = energies;
+    if ((f + 1) % 128 === 0) yield;
   }
   return { frames, frameHz };
 }
@@ -197,18 +228,53 @@ export function fingerprintBuffer(buffer) {
  *  channel resampled to FP_RATE, and the level and stereo measurements the
  *  cache key also depends on. */
 export function fingerprintInputs(buffer) {
+  return exhaust(fingerprintInputSteps(buffer));
+}
+
+/** Preparation yields during resampling and signal measurements so a replaced
+ * selection can cancel before a worker is created. Summation order is shared
+ * with the synchronous path to preserve fingerprint bytes and cache identity.
+ * forTransfer privately copies only a resampled signal that aliases input. */
+export function fingerprintInputsAsync(buffer, { signal = null, forTransfer = false } = {}) {
+  return exhaustCooperatively(fingerprintInputSteps(buffer, forTransfer), signal);
+}
+
+function* fingerprintInputSteps(buffer, forTransfer = false) {
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
-  const signals = channels.map((channel) => resampleMono(channel, buffer.sampleRate, FP_RATE));
+  const signals = [];
+  for (const channel of channels) {
+    let sampled = yield* resampleSteps(channel, buffer.sampleRate, FP_RATE);
+    // Already-8k input is returned unchanged by resampling. A worker may
+    // transfer only its private signals, never the decoded audio channels.
+    // Chunk this exceptional copy so preparation remains abortable/bounded.
+    if (forTransfer && sampled.buffer === channel.buffer) {
+      const owned = new Float32Array(sampled.length);
+      for (let i = 0; i < sampled.length; i += 8192) {
+        owned.set(sampled.subarray(i, Math.min(i + 8192, sampled.length)), i);
+        yield;
+      }
+      sampled = owned;
+    }
+    signals.push(sampled);
+  }
   // Matching tolerates gain/phase changes; cached analysis does not (absolute
   // silence thresholds and stereo width differ). Carry those inputs separately.
-  const channelRms = channels.map((channel) => {
+  const channelRms = [];
+  for (const channel of channels) {
     let power = 0;
-    for (const value of channel) power += value * value;
-    return Math.sqrt(power / Math.max(1, channel.length));
-  });
+    for (let i = 0; i < channel.length; i++) {
+      const value = channel[i];
+      power += value * value;
+      if ((i + 1) % 65536 === 0) yield;
+    }
+    channelRms.push(Math.sqrt(power / Math.max(1, channel.length)));
+  }
   let crossPower = 0;
   if (channels.length > 1) {
-    for (let i = 0; i < buffer.length; i++) crossPower += channels[0][i] * channels[1][i];
+    for (let i = 0; i < buffer.length; i++) {
+      crossPower += channels[0][i] * channels[1][i];
+      if ((i + 1) % 65536 === 0) yield;
+    }
   }
   const signal = { sampleRate: buffer.sampleRate, length: buffer.length,
     channelRms, crossPower: crossPower / Math.max(1, buffer.length) };

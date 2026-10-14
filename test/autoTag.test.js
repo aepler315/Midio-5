@@ -25,6 +25,30 @@ function jsonFetch(body, { ok = true } = {}) {
   return fn;
 }
 
+function requestClock({ manual = false } = {}) {
+  let time = 0;
+  const waits = [];
+  const pending = [];
+  const advance = ms => {
+    time += ms;
+    for (const wait of pending.splice(0)) {
+      if (wait.at <= time) wait.resolve();
+      else pending.push(wait);
+    }
+  };
+  return {
+    now: () => time,
+    sleep: ms => {
+      waits.push(ms);
+      if (!manual) { advance(ms); return Promise.resolve(); }
+      return new Promise(resolve => pending.push({ at: time + ms, resolve }));
+    },
+    waits, advance,
+  };
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
 test('a title that is all Lucene syntax still makes a valid query', () => {
   assert.equal(escapeLucene('C++'), 'C\\+\\+');
   assert.equal(escapeLucene('Where?'), 'Where\\?');
@@ -140,55 +164,160 @@ test('a filename that split the artist and title wrongly gets a second chance', 
     const body = call === 1 ? { recordings: [] } : { recordings: [recording()] };
     return { ok: true, json: async () => body, url };
   };
-  const tag = await lookupTags({ artist: 'Track 04', title: 'Paranoid Android' }, fetchFn);
+  const tag = await lookupTags({ artist: 'Track 04', title: 'Paranoid Android' }, fetchFn, requestClock());
   assert.equal(call, 2);
   assert.equal(tag.artist, 'Radiohead');
 });
 
 test('with no artist to drop there is only ever one request', async () => {
   const fetchFn = jsonFetch({ recordings: [] });
-  assert.equal(await lookupTags({ title: 'Paranoid Android' }, fetchFn), null);
+  assert.equal(await lookupTags({ title: 'Paranoid Android' }, fetchFn, requestClock()), null);
   assert.equal(fetchFn.calls.length, 1);
 });
 
 test('every network failure is a null tag, never a throw', async () => {
   const boom = async () => { throw new Error('offline'); };
-  assert.equal(await lookupTags({ title: 'Song' }, boom), null);
-  assert.equal(await lookupTags({ title: 'Song' }, jsonFetch(null, { ok: false })), null);
-  assert.equal(await lookupTags({ title: 'Song' }, async () => ({ ok: true, json: async () => { throw new Error('bad json'); } })), null);
+  const clock = requestClock();
+  assert.equal(await lookupTags({ title: 'Song' }, boom, clock), null);
+  assert.equal(await lookupTags({ title: 'Song' }, jsonFetch(null, { ok: false }), clock), null);
+  assert.equal(await lookupTags({ title: 'Song' }, async () => ({ ok: true, json: async () => { throw new Error('bad json'); } }), clock), null);
   assert.equal(await lookupTags({ title: 'Song' }, null), null);
   assert.equal(await lookupTags({ title: null }, jsonFetch({})), null);
 });
 
-test('the queue never asks faster than MusicBrainz allows', async () => {
-  let clock = 0;
+test('the actual queue spaces every artist fallback and the next track attempt', async (t) => {
+  const clock = requestClock();
   const starts = [];
+  const results = [];
   const queue = createTagQueue({
-    now: () => clock,
-    sleep: async (ms) => { clock += ms; },
-    lookup: async () => { starts.push(clock); clock += 50; return null; },
+    ...clock,
+    fetchFn: async url => {
+      starts.push(clock.now());
+      clock.advance(50);
+      const query = new URL(url).searchParams.get('query');
+      return { ok: true, json: async () => ({ recordings: query.includes('artist:') ? [] : [recording()] }) };
+    },
   });
-  await queue.run([{ name: 'a' }, { name: 'b' }, { name: 'c' }]);
-  assert.equal(starts.length, 3);
+  const tagged = await queue.run([
+    { artist: 'Wrong artist', title: 'Paranoid Android' },
+    { artist: 'Another wrong artist', title: 'Paranoid Android' },
+  ], { onResult: (track, patch) => results.push(patch) });
+  assert.equal(starts.length, 4);
   for (let i = 1; i < starts.length; i++) {
     assert.ok(starts[i] - starts[i - 1] >= MIN_INTERVAL_MS, `gap ${i}: ${starts[i] - starts[i - 1]}`);
   }
+  assert.equal(tagged, 2);
+  assert.deepEqual(results.map(row => row.artist), ['Radiohead', 'Radiohead']);
+  t.diagnostic(JSON.stringify({ attempts: starts, floor: MIN_INTERVAL_MS }));
 });
 
-test('a lookup that outlasts the interval does not then wait again', async () => {
-  let clock = 0;
-  let slept = 0;
+test('an actual slow fetch pays the interval for fallback and the next track', async (t) => {
+  const clock = requestClock();
   const starts = [];
   const queue = createTagQueue({
-    now: () => clock,
-    sleep: async (ms) => { slept += ms; clock += ms; },
-    // The interval is a floor on the gap between request STARTS. A lookup
-    // that itself took longer than the interval has already paid it.
-    lookup: async () => { starts.push(clock); clock += MIN_INTERVAL_MS * 3; return null; },
+    ...clock,
+    fetchFn: async () => {
+      starts.push(clock.now());
+      clock.advance(MIN_INTERVAL_MS * 3);
+      return { ok: true, json: async () => ({ recordings: [] }) };
+    },
   });
-  await queue.run([{ name: 'a' }, { name: 'b' }]);
-  assert.equal(slept, 0);
-  assert.equal(starts[1] - starts[0], MIN_INTERVAL_MS * 3);
+  await queue.run([{ artist: 'Wrong', title: 'Song' }, { title: 'Another Song' }]);
+  assert.deepEqual(clock.waits, []);
+  assert.deepEqual(starts, [0, MIN_INTERVAL_MS * 3, MIN_INTERVAL_MS * 6]);
+  t.diagnostic(JSON.stringify({ attempts: starts, waits: clock.waits }));
+});
+
+test('independent queues and direct lookups share the MusicBrainz attempt floor', async (t) => {
+  const clock = requestClock();
+  const attempts = [];
+  const fetchFn = async url => {
+    attempts.push({ at: clock.now(), query: new URL(url).searchParams.get('query') });
+    return { ok: true, json: async () => ({ recordings: [] }) };
+  };
+  const first = createTagQueue({ ...clock, fetchFn });
+  const second = createTagQueue({ ...clock, fetchFn: async (...args) => fetchFn(...args) });
+  await Promise.all([
+    first.run([{ artist: 'Wrong', title: 'First song' }, { title: 'Third song' }]),
+    second.run([{ artist: 'Wrong', title: 'Second song' }]),
+    lookupTags({ title: 'Direct song' }, fetchFn, clock),
+  ]);
+  assert.equal(attempts.length, 6);
+  for (let i = 1; i < attempts.length; i++) assert.ok(attempts[i].at - attempts[i - 1].at >= MIN_INTERVAL_MS,
+    `shared attempts ${i - 1}/${i}: ${JSON.stringify(attempts)}`);
+  t.diagnostic(JSON.stringify({ attempts, floor: MIN_INTERVAL_MS }));
+});
+
+test('HTTP-error fallback attempts use the same request floor', async (t) => {
+  const clock = requestClock();
+  const attempts = [];
+  const fetchFn = async () => {
+    attempts.push(clock.now());
+    if (attempts.length === 1) throw new Error('synthetic offline');
+    return { ok: true, json: async () => ({ recordings: [recording()] }) };
+  };
+  const patch = await lookupTags({ title: 'Paranoid Android', artist: 'Wrong' }, fetchFn, clock);
+  assert.equal(patch.artist, 'Radiohead');
+  assert.deepEqual(attempts, [0, MIN_INTERVAL_MS]);
+  t.diagnostic(JSON.stringify({ attempts }));
+});
+
+test('aborting a waiting fallback releases its reservation without a stale request or extra slot', async (t) => {
+  const clock = requestClock({ manual: true });
+  const attempts = [];
+  const fetchFn = async url => {
+    attempts.push({ at: clock.now(), query: new URL(url).searchParams.get('query') });
+    return { ok: true, json: async () => ({ recordings: [] }) };
+  };
+  const controller = new AbortController();
+  const results = [];
+  const first = createTagQueue({ ...clock, fetchFn }).run([
+    { artist: 'Wrong', title: 'Canceled song' },
+  ], { signal: controller.signal, onResult: (track, patch) => results.push(patch) });
+  await settle();
+  assert.equal(attempts.length, 1, 'the fallback must be waiting, not already sent');
+  const next = createTagQueue({ ...clock, fetchFn }).run([{ title: 'Next song' }]);
+  controller.abort();
+  assert.equal(await first, 0, 'cancellation should resolve without advancing the clock');
+  await settle();
+  clock.advance(MIN_INTERVAL_MS);
+  await next;
+  await settle();
+  assert.deepEqual(results, [], 'an aborted lookup must not publish stale results');
+  assert.deepEqual(attempts.map(item => item.at), [0, MIN_INTERVAL_MS]);
+  assert.match(attempts[1].query, /Next song/);
+  t.diagnostic(JSON.stringify({ attempts, canceledFallback: true }));
+});
+
+test('an already aborted direct lookup makes no HTTP attempt', async () => {
+  const controller = new AbortController(); controller.abort();
+  const fetchFn = jsonFetch({ recordings: [recording()] });
+  assert.equal(await lookupTags({ title: 'Paranoid Android' }, fetchFn, { ...requestClock(), signal: controller.signal }), null);
+  assert.equal(fetchFn.calls.length, 0);
+});
+
+test('canceling an active fetch aborts its request signal and suppresses its result', async () => {
+  const controller = new AbortController();
+  const clock = requestClock();
+  let requestSignal, rejectFetch;
+  const results = [];
+  const queue = createTagQueue({ ...clock, fetchFn: async (url, options) => {
+    requestSignal = options.signal;
+    return new Promise((resolve, reject) => {
+      rejectFetch = reject;
+      options.signal.addEventListener('abort', () => reject(new Error('synthetic abort')), { once: true });
+    });
+  } });
+  const run = queue.run([{ title: 'Paranoid Android' }], {
+    signal: controller.signal, onResult: (track, patch) => results.push(patch),
+  });
+  await settle();
+  controller.abort();
+  try {
+    assert.equal(requestSignal.aborted, true);
+    assert.equal(await run, 0);
+    assert.deepEqual(results, []);
+  } finally { rejectFetch?.(new Error('fixture cleanup')); await run; }
 });
 
 test('aborting stops the queue rather than draining it quietly', async () => {

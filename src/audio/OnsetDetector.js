@@ -319,9 +319,8 @@ function correlationAt(Obar, r0, tau) {
  * The autocorrelation search must inspect integer frame lags, but the peak
  * itself is almost never exactly on a frame.  Fit a parabola through the
  * winning lag and its neighbours so the beat period remains fractional when
- * the bar grid is walked for minutes.  Keeping the integer lag for phase
- * search preserves array addressing and kick-comb behaviour; only elapsed
- * time uses the refined value.
+ * the bar grid is walked for minutes. Phase scoring keeps this fractional
+ * period too; rounding a comb would introduce a duration-dependent error.
  */
 function refineCorrelationPeak(Obar, r0, tau) {
   const left = correlationAt(Obar, r0, tau - 1);
@@ -331,6 +330,63 @@ function refineCorrelationPeak(Obar, r0, tau) {
   if (!Number.isFinite(denom) || Math.abs(denom) < 1e-12) return tau;
   const delta = clamp(0.5 * (left - right) / denom, -0.5, 0.5);
   return Number.isFinite(delta) ? tau + delta : tau;
+}
+
+/** Linear interpolation keeps array addressing separate from musical time. */
+function sampleAt(values, frame) {
+  const i = Math.floor(frame), fraction = frame - i;
+  return (values[i] || 0) * (1 - fraction) + (values[i + 1] || 0) * fraction;
+}
+
+/** Fit nearby measured peaks after a fractional comb proposes local phase.
+ * The fit stays inside one existing tempo window, preventing whole-song
+ * period error from deciding the origin. The period fit needs eight beats.
+ */
+function fitLocalPhase(values, tau) {
+  let bestFrame = 0, bestScore = 0, totalScore = 0, phases = 0;
+  for (let phi = 0; phi < tau; phi += 0.25) {
+    let score = 0;
+    for (let f = phi; f < values.length; f += tau) score += sampleAt(values, f);
+    totalScore += score;
+    phases++;
+    if (score > bestScore) { bestScore = score; bestFrame = phi; }
+  }
+  if (bestScore <= 0) return { frame: 0, tau, confidence: 0 };
+  const pairs = [], radius = Math.max(1, tau * 0.12);
+  for (let beat = 0, f = bestFrame; f < values.length; beat++, f += tau) {
+    let peak = -1, energy = 0;
+    for (let i = Math.max(0, Math.ceil(f - radius)); i <= Math.min(values.length - 1, Math.floor(f + radius)); i++) {
+      if (values[i] > energy) { energy = values[i]; peak = i; }
+    }
+    if (peak < 0) continue;
+    const left = values[peak - 1] || 0, right = values[peak + 1] || 0;
+    const denom = left - 2 * energy + right;
+    const delta = denom < -1e-12 ? clamp(0.5 * (left - right) / denom, -0.5, 0.5) : 0;
+    pairs.push([beat, peak + delta]);
+  }
+  let frame = bestFrame, fittedTau = tau;
+  if (pairs.length >= 8) {
+    const meanBeat = pairs.reduce((sum, p) => sum + p[0], 0) / pairs.length;
+    const meanFrame = pairs.reduce((sum, p) => sum + p[1], 0) / pairs.length;
+    let covariance = 0, variance = 0;
+    for (const [beat, measured] of pairs) { covariance += (beat - meanBeat) * (measured - meanFrame); variance += (beat - meanBeat) ** 2; }
+    const slope = covariance / variance;
+    if (Number.isFinite(slope) && Math.abs(slope - tau) <= tau * 0.12) {
+      fittedTau = slope;
+      frame = meanFrame - meanBeat * slope;
+    }
+  }
+  const confidence = clamp((bestScore - totalScore / phases) / bestScore, 0, 1)
+    * Math.min(1, pairs.length / 8) * Math.min(1, pairs.length / Math.max(1, values.length / tau));
+  return { frame, tau: fittedTau, confidence };
+}
+
+/** Only accept a nearby anchor with independent local tempo/phase support. */
+function reanchorPhase(frame, segment, globalTau, confidenceFloor = 0.25) {
+  if (!segment || segment.confidence < confidenceFloor || !(segment.phaseConfidence >= 0.25) || !Number.isFinite(segment.phaseFrame)) return frame;
+  const tau = segment.tau || globalTau;
+  const measured = segment.phaseFrame + Math.round((frame - segment.phaseFrame) / tau) * tau;
+  return Math.abs(measured - frame) <= tau * 0.2 ? measured : frame;
 }
 
 /** BPM autocorrelation + harmonic disambiguation + phase/downbeat alignment (spec §1.2.5). */
@@ -359,114 +415,81 @@ export function estimateTempo(O, rate, kickFrames) {
     if (score > bestScore) { bestScore = score; bestTau = tau; }
   }
 
-  // Harmonic disambiguation: trust the kicks over tau*/2 (double-time ghost) or 2*tau*.
-  //
-  // kickGridExplainScore bins kicks into a STATIC modulo-tau histogram, which
-  // assumes the true beat period is an exact integer number of frames. It
-  // never is -- a real tempo rounds to the nearest frame (~11.6ms buckets at
-  // this hop size), and that fraction-of-a-frame error accumulates linearly
-  // over the song. A few hundred beats into a four-minute track the phase has
-  // swept most of the way around the bin, so even the CORRECT tau's own kicks
-  // land all over the histogram and score as poorly "explained" as noise --
-  // while a harmonic candidate can score higher purely by chance. Left
-  // unguarded, that flips tauFinal to a tau the raw autocorrelation gives
-  // near-zero support to (see rHatFinal below), which is how a clean, steady
-  // 120 BPM click ends up reported as ~235 BPM at zero confidence.
-  //
-  // Autocorrelation itself is far more drift-tolerant (it just sums products
-  // at a fixed lag, so gradual phase creep only softens the peak rather than
-  // scattering it), so it's the trustworthy signal here. A harmonic candidate
-  // is only even considered if the raw signal itself supports it at least
-  // half as strongly as the best candidate does -- kickGridExplainScore then
-  // only picks among genuinely plausible candidates instead of overriding a
-  // well-correlated tau with one the signal doesn't actually contain.
+  // Harmonic candidates still require autocorrelation support. Measured
+  // kick intervals select among them without an integer modulo histogram
+  // whose phase error grows with recording duration.
   const candidates = [bestTau, Math.round(bestTau / 2), bestTau * 2].filter((t) => t >= 1 && t < n);
   const candidateRHat = new Map(candidates.map((tau) => [tau, correlationAt(Obar, r0, tau)]));
   const bestTauRHat = candidateRHat.get(bestTau);
   let tauFinal = bestTau, bestExplain = -1;
   for (const tau of candidates) {
     if (candidateRHat.get(tau) < bestTauRHat * 0.5) continue;
-    const explain = kickGridExplainScore(kickFrames, tau, rate);
+    const explain = kickGridExplainScore(kickFrames, refineCorrelationPeak(Obar, r0, tau), rate);
     if (explain > bestExplain) { bestExplain = explain; tauFinal = tau; }
   }
 
-  // Array/grid phase operations need an integer frame count, but elapsed
-  // time does not.  Without this sub-frame refinement, rounding a 120 BPM
-  // period at 44.1 kHz/512 to 43 frames loses 0.066 frames per beat and
-  // moves the bar grid hundreds of milliseconds over a four-minute song.
-  const tauFinalFrame = tauFinal;
-  const tauRefined = refineCorrelationPeak(Obar, r0, tauFinalFrame);
-  const rHatFinal = correlationAt(Obar, r0, tauFinalFrame);
-  const beatPeriodMs = (tauRefined / rate) * 1000;
-  const bpm = 60000 / beatPeriodMs;
+  const tauRefined = refineCorrelationPeak(Obar, r0, tauFinal);
+  const rHatFinal = correlationAt(Obar, r0, tauFinal);
 
-  // Phase alignment: comb-filter search with KICK frames weighted x2.
+  // Each bounded window measures fractional phase against actual peaks.
+  // Never extrapolate an integer comb through the full recording.
   const weighted = Float32Array.from(O);
-  for (const kf of kickFrames) if (kf < weighted.length) weighted[kf] *= 2;
-  let phiStar = 0, phiScore = -Infinity;
-  for (let phi = 0; phi < tauFinalFrame; phi++) {
-    let s = 0;
-    for (let k = phi; k < n; k += tauFinalFrame) s += weighted[k];
-    if (s > phiScore) { phiScore = s; phiStar = phi; }
-  }
+  for (const kf of kickFrames) if (kf >= 0 && kf < n) weighted[kf] *= 2;
+  const curve = estimateTempoCurve(O, rate, tauRefined, { phaseEvidence: weighted });
+  const anchor = curve.find(c => c.confidence >= 0.25 && c.phaseConfidence >= 0.25);
+  const phaseConfidence = rHatFinal >= 0.25 && anchor ? anchor.phaseConfidence : 0;
+  const phaseTau = anchor?.tau || tauRefined;
+  const beatPeriodMs = (phaseTau / rate) * 1000;
+  const bpm = 60000 / beatPeriodMs;
+  let phiStar = anchor ? ((anchor.phaseFrame % phaseTau) + phaseTau) % phaseTau : 0;
+  // Sub-frame fitting can cross the circular boundary even when the
+  // opening is silent. Both sides represent frame zero within half a hop.
+  if (Math.min(phiStar, phaseTau - phiStar) < 0.5) phiStar = 0;
 
-  // Downbeat: for a candidate beats/bar count, pick which beat-phase holds
-  // the most kick energy PER PHASE ON AVERAGE (not summed) -- summed would
-  // systematically favor whichever candidate happens to sample fewer, larger
-  // groups over the same span, which has nothing to do with where the actual
-  // downbeat falls.
   const kickOnly = new Float32Array(n);
-  for (const kf of kickFrames) if (kf < n) kickOnly[kf] = O[kf];
-  const pickDownbeat = (beatsPerBar) => {
-    let mStar = 0, mScore = -Infinity;
-    for (let m = 0; m < beatsPerBar; m++) {
-      let s = 0, count = 0;
-      for (let j = 0; phiStar + (m + beatsPerBar * j) * tauFinalFrame < n; j++, count++) {
-        s += kickOnly[phiStar + (m + beatsPerBar * j) * tauFinalFrame];
-      }
-      const mean = count > 0 ? s / count : 0;
-      if (mean > mScore) { mScore = mean; mStar = m; }
+  for (const kf of kickFrames) if (kf >= 0 && kf < n) kickOnly[kf] = O[kf];
+  const scores = { 3: [0, 0, 0], 4: [0, 0, 0, 0] };
+  const counts = { 3: [0, 0, 0], 4: [0, 0, 0, 0] };
+  let frame = phiStar, beat = 0, segIdx = 0;
+  while (frame < n) {
+    while (segIdx + 1 < curve.length && curve[segIdx + 1].startFrame <= frame) segIdx++;
+    const seg = curve[segIdx];
+    if (beat > 0) frame = reanchorPhase(frame, seg, phaseTau);
+    if (frame >= n) break;
+    const energy = sampleAt(kickOnly, frame);
+    for (const meter of [3, 4]) {
+      scores[meter][beat % meter] += energy;
+      counts[meter][beat % meter]++;
     }
-    return { mStar, mScore };
-  };
-
-  // Meter: 4/4 is the default engineered into every downstream consumer
-  // (StructureAnalyzer's checkerboard kernel, BattleDirector's per-bar step
-  // count, the demo timeline) and by far the more common case, so 3/4 must
-  // win by a real margin to override it -- the same "a real margin, not a
-  // hair" discipline PROFILE_DECIDE_MARGIN applies to the kick/hat split
-  // above. Without this, a 4/4 song whose downbeat kick happens to line up
-  // no better than chance across the 4 phases can spuriously read as a
-  // waltz. Trying only {3, 4}: compound/asymmetric meters (6/8, 5/4, 7/8)
-  // are real but rare enough in this app's music that guessing among them
-  // from kick energy alone would cost more false positives than it's worth.
-  const METER_MARGIN = 1.15;
-  const meter4 = pickDownbeat(4);
-  let beatsPerBar = 4, mStar = meter4.mStar;
-  if (kickFrames.length > 0) {
-    const meter3 = pickDownbeat(3);
-    if (meter3.mScore > meter4.mScore * METER_MARGIN) { beatsPerBar = 3; mStar = meter3.mStar; }
+    frame += seg?.confidence >= 0.25 ? seg.tau : phaseTau;
+    beat++;
   }
-
-  // phiStar in [0,tauFinal) and mStar in [0,beatsPerBar) => downbeatFrame in
-  // [0, beatsPerBar*tauFinal), i.e. exactly the first downbeat at or after t=0.
-  const downbeatFrame = phiStar + mStar * tauFinalFrame;
-
-  // Local tempo curve for drift tracking (see estimateTempoCurve): a single
-  // beatPeriodMs extrapolated across the whole song accumulates error
-  // linearly with duration, which real (non-quantized) performances --
-  // especially anything not tracked to a click -- routinely drift past.
-  const curve = estimateTempoCurve(O, rate, tauRefined);
+  const pickDownbeat = (meter) => {
+    const means = scores[meter].map((s, i) => s / Math.max(1, counts[meter][i]));
+    const ranked = means.map((score, phase) => ({ score, phase })).sort((a, b) => b.score - a.score);
+    return { mStar: ranked[0].phase, mScore: ranked[0].score,
+      confidence: ranked[0].score > 0 ? clamp((ranked[0].score - ranked[1].score) / ranked[0].score, 0, 1) : 0 };
+  };
+  // Keep the established 4/4 default when accents do not distinguish meter.
+  const meter4 = pickDownbeat(4), meter3 = pickDownbeat(3);
+  const beatsPerBar = meter3.mScore > meter4.mScore * 1.15 ? 3 : 4;
+  const selected = beatsPerBar === 3 ? meter3 : meter4;
+  const other = beatsPerBar === 3 ? meter4 : meter3;
+  const downbeatConfidence = phaseConfidence * selected.confidence;
+  const meterConfidence = selected.mScore > 0
+    ? downbeatConfidence * clamp((selected.mScore - other.mScore) / selected.mScore, 0, 1) : 0;
+  const downbeatFrame = phiStar + selected.mStar * phaseTau;
 
   return {
     bpm,
     beatPeriodMs,
     confidence: clamp(rHatFinal, 0, 1),
+    phaseConfidence, downbeatConfidence, meterConfidence,
     freeTime: rHatFinal < 0.25,
     beatsPerBar,
     barPeriodMs: beatPeriodMs * beatsPerBar,
     firstBarMs: (downbeatFrame / rate) * 1000,
-    tau: tauRefined,
+    tau: phaseTau,
     curve,
   };
 }
@@ -479,13 +502,13 @@ export function estimateTempo(O, rate, kickFrames) {
  * sparse window). Each window re-demeans itself rather than reusing the
  * whole-song mean, so a window's own local dynamics decide its own read.
  *
- * @returns {{startFrame: number, tau: number, confidence: number}[]} one
+ * @returns {{startFrame: number, tau: number, confidence: number, phaseFrame: number, phaseConfidence: number}[]} one
  *   segment per window, covering [0, O.length). `confidence` is the local
  *   autocorrelation score at that segment's chosen tau, in [0,1] -- a caller
  *   walking the bar grid should fall back to the global tau wherever this is
  *   too low to trust (near-silence, a fill with no clear pulse).
  */
-export function estimateTempoCurve(O, rate, globalTau, { windowSec = 20, driftTolerance = 0.12 } = {}) {
+export function estimateTempoCurve(O, rate, globalTau, { windowSec = 20, driftTolerance = 0.12, phaseEvidence = O } = {}) {
   const n = O.length;
   const windowFrames = Math.max(Math.round(globalTau * 8), Math.round(windowSec * rate));
   const tauLo = Math.max(1, Math.round(globalTau * (1 - driftTolerance)));
@@ -508,7 +531,10 @@ export function estimateTempoCurve(O, rate, globalTau, { windowSec = 20, driftTo
       if (score > bestScore) { bestScore = score; bestTau = tau; }
     }
     const tau = bestScore > -Infinity ? refineCorrelationPeak(bar, r0, bestTau) : globalTau;
-    segments.push({ startFrame: start, tau, confidence: clamp(bestScore, 0, 1) });
+    const phase = fitLocalPhase(phaseEvidence.subarray(start, end), tau);
+    const confidence = clamp(bestScore, 0, 1);
+    segments.push({ startFrame: start, tau: confidence >= 0.25 && phase.confidence >= 0.25 ? phase.tau : tau,
+      confidence, phaseFrame: start + phase.frame, phaseConfidence: confidence >= 0.25 ? phase.confidence : 0 });
   }
   return segments.length ? segments : [{ startFrame: 0, tau: globalTau, confidence: 0 }];
 }
@@ -530,10 +556,13 @@ export function buildDriftAwareBarGrid(firstBarMs, durationMs, beatsPerBar, rate
   let t = firstBarMs, bar = 0, segIdx = 0;
   const segments = Array.isArray(curve) ? curve : [];
   while (t < durationMs) {
-    barGrid.push({ tick: bar * beatsPerBar, ms: t, numerator: beatsPerBar, denominator: 4 });
-    const frame = (t / 1000) * rate;
+    let frame = (t / 1000) * rate;
     while (segIdx + 1 < segments.length && segments[segIdx + 1].startFrame <= frame) segIdx++;
     const seg = segments[segIdx];
+    if (bar > 0) frame = reanchorPhase(frame, seg, globalTau, confidenceFloor);
+    t = frame / rate * 1000;
+    if (t >= durationMs) break;
+    barGrid.push({ tick: bar * beatsPerBar, ms: t, numerator: beatsPerBar, denominator: 4 });
     const tau = seg && seg.confidence >= confidenceFloor ? seg.tau : globalTau;
     t += ((tau / rate) * 1000) * beatsPerBar;
     bar++;
@@ -542,23 +571,18 @@ export function buildDriftAwareBarGrid(firstBarMs, durationMs, beatsPerBar, rate
 }
 
 function kickGridExplainScore(kickFrames, tau, rate) {
-  if (kickFrames.length === 0 || tau < 1) return 0;
-  const toleranceMs = 45;
-  const toleranceFrames = (toleranceMs / 1000) * rate;
-  const binWidth = Math.max(1, Math.round(tau / 20));
-  const hist = new Map();
-  for (const kf of kickFrames) {
-    const bin = Math.round((kf % tau) / binWidth) * binWidth;
-    hist.set(bin, (hist.get(bin) || 0) + 1);
-  }
-  let bestBin = 0, bestCount = 0;
-  for (const [bin, count] of hist) if (count > bestCount) { bestCount = count; bestBin = bin; }
+  if (kickFrames.length < 2 || tau < 1) return 0;
+  // Adjacent measured intervals avoid the whole-song modulo histogram's
+  // integer-period drift. Penalize empty subdivisions, so offbeat hats do
+  // not turn a supported beat into a double-time ghost.
+  const toleranceFrames = 0.045 * rate;
   let explained = 0;
-  for (const kf of kickFrames) {
-    const residual = Math.min(((kf - bestBin) % tau + tau) % tau, ((bestBin - kf) % tau + tau) % tau);
-    if (residual <= toleranceFrames) explained++;
+  for (let i = 1; i < kickFrames.length; i++) {
+    const interval = kickFrames[i] - kickFrames[i - 1];
+    const multiple = Math.max(1, Math.round(interval / tau));
+    if (Math.abs(interval - multiple * tau) <= toleranceFrames) explained += 1 / multiple;
   }
-  return explained / kickFrames.length;
+  return explained / (kickFrames.length - 1);
 }
 
 /** The mean of a subset of band envelopes -- shared by extractPseudoLane's

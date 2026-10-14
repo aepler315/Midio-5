@@ -20,7 +20,7 @@ import { getWorld, resolveWorldId } from '../world/Worlds.js';
 import { FractureEngine } from '../world/FractureEngine.js';
 import { GroundField } from '../world/GroundField.js';
 import { PerfGovernor } from '../render/PerfGovernor.js';
-import { HighlightReel } from '../render/HighlightReel.js';
+import { HighlightReel, highlightCandidatesFor } from '../render/HighlightReel.js';
 import { hashSeed } from '../utils/math.js';
 import { resolveSongSeed } from '../utils/seed.js';
 import { ParallelUniverseDirector } from './ParallelUniverseDirector.js';
@@ -44,7 +44,7 @@ const WORLD_SPEED_PX_S = 220;
 export class Simulation {
   constructor(conductor, paramBus, {
     bpm = 120, energyCurves = null, canvasWidth = 1280, canvasHeight = 720,
-    customBiome = null, inputOffsetMs = 0, outputLatencyMs = null, visualLeadMs = 0, lyricSections = null, syncedLyrics = null, structure = null, tonalityTimeline = null,
+    customBiome = null, inputOffsetMs = 0, outputLatencyMs = null, visualLeadMs = 0, lyricSections = null, syncedLyrics = null, lyricSession = null, structure = null, tonalityTimeline = null,
     groove = null,
     songSeed: pinnedSeed = null,
     conductorCues = null,
@@ -136,6 +136,7 @@ export class Simulation {
       customBiome: this.customBiome,
       lyricSections,
       syncedLyrics,
+      lyricSession,
       structure,
       chapterState,
       conductorSchedule: conductorCues ? conductorCues.scheduleCues : null,
@@ -182,6 +183,9 @@ export class Simulation {
       this.groundField.kickGlow(this.worldX, evt.tMs, evt.vel);
     })];
     this.snowCover = 0;
+    // Candidate-only song replay belongs to construction, before audio starts.
+    // Draws read this immutable schedule rather than warming it on stage.
+    highlightCandidatesFor(this);
   }
 
   _applyCues(nowMs) {

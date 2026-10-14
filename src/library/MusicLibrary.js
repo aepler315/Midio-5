@@ -8,7 +8,7 @@
 //
 // Nothing here touches the DOM. The panel subscribes and repaints.
 import {
-  addRoot, listRoots, listTracks, removeRoot, putTracks, pruneTracks, updateTrack, updateTracks,
+  addRoot, listRoots, listTracks, removeRoot, putTracks, pruneTracks, recordPlay, updateTracks, carryForward,
   libraryDbSupported, directoryHandlesSupported,
 } from './LibraryDB.js';
 import { scanDirectory, scanFileList, resolveFile, ensureReadPermission } from './LibraryScanner.js';
@@ -43,6 +43,10 @@ export class MusicLibrary {
     /** Bumped per scan so a scan that has been superseded cannot write its
      *  results over the newer one's when it finally unwinds. */
     this._scanGen = 0;
+    /** Failed saves keep usable session edits. Track the affected fields
+     *  separately so a committed play cannot claim failed tags were saved.
+     *  `track.unsaved` is view state only, never a database field. */
+    this._unsavedFields = new Map();
   }
 
   get supported() { return libraryDbSupported(this.scope); }
@@ -120,7 +124,7 @@ export class MusicLibrary {
     };
     this.handle = handle;
     this.sessionFiles.clear();
-    this.tracks = [];
+    this.tracks = this.tracks.filter(track => track.rootId === this.root.id);
     this._emit();
     // Before the walk starts, not after it finishes: the caller opens the
     // library on this, so the folder's contents appear as they are read
@@ -149,6 +153,7 @@ export class MusicLibrary {
     const gen = this._scanGen;
     const mine = () => gen === this._scanGen;
     let allStored = true;
+    const priorTracks = new Map(this.tracks.map(track => [track.key, track]));
     this.tracks = [];
     this.sessionFiles = new Map();
     this.scanning = true;
@@ -174,7 +179,7 @@ export class MusicLibrary {
           const merged = await putTracks(batch, this.scope);
           if (!mine()) return;
           if (!merged) allStored = false;
-          this.tracks.push(...(merged || batch));
+          this._publishScanBatch(batch, merged, priorTracks);
           this._emit();
         },
       });
@@ -214,6 +219,7 @@ export class MusicLibrary {
      *  to write everything it found has no business deciding what is
      *  missing from disk. */
     let allStored = true;
+    const priorTracks = new Map(this.tracks.map(track => [track.key, track]));
 
     this.tracks = [];
     this.scanning = true;
@@ -238,7 +244,7 @@ export class MusicLibrary {
           const merged = await putTracks(batch, this.scope);
           if (!mine()) return;
           if (!merged) allStored = false;
-          this.tracks.push(...(merged || batch));
+          this._publishScanBatch(batch, merged, priorTracks);
           this._emit();
         },
       });
@@ -283,6 +289,7 @@ export class MusicLibrary {
     this.handle = null;
     this.tracks = [];
     this.sessionFiles.clear();
+    this._unsavedFields.clear();
     this._emit();
   }
 
@@ -304,15 +311,17 @@ export class MusicLibrary {
    * is written back the first time a song is heard and kept from then on.
    */
   async notePlayed(track, durationSec = null) {
-    if (!track?.key) return;
+    if (!track?.key) return false;
+    const committed = await recordPlay(track.key, durationSec, this.scope);
+    const current = this.tracks.find(row => row.key === track.key) || track;
     const patch = {
-      playCount: (track.playCount || 0) + 1,
-      lastPlayedMs: Date.now(),
+      playCount: committed?.playCount ?? (Math.max(track.playCount || 0, current.playCount || 0) + 1),
+      lastPlayedMs: committed?.lastPlayedMs ?? Date.now(),
     };
     if (Number.isFinite(durationSec) && durationSec > 0) patch.durationSec = durationSec;
-    Object.assign(track, patch);
-    await updateTrack(track.key, patch, this.scope);
+    this._publishTrackPatch(track, patch, !!committed);
     this._emit();
+    return !!committed;
   }
 
   /**
@@ -339,15 +348,60 @@ export class MusicLibrary {
           year: patch.year ?? track.year ?? null,
           tagSource: 'auto',
         };
-        Object.assign(track, fields);
+        this._publishTrackPatch(track, fields, false);
         patches.push({ key: track.key, ...fields });
         // Repaint per result: watching the list fill in is the only thing
         // that makes a four-minute job feel like progress instead of a hang.
         this._emit();
       },
     });
-    if (patches.length) await updateTracks(patches, this.scope);
+    if (patches.length) {
+      const saved = await updateTracks(patches, this.scope);
+      if (saved === new Set(patches.map(patch => patch.key)).size) {
+        const originals = new Map(pending.map(track => [track.key, track]));
+        const currentRows = new Map(this.tracks.map(track => [track.key, track]));
+        for (const { key, ...fields } of patches) {
+          this._publishTrackPatch(originals.get(key), fields, true, currentRows.get(key) || null);
+        }
+      }
+      this._emit();
+    }
     return tagged;
+  }
+
+  /** Successful saves publish committed fields. Failed saves retain their
+   *  session values with an explicit marker until those fields commit or a
+   *  later successful scan reloads durable state. No retry is implied. */
+  _publishTrackPatch(track, fields, saved, current = this.tracks.find(row => row.key === track.key)) {
+    const pending = this._unsavedFields.get(track.key) || new Set();
+    for (const field of Object.keys(fields)) {
+      if (saved) pending.delete(field);
+      else pending.add(field);
+    }
+    if (pending.size) this._unsavedFields.set(track.key, pending);
+    else this._unsavedFields.delete(track.key);
+    // A play/tag can finish after a scan replaced its row object. Reconcile
+    // the currently displayed row as well as the original caller's row.
+    for (const row of new Set([track, current].filter(Boolean))) {
+      Object.assign(row, fields);
+      if (pending.size) row.unsaved = true;
+      else delete row.unsaved;
+    }
+  }
+
+  _publishScanBatch(batch, merged, priorTracks) {
+    const rows = new Map();
+    for (const fresh of merged || batch) {
+      const prior = rows.get(fresh.key) || priorTracks.get(fresh.key);
+      const row = !merged && prior ? carryForward(prior, fresh) : fresh;
+      rows.set(row.key, row);
+    }
+    for (const row of rows.values()) {
+      // These are new streamed rows. Avoid searching the growing listing
+      // per row, which would make a large folder quadratic to publish.
+      this._publishTrackPatch(row, { ...row }, !!merged, row);
+      this.tracks.push(row);
+    }
   }
 
   /** One scan or tag run at a time; starting another abandons the first. */

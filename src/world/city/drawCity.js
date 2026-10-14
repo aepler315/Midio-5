@@ -18,7 +18,7 @@ import { hexToRgb } from '../../utils/color.js';
 import { groundGlowLights } from '../../render/LightField.js';
 import { ensureContrast, styleDials } from '../../render/VisualStyle.js';
 import { celestialYFracFor, celestialXFracFor, horizonFade } from '../DayNight.js';
-import { identityAllows } from '../WorldIdentity.js';
+import { identityAllows, constellationsAllowed } from '../WorldIdentity.js';
 
 const LAYER_RATIOS = { L2: 0.10, L3: 0.18, L4: 0.30, L5: 0.65 };
 const AERIAL_PULL = { L2: 0.50, L3: 0.32, L4: 0.14, L5: 0 };
@@ -67,7 +67,7 @@ export function drawCityWorld(mgr, frame) {
   // was a gap from the city split, not a deliberate style choice.
   if (identityAllows(identity, 'deepSky')) mgr.drawDeepSky(ctx, skyVoyage, canvas);
   const skyA = styleDials(mgr.visualStyle).skyWireAlpha ?? 1;
-  if (identityAllows(identity, 'constellations') && phenomenaFull && skyA > 0.02) {
+  if (constellationsAllowed(identity, mgr._perf) && skyA > 0.02) {
     const nightAlphaMul = (1 + 1.2 * night) * Math.max(0.25, skyA);
     mgr.weaver.draw(ctx, canvas, mgr.reducedFlash, nightAlphaMul);
   }

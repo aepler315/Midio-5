@@ -28,7 +28,7 @@
 //
 // SCOPE. Read-only, GET/HEAD/OPTIONS only, and every request is confined to
 // the one directory given on the command line -- `..`, dotfiles and
-// symlinks that escape the root are refused. It binds loopback by default,
+// symlinks to hidden or outside-root targets are refused. It binds loopback by default,
 // so nothing is exposed to the network unless MUSIC_HOST says otherwise.
 // It is a local convenience, not a public file server: it has no
 // authentication, so do not bind it to a public interface.
@@ -97,12 +97,14 @@ function safePath(reqPath) {
   return full;
 }
 
-/** Same containment check after symlinks are followed -- a link inside the
- *  folder can still point outside it. */
+/** Apply containment and hidden-segment policy after following symlinks.
+ *  A visible alias cannot make a hidden local target public. The caller still
+ *  judges the audio extension by the alias name, allowing visible blobs. */
 async function realPathInRoot(full) {
   const real = await fsp.realpath(full);
   const relative = path.relative(ROOT, real);
-  if (relative && (relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))) return null;
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return null;
+  if (relative.split(path.sep).some(segment => segment.startsWith('.'))) return null;
   return real;
 }
 

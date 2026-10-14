@@ -43,7 +43,9 @@ export class TourWindowCache{
     if(this.closed||index<0)return null;if(this.resident.has(index)&&!replace)return this.resident.get(index);if(this.pending.has(index))return this.pending.get(index);
     const generation=this.generation,job=Promise.resolve(this.build(index)).then(mesh=>{
       if(this.closed||generation!==this.generation||Math.abs(index-this.current)>1){mesh?.dispose?.();return null;}
-      this.resident.get(index)?.dispose?.();this.resident.set(index,mesh);this.prune();return mesh;
+      this.resident.get(index)?.dispose?.();this.resident.set(index,mesh);
+      if(mesh?.adopt?.()===false){this.resident.delete(index);mesh.dispose?.();return null;}
+      this.prune();return mesh;
     }).finally(()=>this.pending.delete(index));this.pending.set(index,job);return job;
   }
   async at(timeMs){this.current=Math.max(0,Math.floor(timeMs/this.windowMs));this.prune();return this.request(this.current);}

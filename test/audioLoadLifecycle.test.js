@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as cache from '../src/audio/AnalysisCache.js';
 import { createAudioSelection } from '../src/audio/AudioSelection.js';
-import { normalizeSourceMetadata, mergeSourceIdentity } from '../src/audio/SourceMetadata.js';
-import { resolveIdentity } from '../src/lyrics/SongIdentity.js';
+import { normalizeSourceMetadata } from '../src/audio/SourceMetadata.js';
+import * as sessionIdentity from '../src/audio/AudioSessionIdentity.js';
 import { fingerprintBuffer } from '../src/audio/SongFingerprint.js';
 import { GrooveFingerprint } from '../src/sim/GrooveFingerprint.js';
 import { ensureRidgeMusicSession, upgradeRidgeMusicSession } from '../src/world/RidgeMotionHistory.js';
@@ -36,7 +36,7 @@ function harness() {
     readBulkExportFromUrl: () => null, rangeListening: false, fullAnalysisPending: null, adoptFullAnalysisLive() {},
     AUDIO_LOAD_LIMITS, accumulateDecodedAudioBytes, accumulateDecodedByteLength, decodedAudioByteLength,
     accumulateEncodedAudioBytes, audioAbortError, validateAudioFiles, validateDecodedAudioBuffer, validateDecodedByteLength,
-    AbortController, audioSelections: createAudioSelection(), normalizeSourceMetadata, mergeSourceIdentity, resolveIdentity,
+    AbortController, audioSelections: createAudioSelection(), normalizeSourceMetadata, ...sessionIdentity,
     cancelUrlLoad() {}, buildLyricSections: () => null,
     loadGen: 0, groove: new GrooveFingerprint(), lyricsDisabled: true,
     console, bootAudio: async () => {}, showProgress() {},
@@ -318,4 +318,59 @@ test('a failed pending remote choice leaves the current opening analysis able to
   await pending;
   assert.equal(offered.opening, undefined);
   assert.equal(context.fullAnalysisPending, null);
+});
+
+test('local identity publishes before the optional provider settles', async () => {
+  const { context, load } = harness();
+  let resolveLyrics, offered;
+  context.lyricsDisabled = false;
+  context.fetchLyricsCached = () => new Promise(resolve => { resolveLyrics = resolve; });
+  context.offerWorldsThenStart = data => { offered = data; };
+  await load(['raw.wav'], { sourceMetadata: { provider: 'plex', id: 'plex:audit:1', revision: '1', title: 'Authoritative title', artist: 'Artist' } });
+  assert.equal(offered.lyricIdentity.title, 'Authoritative title');
+  assert.equal(context.lastSongName, 'Authoritative title');
+  assert.equal(offered.syncedLyrics, null);
+  resolveLyrics(null);
+  await new Promise(setImmediate);
+  assert.equal(offered.lyricIdentity.title, 'Authoritative title');
+});
+
+test('a still-owning performance admits late lyrics after a remote choice supersedes its ticket', async () => {
+  const { context, load } = harness();
+  let resolveLyrics, offered;
+  const admissions = [];
+  context.lyricsDisabled = false;
+  context.fetchLyricsCached = () => new Promise(resolve => { resolveLyrics = resolve; });
+  context.offerWorldsThenStart = data => { offered = data; };
+  await load();
+  context.running = true;
+  context.lastTimelineData = offered;
+  context.sim = { heardTimeMs: 5500, biomes: { adoptLyrics: admission => admissions.push(admission) } };
+  context.beginAudioSelection('url');
+  resolveLyrics({ synced: [{ tMs: 1000, text: 'heart' }] });
+  await new Promise(setImmediate);
+  assert.equal(admissions.length, 1);
+  assert.equal(admissions[0].heardTimeMs, 5500);
+  assert.equal(offered.lyricSession.admissions[0], admissions[0]);
+  assert.equal(offered.syncedLyrics.length, 1);
+});
+
+test('actual handoff retires pending lyrics and cannot mutate the replacement session', async () => {
+  const { context, load } = harness();
+  let resolveLyrics, offered;
+  context.lyricsDisabled = false;
+  context.fetchLyricsCached = () => new Promise(resolve => { resolveLyrics = resolve; });
+  context.offerWorldsThenStart = data => { offered = data; };
+  await load(['old.wav']);
+  const old = offered;
+  context.running = true; context.lastTimelineData = old;
+  context.sim = { heardTimeMs: 5500, biomes: { adoptLyrics() { assert.fail('retired lyrics adopted'); } } };
+  context.lyricsDisabled = true;
+  await load(['replacement.wav']);
+  context.lastTimelineData = offered;
+  resolveLyrics({ synced: [{ tMs: 1000, text: 'heart' }] });
+  await new Promise(setImmediate);
+  assert.equal(offered.lyricIdentity.title, 'replacement');
+  assert.equal(offered.syncedLyrics, null);
+  assert.equal(old.lyricSession.admissions.length, 0);
 });

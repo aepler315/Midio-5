@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -133,12 +134,104 @@ test('error-table packages reject missing, non-finite, negative and unsupported 
   }
 });
 
-test('the default rail bake retains its pre-tour manifest and payload bytes', async () => {
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+
+function semanticManifest(manifest) {
+  const semantic = structuredClone(manifest);
+  delete semantic.payload.sha256;
+  delete semantic.payload.byteLength;
+  return semantic;
+}
+
+function assertRailBakeContract(baked) {
+  const metadata = baked.manifest.payload;
+  assert.equal(baked.payload.byteLength, metadata.byteLength, 'compressed artifact length');
+  assert.equal(sha256(baked.payload), metadata.sha256, 'compressed artifact hash');
+  assert.deepEqual([...baked.payload.subarray(4, 8)], [0, 0, 0, 0], 'canonical gzip mtime');
+  assert.equal(baked.payload[9], 255, 'canonical gzip OS');
+  const emitted = gunzipSync(baked.payload);
+  assert.deepEqual(emitted, baked.decoded, 'emitted decoded bytes match baked.decoded');
+  assert.equal(sha256(emitted), '5de6e16059c87ce0f1ece10396f8d5d75a8e434e68a517c030db513f5a169c2b', 'decoded golden');
+  assert.equal(emitted.byteLength, metadata.decodedByteLength, 'decoded artifact length');
+  assert.equal(sha256(emitted), metadata.decodedSha256, 'decoded artifact hash');
+  assert.equal(sha256(JSON.stringify(semanticManifest(baked.manifest))),
+    '3dd5847520a981ea62dd895273de9f7291014fa78c67cb25c49aea17175963fa', 'semantic manifest golden');
+}
+
+function recompress(baked, decoded = baked.decoded) {
+  // A real second encoding: lower compression, same canonical mtime/OS header.
+  const payload = gzipSync(decoded, { level: 1 });
+  payload.fill(0, 4, 8);
+  payload[9] = 255;
+  const manifest = structuredClone(baked.manifest);
+  Object.assign(manifest.payload, { byteLength: payload.byteLength, sha256: sha256(payload) });
+  return { ...baked, manifest, payload, decoded };
+}
+
+test('the default rail bake retains its decoded terrain and semantic manifest', async () => {
+  const { grid, view } = fixture();
+  assertRailBakeContract(await bakeTerrain(grid, view));
+});
+
+test('a different valid gzip of the same decoded rail fixture satisfies the contract', async () => {
   const { grid, view } = fixture();
   const baked = await bakeTerrain(grid, view);
-  assert.equal(baked.manifest.payload.sha256, '379c2a29503ca05803d8bb53dfbe60b0f0e26e64c15a17042680500b18c91595');
-  assert.equal(createHash('sha256').update(JSON.stringify(baked.manifest)).digest('hex'),
-    '6da9dee5d92899724c7cf65f891d87795f69858dfadacec2a9fe613bbff97f26');
+  const alternate = recompress(baked);
+  assert.notDeepEqual(alternate.payload, baked.payload);
+  assert.deepEqual(gunzipSync(alternate.payload), baked.decoded);
+  assert.deepEqual(semanticManifest(alternate.manifest), semanticManifest(baked.manifest));
+  assertRailBakeContract(alternate);
+});
+
+test('the rail contract verifies the actual compressed artifact hash and length', async () => {
+  const { grid, view } = fixture();
+  const baked = await bakeTerrain(grid, view);
+  const corrupt = Buffer.from(baked.payload);
+  corrupt[corrupt.length - 10] ^= 0xff;
+  assert.throws(() => assertRailBakeContract({ ...baked, payload: corrupt }), /compressed artifact hash/);
+  assert.throws(() => assertRailBakeContract({ ...baked, payload: baked.payload.subarray(1) }), /compressed artifact length/);
+});
+
+test('a coherent valid gzip with changed decoded bytes still fails the decoded golden', async () => {
+  const { grid, view } = fixture();
+  const baked = await bakeTerrain(grid, view);
+  const decoded = Buffer.from(baked.decoded);
+  decoded[0] ^= 1;
+  const changed = recompress(baked, decoded);
+  Object.assign(changed.manifest.payload, { decodedByteLength: decoded.byteLength, decodedSha256: sha256(decoded) });
+  assert.deepEqual(gunzipSync(changed.payload), decoded);
+  assert.throws(() => assertRailBakeContract(changed), /decoded golden/);
+});
+
+test('decoded artifact metadata remains required and must match the emitted bytes', async () => {
+  const { grid, view } = fixture();
+  const baked = await bakeTerrain(grid, view);
+  for (const [key, value, error] of [
+    ['decodedByteLength', baked.decoded.byteLength + 1, /decoded artifact length/],
+    ['decodedSha256', '0'.repeat(64), /decoded artifact hash/],
+  ]) {
+    const manifest = structuredClone(baked.manifest);
+    manifest.payload[key] = value;
+    assert.throws(() => assertRailBakeContract({ ...baked, manifest }), error);
+  }
+  const wrongDecoded = Buffer.from(baked.decoded);
+  wrongDecoded[0] ^= 1;
+  assert.throws(() => assertRailBakeContract({ ...baked, decoded: wrongDecoded }), /emitted decoded bytes/);
+});
+
+test('semantic comparison retains URL, encoding, tile metadata and fields outside payload', async () => {
+  const { grid, view } = fixture();
+  const baked = await bakeTerrain(grid, view);
+  for (const mutate of [
+    manifest => { manifest.payload.url += '.replacement'; },
+    manifest => { manifest.payload.encoding = 'identity'; },
+    manifest => { manifest.tiles[0].stride *= 2; },
+    manifest => { manifest.axes += ' changed'; },
+  ]) {
+    const manifest = structuredClone(baked.manifest);
+    mutate(manifest);
+    assert.throws(() => assertRailBakeContract({ ...baked, manifest }), /semantic manifest golden/);
+  }
 });
 
 test('summit verification uses the maximum within 200 metres and rejects missing or inaccurate peaks', async () => {

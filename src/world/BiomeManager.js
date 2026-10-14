@@ -1,8 +1,9 @@
+import { CanvasBuffers } from '../render/CanvasResidency.js';
 import { stormAt, drawStormSky, arrivingStorm } from './alpine/RangeStorm.js';
 import { ridgeAdvectionPxAt } from './RidgeMotionHistory.js';
 import { RidgeMotionHistory, createRidgeMusicSampler } from './RidgeMotionHistory.js';
 import { resolveLandscapePresentation } from './LandscapePresentation.js';
-import { identityAllows } from './WorldIdentity.js';
+import { identityAllows, constellationsAllowed } from './WorldIdentity.js';
 // Orchestrates the 8-layer parallax contract (spec §4.1.1), biome
 // scheduling via novelty-curve segmentation (§4.1.3), and gamma-correct
 // profile crossfading (§4.1.4). Each biome is pure data (BiomeProfiles.js);
@@ -463,7 +464,7 @@ export function drawnWeatherKindFor(worldKind, kind) {
 }
 
 export class BiomeManager {
-  constructor({ conductor, energyCurves, durationMs, canvasWidth, canvasHeight, groundY, songSeed, groundField = null, fire = null, flood = null, customBiome = null, lyricSections = null, syncedLyrics = null, structure = null, conductorSchedule = null, worldId = null, terrainProfiles = null, songTerrain = null, residency = null, chapterState = null, ridgeMusicSession = null, ridgeCasting, ridgeCalmCues }) {
+  constructor({ conductor, energyCurves, durationMs, canvasWidth, canvasHeight, groundY, songSeed, groundField = null, fire = null, flood = null, customBiome = null, lyricSections = null, syncedLyrics = null, lyricSession = null, structure = null, conductorSchedule = null, worldId = null, terrainProfiles = null, songTerrain = null, residency = null, chapterState = null, ridgeMusicSession = null, ridgeCasting, ridgeCalmCues }) {
     this.conductor = conductor;
     this.ridgeMusicSession = ridgeMusicSession || createRidgeMusicSampler({ primary: new RidgeMotionHistory({ energyCurves,
       timeline: conductor.timeline, durationMs, casting: ridgeCasting, conductorCues: ridgeCalmCues, response: getWorld(worldId || DEFAULT_WORLD_ID)?.response }) });
@@ -555,6 +556,11 @@ export class BiomeManager {
     // valence, when lyrics were found and fused into the schedule below.
     // Absent lyricSections -> currentKind stays null and every one of
     // these stays at its neutral default, forever -- a strict no-op.
+    // Session evidence is replayed at its heard-time boundary. Latest data
+    // must not leak backwards when seeking, replaying or rendering an export.
+    this._lyricSession = lyricSession;
+    this._lyricRevision = 0;
+    if (lyricSession) { lyricSections = null; syncedLyrics = null; }
     this._lyricSections = lyricSections;
     this._syncedLyrics = syncedLyrics;
     this._lyricLineCursor = 0;
@@ -980,6 +986,11 @@ export class BiomeManager {
 
   /** Undo every conductor subscription made at construction. */
   dispose() {
+    this._scratchDisposed = true;
+    this._cancelBake();
+    this._canvasBuffers?.dispose();
+    this._canvasBuffers = null;
+    this._travelSurfaces = this._reliefScratch = null;
     for (const unsub of this._unsub) unsub();
     this._unsub.length = 0;
     this.strips.clear();
@@ -991,6 +1002,43 @@ export class BiomeManager {
    *  the world was being built, so they start no land swell. */
   commitLandRejoin(ms) {
     if (this._landHistory && Number.isFinite(ms)) this._landHistory = { ...this._landHistory, rejoinMs: ms };
+  }
+
+  /** Admit one owning-session revision without rebuilding geography, effects,
+   * camera, audio or transition history. The still-active line may hint once;
+   * lines already expired at admission never enter the weaver. */
+  adoptLyrics(admission, nowMs = admission?.heardTimeMs) {
+    if (!admission || admission.generation !== this._lyricSession?.generation
+      || admission.revision <= this._lyricRevision || !Number.isFinite(admission.heardTimeMs)
+      || nowMs < admission.heardTimeMs) return false;
+    const boundary = admission.heardTimeMs;
+    const fused = fuseSections(this.sections, admission.lyricSections, this.conductor.barGrid, this.durationMs);
+    // Freeze every boundary already reached, including the active section's
+    // end. Future lyric splits can refine labels without recasting chapters.
+    const committed = this.sections.filter(s => s.startMs <= boundary);
+    const throughMs = boundary > 0 ? (committed.at(-1)?.endMs || boundary) : 0;
+    this.sections = boundary > 0 ? [
+      ...committed.map(s => {
+        if (s.endMs <= boundary) return s;
+        const label = fused.find(f => f.startMs <= boundary && f.endMs > boundary);
+        if (!label) return s;
+        const { kind, kindConfidence, lyricIntensity, lyricValence, lyricConfidence, lyricText } = label;
+        return { ...s, kind, kindConfidence, lyricIntensity, lyricValence, lyricConfidence, lyricText };
+      }),
+      ...fused.filter(s => s.startMs >= throughMs),
+    ] : fused;
+    this._lyricSections = admission.lyricSections;
+    this._syncedLyrics = admission.syncedLyrics;
+    this.songSymbol = admission.syncedLyrics?.length ? dominantSymbol(admission.syncedLyrics.map(l => l.text)) : null;
+    this._lyricLineCursor = 0;
+    while (this._lyricLineCursor < (this._syncedLyrics?.length || 0)) {
+      const i = this._lyricLineCursor;
+      const deadline = this._syncedLyrics[i + 1]?.tMs ?? this._syncedLyrics[i].tMs + LYRIC_GLYPH_FALLBACK_MS;
+      if (deadline > nowMs) break;
+      this._lyricLineCursor++;
+    }
+    this._lyricRevision = admission.revision;
+    return true;
   }
 
   _buildSchedule(barGrid, energyCurves, durationMs, songSeed, lyricSections = null, structure = null, conductorSchedule = null) {
@@ -1685,7 +1733,7 @@ export class BiomeManager {
 
   /** Bake the next layer of a job. Returns true when the set is complete. */
   _bakeOneLayer(job) {
-    if (job.done) return true;
+    if (job.done || job.cancelled || this._scratchDisposed) return true;
     const layerKey = job.layers[job.index];
     const idx = job.index;
     const b = job.profile;
@@ -1803,28 +1851,42 @@ export class BiomeManager {
     const job = this._bakeJob;
     this._bakeJob = null;
     if (job && !job.published) this._releaseStripSurfaces(job.strips);
+    if (job?.reservation) this.residency?.releaseReservation(job.reservation);
+    if (job) { job.cancelled = true; job.strips = null; }
   }
 
   /** Store a finished job without evicting the biomes on screen. Returns
    *  false when the budget cannot hold it beside that pair; the job stays
    *  so a later pump can retry. */
   _publishBake(job) {
-    if (!job?.done) return false;
+    if (!job?.done || job.cancelled || this._scratchDisposed) return false;
     const visible = new Set(this._visibleStripNames());
     this.strips.setPins([...visible, job.key]);
     const bytes = stripSetBytes(job.strips);
-    if (!this.strips.reserve(bytes, visible)) return false;
+    // The unpublished owner already admitted these pixels. Transfer in this
+    // synchronous turn; cache.set adopts them without a second overlapping charge.
+    if (job.reservation) {
+      this.residency.releaseReservation(job.reservation);
+      job.reservation = null;
+    } else if (!this.strips.reserve(bytes, visible)) return false;
     this.strips.set(job.key, job.strips);
     job.published = true;
     return true;
   }
 
   _queueBake(key) {
+    if (this._scratchDisposed) return;
     const terrain = this._terrainFor(key);
     if (this._stripsMatch(key, terrain)) return;
     if (this._bakeJob && this._bakeJob.key === key && this._bakeJob.terrain === terrain) return;
     this._cancelBake();
-    const job = this._composeStripJob(this._profile(key));
+    const reservation = this.residency?.reserve({ key: `legacy-bake#${this._serial}`,
+      bytes: this._estimateStripBytes(key), owner: 'legacy-bake', evictable: false });
+    if (this.residency && !reservation) return;
+    let job;
+    try { job = this._composeStripJob(this._profile(key)); }
+    catch (error) { this.residency?.releaseReservation(reservation); throw error; }
+    job.reservation = reservation;
     // Cache identity is the name the caller asked for. The profile object
     // can fall back to another biome; the stored key must not follow it.
     job.key = key;
@@ -1841,13 +1903,18 @@ export class BiomeManager {
       return;
     }
     const start = performance.now();
-    do {
-      const done = this._bakeOneLayer(job);
-      if (done) {
-        if (this._publishBake(job)) this._bakeJob = null;
-        return;
-      }
-    } while (performance.now() - start < budgetMs);
+    try {
+      do {
+        const done = this._bakeOneLayer(job);
+        if (done) {
+          if (this._publishBake(job)) this._bakeJob = null;
+          return;
+        }
+      } while (performance.now() - start < budgetMs);
+    } catch (error) {
+      this._cancelBake();
+      throw error;
+    }
   }
 
   /** The biome after the one on screen, when it still needs a strip set. */
@@ -2141,6 +2208,10 @@ export class BiomeManager {
 
   update(nowMs, dtSec, energyCurves, calmLevel = 0, worldX = 0) {
     nowMs = visualNow(nowMs, this.visualLagMs);
+    for (const admission of this._lyricSession?.admissions || []) {
+      if (admission.heardTimeMs > nowMs) break;
+      this.adoptLyrics(admission, nowMs);
+    }
     const history = this._visualHistory.sample(nowMs);
     this.worldRhythm = history.rhythm;
     this._danceKickMs = history.kickMs;
@@ -2263,7 +2334,7 @@ export class BiomeManager {
         const hit = scanLine(line.text);
         if (hit) {
           const deadlineMs = nextLine ? nextLine.tMs : line.tMs + LYRIC_GLYPH_FALLBACK_MS;
-          this.weaver.hintGlyph(hit.glyphId, deadlineMs);
+          if (deadlineMs > nowMs) this.weaver.hintGlyph(hit.glyphId, deadlineMs);
         }
       }
     }
@@ -2686,7 +2757,7 @@ export class BiomeManager {
     const nightAlphaMul = (1 + 1.2 * dn.night) * Math.max(0.55, skyA) * dayBoost;
     // The weaver is far lighter than the rest of the phenomena layer -- it
     // must NOT drop out with them (rung 5) or The Range's sky goes dark.
-    const constellationsOn = this._perf ? this._perf.constellationsEnabled : true;
+    const constellationsOn = constellationsAllowed(this.world, this._perf);
     if (!this.rangeNarrative && this._pass('weaver') && constellationsOn && skyA > 0.02 && (!this._rangeSky || this._rangeSky.showWeaver)) {
       const live = this._rangePresentation?.liveWeaver ?? 1;
       const retained = this._rangePresentation?.retainedWeaver ?? 1;
@@ -4650,7 +4721,6 @@ export class BiomeManager {
    *  keeps it. */
   optionalEffectsActive() {
     const phenomenaFull = !this._perf || !!this._perf.phenomenaFull;
-    const constellations = !this._perf || this._perf.constellationsEnabled !== false;
     const kind = this.world?.kind || 'alpine';
     const alpine = kind === 'alpine';
     return {
@@ -4663,7 +4733,7 @@ export class BiomeManager {
       lightRig: alpine,
       murmuration: this.presentation?.decorativeActors && phenomenaFull && alpine,
       lightning: alpine,
-      weaver: constellations && identityAllows(this.world, 'constellations'),
+      weaver: constellationsAllowed(this.world, this._perf) && !this.rangeNarrative,
       meteors: phenomenaFull && identityAllows(this.world, 'meteors'),
     };
   }
@@ -5814,16 +5884,18 @@ export class BiomeManager {
     const width = canvas?.width || 0;
     const height = canvas?.height || 0;
     if (!(width > 0) || !(height > 0)) return null;
-    if (!this._travelSurfaces) this._travelSurfaces = {};
-    let surface = this._travelSurfaces[slot];
-    if (!surface || surface.width !== width || surface.height !== height) {
-      if (typeof document === 'undefined' || !document.createElement) return null;
-      surface = document.createElement('canvas');
-      surface.width = width;
-      surface.height = height;
-      this._travelSurfaces[slot] = surface;
+    if (this._scratchDisposed || typeof document === 'undefined' || !document.createElement) return null;
+    // Three bounded slots stay warm for this manager's lifetime; resize and
+    // dispose retire their backings, never a per-frame transition boundary.
+    this._canvasBuffers ||= new CanvasBuffers({ ...(this.residency ? { residency: this.residency } : {}), owner: 'legacy-scratch' });
+    this._travelSurfaces ||= {};
+    const surface = this._canvasBuffers.ensure(`travel:${slot}`, width, height);
+    if (!surface?.getContext?.('2d')) {
+      this._canvasBuffers.release(`travel:${slot}`);
+      delete this._travelSurfaces[slot];
+      return null;
     }
-    if (!surface.getContext?.('2d')) return null;
+    this._travelSurfaces[slot] = surface;
     return surface;
   }
 
@@ -7738,21 +7810,17 @@ export class BiomeManager {
   /** Reused 1×W facing strip + W×falloff band for the ground relief. */
   _reliefBand(width) {
     const w = Math.max(1, width | 0);
-    if (typeof document === 'undefined' || !document.createElement) return null;
-    if (!this._reliefScratch || this._reliefScratch.w !== w) {
-      const strip = document.createElement('canvas');
-      strip.width = w;
-      strip.height = 1;
-      const band = document.createElement('canvas');
-      band.width = w;
-      band.height = RELIEF_FALLOFF_PX;
-      this._reliefScratch = {
-        w,
-        strip,
-        stripCtx: strip.getContext('2d', { willReadFrequently: true }),
-        band,
-        bandCtx: band.getContext('2d'),
-      };
+    if (this._scratchDisposed || typeof document === 'undefined' || !document.createElement) return null;
+    this._canvasBuffers ||= new CanvasBuffers({ ...(this.residency ? { residency: this.residency } : {}), owner: 'legacy-scratch' });
+    const pair = this._canvasBuffers.ensureSizes('relief', [[w, 1], [w, RELIEF_FALLOFF_PX]]);
+    if (!pair) { this._reliefScratch = null; return null; }
+    if (this._reliefScratch?.strip !== pair[0]) {
+      const [strip, band] = pair;
+      this._reliefScratch = { w, strip, band,
+        stripCtx: strip.getContext('2d', { willReadFrequently: true }), bandCtx: band.getContext('2d') };
+      if (!this._reliefScratch.stripCtx || !this._reliefScratch.bandCtx) {
+        this._canvasBuffers.release('relief'); this._reliefScratch = null;
+      }
     }
     return this._reliefScratch;
   }

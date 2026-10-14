@@ -127,6 +127,23 @@ test('a preparation that straddles a context loss or restore never publishes; no
   assert.equal(s.pending.has('b'), false);
 });
 
+test('WP01 terrain stays charged throughout the material await and failed preparation releases its lease', async () => {
+  const s = bareScene();
+  s.budget = 'desktop'; s.contextLost = false; s.contextEpoch = 0;
+  const key = 'range:terrain-cpu:a';
+  const cpu = { key, data: { retained: new Float32Array(10) }, manifest: {} };
+  s.residency.commit(s.residency.reserve({ key, bytes: 40, owner: 'range-terrain-cpu' }), cpu);
+  s.residency.budgetBytes = 100;
+  s._acquireMaterial = async () => {
+    assert.equal(s.residency.reserve({ key: 'pressure', bytes: 61 }), null,
+      'preparing data cannot outlive its CPU charge');
+    throw new Error('injected material failure');
+  };
+  await assert.rejects(s.prepare(view('a'), { baseUrl: base }), /injected material failure/);
+  assert.equal(s.residency.usedBytes, 0);
+  assert.equal(s.pending.size, 0);
+});
+
 test('no foreground never builds ground, and shared target release clears ownership on resize/context cleanup', () => {
   const s = bareScene();
   s.prepared.set('none', { view: { composition: { foreground: 'none', nearLedgeMaxFrac: 0 } } });
@@ -335,11 +352,18 @@ test('setTourMode reuses the presentation: the next load publishes normally', as
   assert.equal(p.runtimeState, 'ready');
 });
 
+function admissionTerrain() {
+  return { cells: 1, grid: { originM: [0, 0], cellSizeM: 100 }, tiles: new Map(), byIndex: new Map() };
+}
+function admissionTour() {
+  return { durationMs: 40000, poseAt: () => ({ eyeM: [0, 100, 100], targetM: [0, 0, 0], fovYDeg: 50 }) };
+}
+
 test('late tour-prefetch failure cannot release a newer reservation or map entry (M9)', async () => {
   const s = bareScene(100); s._swapTourWindow = () => {};
   let reject;
   const window = { key: 'w0', coarse: false }, next = { key: 'w1', coarse: false };
-  const p = { view: { id: 'tour', tour: { durationMs: 40000 } }, generation: 1,
+  const p = { view: { id: 'tour', tour: admissionTour() }, data: admissionTerrain(), rules: {}, generation: 1,
     activeWindow: window, lastWindowBytes: MiB,
     windowCache: { resident: new Map([[0, window], [1, next]]), request: () => Promise.resolve(), prune() {} },
     windowWorker: { build: () => new Promise((resolve, fail) => { reject = fail; }) }, windowOptions: {}, rawAhead: new Map() };
@@ -358,7 +382,7 @@ test('late tour-prefetch failure cannot release a newer reservation or map entry
 test('tour windows reserve both retained CPU arrays and uploaded geometry/forest buffers (M7)', async () => {
   const s = bareScene();
   const raw = { built: { bands: { far: { positions: new Float32Array(12), indices: new Uint32Array(6), fringe: new Uint32Array(3) } } }, placed: { count: 100 } };
-  const p = { view: { id: 'tour' }, generation: 1, windowCache: { generation: 1, resident: new Map() }, windowWorker: { build: async () => raw }, windowOptions: {} };
+  const p = { view: { id: 'tour', tour: admissionTour() }, data: admissionTerrain(), rules: {}, generation: 1, windowCache: { generation: 1, resident: new Map() }, windowWorker: { build: async () => raw }, windowOptions: {} };
   s.prepared.set('tour', p);
   let bytes;
   s.residency.reserve = args => { bytes = args.bytes; return null; };

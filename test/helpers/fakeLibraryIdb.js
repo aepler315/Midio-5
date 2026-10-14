@@ -5,6 +5,9 @@
 export function fakeIdb({ failOpen = false, rejectPut = () => false, lateAbort = false } = {}) {
   const stores = { roots: new Map(), tracks: new Map() };
   const keyPaths = { roots: 'id', tracks: 'key' };
+  // IDB returns a copy. Keep handles usable in this small fake, but never
+  // let edits to an in-memory track silently edit the persisted row too.
+  const copy = (row) => row ? { ...row } : row;
 
   const succeed = (req, value) => queueMicrotask(() => { req.result = value; req.onsuccess?.(); });
   const fail = (req) => queueMicrotask(() => req.onerror?.());
@@ -12,8 +15,8 @@ export function fakeIdb({ failOpen = false, rejectPut = () => false, lateAbort =
   function makeStore(name, tx) {
     const data = stores[name];
     const api = {
-      get: (key) => { const r = {}; succeed(r, data.get(key)); return r; },
-      getAll: () => { const r = {}; succeed(r, [...data.values()]); return r; },
+      get: (key) => { const r = {}; succeed(r, copy(data.get(key))); return r; },
+      getAll: () => { const r = {}; succeed(r, [...data.values()].map(copy)); return r; },
       put: (row) => {
         const r = {};
         tx.pending++;
@@ -23,14 +26,14 @@ export function fakeIdb({ failOpen = false, rejectPut = () => false, lateAbort =
         // reachable here, because the module has to survive both.
         if (refusal === 'throw') { tx.failed = true; tx.pending--; throw new Error('DataCloneError'); }
         if (refusal) { tx.failed = true; fail(r); }
-        else { data.set(row[keyPaths[name]], row); succeed(r, undefined); }
+        else { data.set(row[keyPaths[name]], copy(row)); succeed(r, undefined); }
         queueMicrotask(() => { tx.pending--; });
         return r;
       },
       delete: (key) => { const r = {}; data.delete(key); succeed(r, undefined); return r; },
       clear: () => { const r = {}; data.clear(); succeed(r, undefined); return r; },
       index: (field) => ({
-        getAll: (value) => { const r = {}; succeed(r, [...data.values()].filter((v) => v[field] === value)); return r; },
+        getAll: (value) => { const r = {}; succeed(r, [...data.values()].filter((v) => v[field] === value).map(copy)); return r; },
         getAllKeys: (value) => {
           const r = {};
           succeed(r, [...data.values()].filter((v) => v[field] === value).map((v) => v[keyPaths[name]]));

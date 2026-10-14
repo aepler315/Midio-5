@@ -10,7 +10,7 @@ import { capFlashAlpha, flashCompositeOp } from '../../ui/Accessibility.js';
 import { hexToRgb, hexLerp } from '../../utils/color.js';
 import { sampleManagerMusic } from '../WorldMusic.js';
 import { terminatorContrast, illumination, surfaceTrace, boundaryLift01 } from './Vacuum.js';
-import { identityAllows } from '../WorldIdentity.js';
+import { identityAllows, constellationsAllowed } from '../WorldIdentity.js';
 
 const LAYER_RATIOS = { L2: 0.04, L3: 0.10, L4: 0.22, L5: 0.50 };
 const Y_OFF = { L2: 6, L3: 18, L4: 40, L5: 68 };
@@ -97,7 +97,7 @@ export function drawFarsideWorld(mgr, frame) {
   // behind when Far Side got its own draw function.
   if (identityAllows(identity, 'deepSky')) mgr.drawDeepSky(ctx, skyVoyage, canvas);
   const skyA = styleDials(mgr.visualStyle).skyWireAlpha ?? 1;
-  if (identityAllows(identity, 'constellations') && phenomenaFull && skyA > 0.02) {
+  if (constellationsAllowed(identity, mgr._perf) && skyA > 0.02) {
     const nightAlphaMul = (1 + 1.2 * 1) * Math.max(0.25, skyA);
     mgr.weaver.draw(ctx, canvas, mgr.reducedFlash, nightAlphaMul);
   }

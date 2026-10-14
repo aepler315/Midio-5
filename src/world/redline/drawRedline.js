@@ -9,7 +9,7 @@ import { capFlashAlpha, flashCompositeOp } from '../../ui/Accessibility.js';
 import { hexToRgb } from '../../utils/color.js';
 import { sampleManagerMusic } from '../WorldMusic.js';
 import { cruiseTravel, phrasePassage, signageAlpha, boundaryLift01 } from './Cruise.js';
-import { identityAllows } from '../WorldIdentity.js';
+import { identityAllows, constellationsAllowed } from '../WorldIdentity.js';
 
 const LAYER_RATIOS = { L2: 0.06, L3: 0.14, L4: 0.32, L5: 0.70 };
 const Y_OFF = { L2: 4, L3: 14, L4: 34, L5: 64 };
@@ -31,7 +31,7 @@ export function drawRedlineWorld(mgr, frame) {
   // draw function without carrying these calls along.
   if (identityAllows(identity, 'deepSky')) mgr.drawDeepSky(ctx, skyVoyage, canvas);
   const skyA = styleDials(mgr.visualStyle).skyWireAlpha ?? 1;
-  if (identityAllows(identity, 'constellations') && phenomenaFull && skyA > 0.02) {
+  if (constellationsAllowed(identity, mgr._perf) && skyA > 0.02) {
     const nightAlphaMul = (1 + 1.2 * 0.6) * Math.max(0.25, skyA);
     mgr.weaver.draw(ctx, canvas, mgr.reducedFlash, nightAlphaMul);
   }

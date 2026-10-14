@@ -1,6 +1,14 @@
 import {test} from'node:test';import assert from'node:assert/strict';import{planTerrainWindow,TourWindowCache}from'../src/world/alpine/TerrainWindow.js';
 const fixture=()=>({grid:{originM:[-1280,-1280],cellSizeM:20,width:129,height:129},cells:64,tiles:new Map([...Array(4)].map((_,i)=>[`t${i}`,{id:`t${i}`,ix:i%2,iz:Math.floor(i/2),stride:1,minY:0,maxY:100,errorsM:{1:0,2:1,4:3,8:10,16:30,32:100,64:300}}]))});
 const poseAt=t=>({eyeM:[0,500,5000-t/10],targetM:[0,50,0],fovYDeg:40});
+const buildFixture=()=>{
+ const data=fixture();data.byIndex=new Map();
+ for(const tile of data.tiles.values()){
+  Object.assign(tile,{visible:true,samples:65,band:'far',heightsM:new Float32Array(65*65),flowBytes:new Uint8Array(65*65),validMask:new Uint8Array(65*65).fill(1)});
+  data.byIndex.set(`${tile.ix},${tile.iz}`,tile);
+ }
+ return{data,rules:{treelineM:3000},windowOptions:{},view:{id:'test',tour:{poseAt,durationMs:60000}}};
+};
 test('route windows union widened frustums and select coarsest measured safe strides',()=>{
  const p=planTerrainWindow(fixture(),{poseAt,durationMs:30000},0,{heightPx:1080});
  assert.equal(p.strides.size,4);assert.ok(p.triangles<=1500000);assert.ok(p.maxErrorPx<=1+.0001);
@@ -18,13 +26,13 @@ test('refinement allocates new ownership while keeping the active window and rej
  const {RangeScene}=await import('../src/world/alpine/RangeScene.js');
  const {GraphicsResidency}=await import('../src/render/GraphicsResidency.js');
  const THREE=await import('../src/vendor/range/three-range.module.js');
- const residency=new GraphicsResidency({budgetBytes:10000000});
+ const residency=new GraphicsResidency({budgetBytes:100*1024**2});
  const oldKey='range:tour-window:test:0',reservation=residency.reserve({key:oldKey,bytes:100,owner:'test'});
  let retired=false;residency.commit(reservation,{},()=>retired=true);
  const built={bands:Object.fromEntries(['far','mid','near'].map(b=>[b,{positions:new Float32Array(),indices:new Uint32Array(),fringe:new Uint32Array()}])),stats:{}};
  const raw={built,placed:{mesh:new Float32Array(),billboard:new Float32Array(),stride:8,count:0},plan:{}};
- const p={view:{id:'test'},windowCache:{generation:1,closed:false,resident:new Map()},windowWorker:{build:async()=>raw},activeWindow:{key:oldKey},uniforms:{},generation:0};
- const scene={THREE,residency,prepared:new Map([['test',p]]),_tourWindowResource:RangeScene.prototype._tourWindowResource};
+ const p={...buildFixture(),windowIndex:0,windowCache:{generation:1,closed:false,resident:new Map()},windowWorker:{build:async()=>raw},activeWindow:{key:oldKey},uniforms:{},generation:0};
+ const scene=Object.assign(Object.create(RangeScene.prototype),{THREE,residency,prepared:new Map([['test',p]])});
  const next=await RangeScene.prototype._buildTourWindow.call(scene,p,0);
  assert.notEqual(next.key,oldKey);assert.equal(retired,false);assert.ok(residency.has(next.key));next.dispose();
  let finish;p.windowWorker.build=()=>new Promise(r=>finish=r);
@@ -33,23 +41,26 @@ test('refinement allocates new ownership while keeping the active window and rej
  residency.release(oldKey);assert.equal(retired,true);
 });
 
-test('the second-ahead CPU build waits for the next window, is sized from it, and cannot evict it',async()=>{
+test('the second-ahead build waits for the next window, admits its own plan, and cannot evict current or next',async()=>{
  const {RangeScene}=await import('../src/world/alpine/RangeScene.js');
  const {GraphicsResidency}=await import('../src/render/GraphicsResidency.js');
  const MiB=1024**2,residency=new GraphicsResidency({budgetBytes:100*MiB});
  const live=(key,bytes)=>{const r=residency.reserve({key,bytes,owner:'range-tour-window'});residency.commit(r,{},()=>{});return{key,coarse:false};};
  const active=live('range:tour-window:test:1:0',30*MiB),requests=[],builds=[];
- const p={view:{id:'test',tour:{durationMs:60000}},generation:0,gpuKey:'g',cpuKey:'c',workerKey:'w',activeWindow:active,windowIndex:0,
+ const p={...buildFixture(),generation:0,gpuKey:'g',cpuKey:'c',workerKey:'w',activeWindow:active,windowIndex:0,
   windowCache:{closed:false,resident:new Map([[0,active]]),pending:new Map(),request(index){requests.push(index);return new Promise(()=>{});},prune(){}},
   windowWorker:{build(index){builds.push(index);return new Promise(()=>{});}},windowOptions:{}};
- const scene={residency,_swapTourWindow(){},_tourWindowResource:RangeScene.prototype._tourWindowResource};
+ const scene=Object.assign(Object.create(RangeScene.prototype),{residency,_swapTourWindow(){}});
  // Window 1 is still building: no CPU ownership is taken ahead of it.
  RangeScene.prototype._ensureTourWindow.call(scene,p,1000);
  assert.deepEqual(requests,[1]);assert.deepEqual(builds,[]);assert.equal(residency.snapshot().byOwner['range-tour-window-cpu'],undefined);
- // Once window 1 is resident, window 2's CPU build reserves what a real window costs and cannot evict window 1.
+ // Once window 1 is resident, window 2 admits its own peak rather than copying the preceding window's size.
  p.lastWindowBytes=40*MiB;const next=live('range:tour-window:test:1:1',30*MiB);p.windowCache.resident.set(1,next);
  RangeScene.prototype._ensureTourWindow.call(scene,p,1000);
- assert.deepEqual(builds,[2]);assert.equal(residency.snapshot().byOwner['range-tour-window-cpu'].pending,40*MiB);
+ assert.deepEqual(builds,[2]);const ahead=p.rawAhead.get(2);
+ assert.ok(ahead.bytes>0);assert.notEqual(ahead.bytes,p.lastWindowBytes);
+ assert.equal(residency.snapshot().byOwner['range-tour-window'].pending,ahead.bytes);
+ assert.equal(residency.entries.get(ahead.key).evictable,false,'executing work remains protected');
  assert.ok(residency.has(next.key)&&residency.has(active.key),'the active and next windows survive the reservation');
 });
 

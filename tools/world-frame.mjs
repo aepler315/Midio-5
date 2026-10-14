@@ -1,3 +1,13 @@
+// Whole-song comparisons require the completed analysis in both readers.
+// Playback readiness alone also permits the intentionally provisional opening.
+export function worldAnalysisReady({ throughMs }) {
+  const sim = window.__SMW?.sim;
+  const curves = sim?.energyCurves;
+  return !!(sim && !sim.analysisOpening && curves && sim.biomes?.energyCurves === curves
+    && curves.rateHz > 0 && Number.isFinite(curves.rateHz)
+    && (curves.n - 1) * 1000 / curves.rateHz >= throughMs);
+}
+
 // Runs inside page.evaluate; captures the scene at an explicit audible seek
 // destination. The caller pauses playback before invoking this helper.
 export function renderWorldFrame({ atMs, quality = 0, constructionSeed = 315 }) {

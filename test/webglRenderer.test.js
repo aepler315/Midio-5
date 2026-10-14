@@ -8,6 +8,22 @@ import * as rendererModule from '../src/render/Renderer.js';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+test('WP10 the compiled optional wash uses defined ascending smoothstep edges', () => {
+  const shaders = [];
+  const gl = new Proxy({
+    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2,
+    createShader: type => ({ type }), shaderSource: (shader, source) => shaders.push({ type: shader.type, source }),
+    getShaderParameter: () => true, getProgramParameter: () => true,
+    createProgram: () => ({}), createBuffer: () => ({}), getAttribLocation: () => 0,
+  }, { get: (target, key) => target[key] ?? (() => {}) });
+  WebGLRenderer.prototype._buildProgram.call({ gl });
+  const fragment = shaders.find(shader => shader.type === gl.FRAGMENT_SHADER).source;
+  assert.match(fragment, /1\.0\s*-\s*smoothstep\(0\.25,\s*0\.95,\s*r\)/);
+  for (const hit of fragment.matchAll(/smoothstep\(([\d.]+),\s*([\d.]+),/g)) {
+    assert.ok(Number(hit[1]) < Number(hit[2]), 'every numeric smoothstep domain is ordered');
+  }
+});
+
 test('resolveRendererMode defaults to canvas', () => {
   assert.equal(resolveRendererMode(''), 'canvas');
   assert.equal(resolveRendererMode('?foo=1'), 'canvas');
