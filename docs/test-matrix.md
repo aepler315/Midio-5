@@ -18,11 +18,27 @@ Revision tagged against the 20432ab audit unless a later row says otherwise.
 
 Since 2026-10-14 the repository is private, and GitHub-hosted runners for
 private repositories have 2 CPUs instead of 4. Chromium renders through
-SwiftShader on the CPU, so every browser smoke and the parallel unit-test
-run take roughly twice as long as on the earlier 4-CPU runners (for
-example `plex-smoke` 7.5-8.7 min before, 13-16 min after). Job budgets
+SwiftShader on the CPU, so browser jobs now take longer and vary more with
+the machine assigned: the unit-test step went from about 1 to about 2.5
+minutes, and `plex-smoke` from 7.5-8.7 minutes to 7-16 minutes. Job budgets
 assume 2 CPUs; the shared setup action logs each job's CPU and memory
 count as its first step.
+
+Runner time also counts against the account's Actions minutes, so CI is
+trimmed to what a change needs:
+
+- A newer push to a pull request cancels its older run.
+- Docs-only changes (`docs/**`, `*.md`, `LICENSE`, `NOTICE`) skip the Test
+  workflow on pull requests and skip the Pages deployment on `main`.
+- Visual evaluation, Landscape visual (its `landscape` job) and Forest
+  close-ups run on a pull request only while it carries the `visual`
+  label, or when started with Run workflow. Before this they used roughly
+  8-10 runner-hours per code pull request. Add the label to any change in
+  rendered appearance. The `shader-fallback` job still runs on every code
+  pull request.
+- Setting the repository variable `HEAVY_RUNNER` to `self-hosted` moves
+  those heavy jobs to your own runner; see
+  [self-hosted-runner.md](./self-hosted-runner.md).
 
 Root `package.json` scripts that CI does **not** run on every PR:
 `bench:sections`, `eval:worlds`. Those are operator tools. `test:car` runs in

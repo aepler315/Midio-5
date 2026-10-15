@@ -1,7 +1,15 @@
+# Heavy visual capture costs hours of runner time per pull request, so on
+# pull requests it runs only while the PR carries the `visual` label (add it
+# to a change in rendered appearance; Run workflow starts it by hand). Label
+# events for other labels get their own concurrency group, so they never
+# cancel a capture already running. Set the repository variable HEAVY_RUNNER
+# (for example to `self-hosted`) to run these jobs on your own runner; see
+# docs/self-hosted-runner.md.
 name: Forest close-ups
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'src/world/alpine/Forest*.js'
       - 'src/world/alpine/TerrainMaterial.js'
@@ -26,9 +34,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'visual') && github.run_id || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   closeups:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'visual') && (github.event.action != 'labeled' || github.event.label.name == 'visual'))
+    runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -90,7 +103,8 @@ jobs:
 
   # Motion captures are retained as records, not an acceptance gate.
   motion:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'visual') && (github.event.action != 'labeled' || github.event.label.name == 'visual'))
+    runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
     # Up to ~82 min observed since #446's heavier forest (SwiftShader).
     timeout-minutes: 150
     strategy:
@@ -142,7 +156,8 @@ jobs:
           if-no-files-found: warn
 
   flicker:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'visual') && (github.event.action != 'labeled' || github.event.label.name == 'visual'))
+    runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
     # pr-base ran 54-60 min before #446 and 108-120+ after (SwiftShader).
     timeout-minutes: 210
     strategy:

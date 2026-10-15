@@ -1,6 +1,14 @@
+# Heavy visual capture costs hours of runner time per pull request, so on
+# pull requests it runs only while the PR carries the `visual` label (add it
+# to a change in rendered appearance; Run workflow starts it by hand). Label
+# events for other labels get their own concurrency group, so they never
+# cancel a capture already running. Set the repository variable HEAVY_RUNNER
+# (for example to `self-hosted`) to run these jobs on your own runner; see
+# docs/self-hosted-runner.md.
 name: Visual evaluation
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'src/**'
       - 'index.html'
@@ -12,10 +20,14 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'visual') && github.run_id || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   songs:
     # One capture job per corpus recording, read from the fixture so a song
     # added there is never silently left out of CI.
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'visual') && (github.event.action != 'labeled' || github.event.label.name == 'visual'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -29,12 +41,14 @@ jobs:
 
   capture:
     needs: songs
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
     # Each job captures its recording twice (the identical-input check).
     # Range v2 natural rendering (#446: MSAA, branch-spray forest, horizon
     # bake) roughly doubled SwiftShader capture time: kicks, the longest,
-    # went from ~20 min to ~26 min per pass (~52 min for both).
-    timeout-minutes: 75
+    # went from ~20 min to ~26 min per pass (~52 min for both). On the
+    # 2-CPU private-repository runners kicks and contrast take ~45 min for
+    # the first pass and ran out at 75.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -77,6 +91,7 @@ jobs:
   vfx-cases:
     # The bounded VFX matrix (quality rungs, accessibility preferences,
     # looks, lake and inland views): one job per case.
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'visual') && (github.event.action != 'labeled' || github.event.label.name == 'visual'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -90,7 +105,7 @@ jobs:
 
   vfx:
     needs: vfx-cases
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
     # Three captures per case (candidate, repeat, base); one short capture
     # takes ~25 min on SwiftShader since #446.
     timeout-minutes: 150

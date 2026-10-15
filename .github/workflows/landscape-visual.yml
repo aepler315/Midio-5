@@ -1,9 +1,29 @@
 # Browser evidence for The Range landscape correction.
 # A green unit run is not a picture. This job keeps the captures.
+# The landscape capture costs hours of runner time per pull request, so on
+# pull requests it runs only while the PR carries the `visual` label (add it
+# to a change in rendered appearance; Run workflow starts it by hand). Label
+# events for other labels get their own concurrency group, so they never
+# cancel a capture already running. Set the repository variable HEAVY_RUNNER
+# (for example to `self-hosted`) to run it on your own runner; see
+# docs/self-hosted-runner.md.
 name: Landscape visual
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'src/**'
+      - 'index.html'
+      - 'soundfonts/**'
+      - 'tools/range-landscape-smoke.mjs'
+      - 'tools/range-scene-smoke.mjs'
+      - 'tools/serve.js'
+      - 'tools/stage-site.mjs'
+      - 'tools/lib/**'
+      - '.github/workflows/landscape-visual.yml'
+      - '.github/actions/setup/**'
+      - 'package*.json'
   workflow_dispatch:
     inputs:
       preset:
@@ -15,9 +35,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'visual') && github.run_id || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   landscape:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'visual') && (github.event.action != 'labeled' || github.event.label.name == 'visual'))
+    runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
     # The 72-frame full-compositor clip took about 30 minutes on SwiftShader;
     # since #446 (MSAA, branch-spray forest, horizon bake) it runs past 60.
     # Include room for setup, the material preset and artifact upload.
