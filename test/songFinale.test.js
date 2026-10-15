@@ -55,3 +55,19 @@ test('buildPeakProgress is 1 at the peak and falls off', () => {
   assert.equal(buildPeakProgress(5000, 5000), 1);
   assert.ok(buildPeakProgress(5000, 5000 + 5000) < 0.2);
 });
+
+test('an opening-only timeline does not end the song at the opening', () => {
+  // Song started on its first 15s (OpeningAnalysis.asOpening): events stop
+  // at ~14s while the declared duration is the whole 4-minute song.
+  const timeline = [];
+  for (let t = 0; t < 14500; t += 500) timeline.push({ tMs: t, role: Role.RHYTHM, kick: true });
+  const whole = 240000;
+  const naive = analyzeSongFinale(timeline, whole);
+  assert.ok(naive.freezeAtMs < 15000, 'precondition: the bug this guards against');
+  const f = analyzeSongFinale(timeline, whole, null, { analyzedThroughMs: 15000 });
+  assert.ok(f.freezeAtMs >= whole - FINALE_FREEZE_LEAD_MS, `freeze at ${f.freezeAtMs}`);
+  assert.ok(f.silenceAtMs > 200000);
+  // A fully analysed song still ends on its last impact.
+  const full = analyzeSongFinale(timeline, whole, null, { analyzedThroughMs: whole });
+  assert.equal(full.lastImpactMs, naive.lastImpactMs);
+});

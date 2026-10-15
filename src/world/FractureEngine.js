@@ -389,7 +389,7 @@ export function shatterMotionU(ageMs) {
 }
 
 export class FractureEngine {
-  constructor(conductor, { canvasWidth, canvasHeight, songSeed, durationMs, energyCurves = null }) {
+  constructor(conductor, { canvasWidth, canvasHeight, songSeed, durationMs, energyCurves = null, analyzedThroughMs = null }) {
     this.conductor = conductor;
     this.w = canvasWidth;
     this.h = canvasHeight;
@@ -431,6 +431,7 @@ export class FractureEngine {
       conductor.timeline || [],
       durationMs,
       energyCurves,
+      { analyzedThroughMs },
     );
     // about-to-freeze arms this far before freezeAtMs (last impact + ε).
     this._freezeArmMs = Math.max(0, this.finale.freezeAtMs - FREEZE_LEAD_MS);

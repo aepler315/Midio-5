@@ -1828,6 +1828,9 @@ function startTimeline(timelineData, extra = {}) {
       rangeNarrative: timelineData.rangeNarrative || null,
       energyCurves: timelineData.energyCurves || null,
       ridgeMusicSession: timelineData.ridgeMusicSession,
+      // An opening-only analysis must not schedule the finale off the
+      // opening's last note (SongFinale.analyzeSongFinale).
+      analyzedThroughMs: timelineData.opening ? timelineData.opening.analyzedMs : null,
       // Logical stage always 1280×720 — canvas buffer may be 4K.
       canvasWidth: STAGE_W,
       canvasHeight: STAGE_H,

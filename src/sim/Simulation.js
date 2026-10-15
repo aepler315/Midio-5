@@ -55,6 +55,9 @@ export class Simulation {
     chapterState = null,
     rangeListening = true,
     ridgeMusicSession = null,
+    // Set while the song is playing on its opening analysis only: how far
+    // the timeline actually reaches (OpeningAnalysis.js asOpening).
+    analyzedThroughMs = null,
   } = {}) {
     this.conductor = conductor;
     this.paramBus = paramBus;
@@ -158,7 +161,7 @@ export class Simulation {
     this.highlightReel = new HighlightReel();
     this.fracture = new FractureEngine(conductor, {
       canvasWidth, canvasHeight, songSeed, durationMs: conductor.durationMs,
-      energyCurves,
+      energyCurves, analyzedThroughMs,
     });
 
     this.orogeny = new OrogenyDirector(energyCurves, conductor.durationMs || 0, conductor.barGrid);
