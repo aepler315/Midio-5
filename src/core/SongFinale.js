@@ -115,9 +115,17 @@ export function findBuildPeakMs(timeline, durationMs, energyCurves = null, lastI
  *   musicalEndMs: number,
  * }}
  */
-export function analyzeSongFinale(timeline, durationMs, energyCurves = null) {
+export function analyzeSongFinale(timeline, durationMs, energyCurves = null, { analyzedThroughMs = null } = {}) {
   const dur = durationMs > 0 ? durationMs : resolveLooseDuration(timeline);
-  const lastImpactMs = findLastImpactMs(timeline, dur);
+  // A song started on its opening (OpeningAnalysis.js) has a timeline that
+  // stops at the opening while the declared duration is the whole song. Its
+  // "last impact" is just the last note of the opening, so the finale would
+  // freeze, silence the music and end the song ~15s in. Until the whole-song
+  // analysis lands, the only honest end is the declared one.
+  const partial = analyzedThroughMs != null && dur > 0 && analyzedThroughMs < dur - 1;
+  const lastImpactMs = partial
+    ? Math.max(0, dur - FINALE_FREEZE_LEAD_MS)
+    : findLastImpactMs(timeline, dur);
   const buildPeakMs = findBuildPeakMs(timeline, dur, energyCurves, lastImpactMs);
 
   // Freeze just after the last impact so the hit is felt, then glass breaks.
