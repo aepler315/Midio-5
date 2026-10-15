@@ -14,6 +14,14 @@ inputs:
 runs:
   using: composite
   steps:
+    # Browser smokes render through SwiftShader on the CPU, so their time
+    # scales with cores. Hosted runners give private repositories half the
+    # cores of public ones; log what this job got so budgets can be read
+    # against it.
+    - name: Report runner resources
+      shell: bash
+      run: |
+        echo "Runner resources: $(nproc) CPUs, $(free -g | awk '/^Mem:/{print $2}') GiB RAM"
     - name: Setup Node
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
       with:

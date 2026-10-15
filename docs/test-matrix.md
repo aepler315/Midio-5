@@ -16,6 +16,14 @@ Revision tagged against the 20432ab audit unless a later row says otherwise.
 | Browser smoke | Playwright Chromium on `ubuntu-latest` | job `audio-smoke` |
 | Local audio-only app | Chromium-family browsers | README + `npm start` on loopback |
 
+Since 2026-10-14 the repository is private, and GitHub-hosted runners for
+private repositories have 2 CPUs instead of 4. Chromium renders through
+SwiftShader on the CPU, so every browser smoke and the parallel unit-test
+run take roughly twice as long as on the earlier 4-CPU runners (for
+example `plex-smoke` 7.5-8.7 min before, 13-16 min after). Job budgets
+assume 2 CPUs; the shared setup action logs each job's CPU and memory
+count as its first step.
+
 Root `package.json` scripts that CI does **not** run on every PR:
 `bench:sections`, `eval:worlds`. Those are operator tools. `test:car` runs in
 the `audio-smoke` job.
