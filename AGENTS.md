@@ -20,6 +20,10 @@ anything that must outlive artifact retention to a GitHub Release, and link
 it from the PR description. `docs/evidence/` is closed to new files; see its
 README.
 
+The heavy visual CI workflows run on a pull request only while it carries
+the `visual` label. Add that label to every PR that changes rendered
+appearance.
+
 Run relevant behavior tests and `npm test`/`npm run lint` before completion.
 Document unavailable browser/device checks accurately. For nonvisual changes,
 use the tests relevant to the change; a visual capture is unnecessary.
