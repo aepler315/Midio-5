@@ -132,6 +132,11 @@ import { FLAT_WEIGHTS } from '../audio/bands.js';
 import { VoyagePhase, constellationLife01, afterglowLife01 } from '../sim/SkyVoyage.js';
 import { blendSections, medianBeatSec, sectionIndexAt } from './BiomeSchedule.js';
 import { drawParticleBlend } from './WorldDraw.js';
+import {
+  gradeSkyStop, alpineWireHex, ALPINE_HORIZON_HEX,
+  drawBlueHourHorizon, drawScenicMoon, drawValleyMist, drawConiferSlope, drawBlueHourShore,
+  drawBlueHourGrade, drawSnowLine,
+} from './alpine/BlueHour.js';
 
 export { medianBeatSec } from './BiomeSchedule.js';
 
@@ -2408,6 +2413,9 @@ export class BiomeManager {
     }
 
     this._drawSky(ctx, canvas, A, B, t, dn.night);
+    if (this.world?.kind === 'alpine' && dn.moonAlt < 0.22) {
+      drawScenicMoon(ctx, canvas.width, canvas.height);
+    }
 
     // Planets + astral artifacts, behind everything else in the heavens --
     // purely atmospheric, first to go on the deepest perf rung.
@@ -2571,11 +2579,21 @@ export class BiomeManager {
       const pull = AERIAL_PULL[layerKey] || 0;
       return pull > 0.001 ? this.lerpCache.get(tint, skyHorizonNight, pull) : tint;
     };
-    const tintL2 = layerTint('L2'), tintL3 = layerTint('L3');
-    const tintL4 = layerTint('L4'), tintL5 = layerTint('L5');
+    let tintL2 = layerTint('L2'), tintL3 = layerTint('L3');
+    let tintL4 = layerTint('L4'), tintL5 = layerTint('L5');
+    // Blue hour: far ridges go cold and snowy, the near ones go to conifer
+    // black-green. The shapes stay the biome's own profiles.
+    if (this.world?.kind === 'alpine') {
+      tintL2 = this.lerpCache.get(tintL2, '#7e90a4', 0.5);
+      tintL3 = this.lerpCache.get(tintL3, '#24362f', 0.55);
+      tintL4 = this.lerpCache.get(tintL4, '#1a3028', 0.66);
+      tintL5 = this.lerpCache.get(tintL5, '#141e1a', 0.6);
+    }
     // What each range's crest wire sits between: its own body below, and
     // the sky or the next range back above it.
-    const wireAccent = this._rotated(this.lerpCache.get(A.celestial.haloColor, B.celestial.haloColor, t));
+    const wireAccent = this.world?.kind === 'alpine'
+      ? '#9aefff'
+      : this._rotated(this.lerpCache.get(A.celestial.haloColor, B.celestial.haloColor, t));
     this._crestTints = {
       L2: [tintL2, skyHorizonNight, wireAccent], L3: [tintL3, tintL2, wireAccent],
       L4: [tintL4, tintL3, wireAccent], L5: [tintL5, tintL4, wireAccent],
@@ -2678,6 +2696,13 @@ export class BiomeManager {
     this._drawCastShadow(ctx, canvas, 'L4', 'L5', scrollX2, scrollX3, A, B, t);
     if (this.world?.kind === 'alpine') {
       this._recordLandscapeGeometry(canvas, { L2: scrollX0, L3: scrollX1, L4: scrollX2, L5: scrollX3 }, A, B);
+      const ridges = this._landscapeGeometry?.layers;
+      drawBlueHourGrade(ctx, canvas.width, canvas.height, this._zoomedGroundY(canvas));
+      if (ridges?.L2) drawSnowLine(ctx, ridges.L2);
+      if (ridges?.L4) drawConiferSlope(ctx, ridges.L4, { scale: 1.7, alpha: 0.85 });
+      if (ridges?.L5) drawConiferSlope(ctx, ridges.L5, { scale: 2.5, alpha: 0.95 });
+      drawBlueHourHorizon(ctx, canvas.width, canvas.height);
+      drawValleyMist(ctx, canvas.width, canvas.height, this._zoomedGroundY(canvas), this.tSec);
     }
 
     // Ground view: switch to the fixed, never-zoomed transform for the
@@ -2696,6 +2721,9 @@ export class BiomeManager {
       this.light = convertLightBetween(this._scenicLight, this._scenicTransform, ctx.getTransform());
     }
     this._drawGround(ctx, groundCanvas, worldX, originX, A, B, t, tint);
+    if (this.world?.kind === 'alpine') {
+      drawBlueHourShore(ctx, groundCanvas.width, groundCanvas.height, this.groundY);
+    }
     // Light contact seam only — keep ranges readable (heavy mist/AO massacred them).
     this._drawTerrainFooting(ctx, groundCanvas, worldX, originX, A, B, t);
     this._drawFlood(ctx, groundCanvas);
@@ -3357,9 +3385,13 @@ export class BiomeManager {
       const pull = n === 3
         ? nightPull * (i === 0 ? 1 : i === 1 ? 0.75 : 0.45)
         : nightPull * lerp(1, 0.45, posFrac);
-      g.addColorStop(posFrac, pull > 0.02
+      let graded = pull > 0.02
         ? this.lerpCache.get(stop, NIGHT_SKY_COLOR, pull)
-        : stop);
+        : stop;
+      if (this.world?.kind === 'alpine') {
+        graded = gradeSkyStop(graded, n === 3 ? i : Math.round(posFrac * 2));
+      }
+      g.addColorStop(posFrac, graded);
     }
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -5026,8 +5058,10 @@ export class BiomeManager {
   }
 
   _drawHorizonEQ(ctx, canvas, worldX, A, B, t) {
-    const color = ensureMinLightness(
-      this._rotated(this.lerpCache.get(A.celestial.haloColor, B.celestial.haloColor, t)), .72);
+    const color = this.world?.kind === 'alpine'
+      ? ALPINE_HORIZON_HEX
+      : ensureMinLightness(
+        this._rotated(this.lerpCache.get(A.celestial.haloColor, B.celestial.haloColor, t)), .72);
     const eqMul = styleDials(this.visualStyle).horizonEqAlpha ?? 1;
     const pts = this._horizonEqPoints(canvas, worldX);
     if (this._landscapeGeometry) this._landscapeGeometry.horizon = pts;
@@ -6084,10 +6118,18 @@ export class BiomeManager {
     const { pts } = geom;
     const isGeo = layerKey === 'L4';
     const tints = this._crestTints?.[layerKey];
-    const wire = tints ? this._wireColor(tints[0], tints[1], tints[2]) : edgeLight;
+    const wire = this.world?.kind === 'alpine'
+      ? alpineWireHex(layerKey)
+      : (tints ? this._wireColor(tints[0], tints[1], tints[2]) : edgeLight);
     if (!wire) return;
 
     ctx.save();
+    if (this.world?.kind === 'alpine' && (layerKey === 'L4' || layerKey === 'L5')) {
+      drawConiferSlope(ctx, pts, {
+        scale: layerKey === 'L5' ? 1.15 : 0.7,
+        alpha: layerKey === 'L5' ? 0.92 : 0.7,
+      });
+    }
     if (isGeo) {
       let anyLift = false;
       for (const p of pts) if (p.lift > 1) { anyLift = true; break; }
@@ -7125,7 +7167,7 @@ export class BiomeManager {
         const cfg = WIRE_LAYERS.massif;
         drawCrestWire(ctx, ridgePts, {
           cfg,
-          color: this._wireColor(body, skyMid, cap),
+          color: this.world?.kind === 'alpine' ? alpineWireHex('massif') : this._wireColor(body, skyMid, cap),
           amp: wireAmplitude(cfg, loud, kick, this.tSec),
           sharp: clamp01(loud * 1.6),
           tSec: this.tSec,

@@ -21,6 +21,7 @@ import { salienceBudgetFor } from './SalienceBudget.js';
 import { isRendered, styleDials } from './VisualStyle.js';
 import { groundGlowLights, characterGlowLight } from './LightField.js';
 import { GroundResponse, recentConductorHits } from '../world/alpine/GroundResponse.js';
+import { drawBlueHourDuo } from '../world/alpine/BlueHour.js';
 import { quantizeCanvas } from './PaletteQuantize.js';
 
 // Reserve margin (logical stage px) around the visible frame that camera
@@ -351,9 +352,10 @@ export class Renderer {
     if (contactShadowsEnabled && sim.broshi && sim.broshi.burrow.depth <= 0.02) {
       this._drawContactShadow(ctx, contactShadow(sim.broshi.renderX, sim.broshi.groundY, sim.broshi.hopY, sim.broshi.shadowWidthPx, light));
     }
-    if (sim.broshi) sim.broshi.draw(ctx, pose, companionLights, sim.focus ? sim.focus.mul('burrow') : 1);
+    const blueHour = biomeManager?.world?.kind === 'alpine';
+    if (sim.broshi && !blueHour) sim.broshi.draw(ctx, pose, companionLights, sim.focus ? sim.focus.mul('burrow') : 1);
 
-    if (sim.performer) {
+    if (!blueHour && sim.performer) {
       this._drawMidioAfterimages(ctx, sim.performer, pose.midioDrawX, MIDIO_IDENTITY_HUE);
       this._drawGoldAfterimages(ctx, sim.performer, pose.midioDrawX, sim.timeMs);
     }
@@ -361,6 +363,25 @@ export class Renderer {
     const midioHeightAbove = sim.midio.groundY - pose.midioY;
     if (contactShadowsEnabled) {
       this._drawContactShadow(ctx, contactShadow(pose.midioDrawX, sim.midio.groundY, midioHeightAbove, midioWidthPx, light));
+    }
+    if (blueHour) {
+      const beat = sim.performer ? sim.performer.beatFlash : 0;
+      const apo = sim.apotheosis ? sim.apotheosis.progress : 0;
+      drawBlueHourDuo(ctx, {
+        timeMs: sim.timeMs,
+        reducedFlash: !!sim.reducedFlash,
+        cyan: {
+          x: pose.midioDrawX,
+          y: pose.midioY - 36,
+          scale: 74 * (pose.scaleX || 1) * (1 + 0.28 * apo),
+          kick: beat,
+        },
+        rose: sim.broshi && sim.broshi.burrow.depth <= 0.02 ? {
+          x: sim.broshi.renderX,
+          y: sim.broshi.groundY - sim.broshi.hopY - 18,
+          scale: 58 * (sim.broshi.squashY || 1),
+        } : null,
+      });
     }
     // Fever adds its own glow on top of the vibe's epic-ness -- a hot streak
     // makes Midio himself burn brighter, not just the world around him.
@@ -374,10 +395,12 @@ export class Renderer {
     // something that actually happens rather than something that was
     // always half-happening.
     const vibeMelt = sim.vibe ? 0.3 + 6.7 * sim.vibe.epic : 0;
-    this._drawMidio(ctx, pose, sim.performer, sim.timeMs / 1000, vibeMelt + feverGlow, sim.apotheosis, sim.reducedFlash, MIDIO_IDENTITY_HUE, sim.ensemble, companionLights, sim.focus ? sim.focus.mul('midio') : 1, sim.gaze,
-      sim.beatAnchor && sim.beatAnchor.periodMs > 0
-        ? sim.beatAnchor.phaseRad(sim.timeMs) / (Math.PI * 2)
-        : null);
+    if (!blueHour) {
+      this._drawMidio(ctx, pose, sim.performer, sim.timeMs / 1000, vibeMelt + feverGlow, sim.apotheosis, sim.reducedFlash, MIDIO_IDENTITY_HUE, sim.ensemble, companionLights, sim.focus ? sim.focus.mul('midio') : 1, sim.gaze,
+        sim.beatAnchor && sim.beatAnchor.periodMs > 0
+          ? sim.beatAnchor.phaseRad(sim.timeMs) / (Math.PI * 2)
+          : null);
+    }
 
     // Combo milestones (streaks of 5/10/20) no longer draw their number
     // above Midio. Under autoplay every song reaches all three in its first
@@ -397,7 +420,7 @@ export class Renderer {
       const heightAbove = sim.midasus.yFloor - sim.midasus.p.y;
       this._drawContactShadow(ctx, contactShadow(sim.midasus.p.x, sim.midasus.yFloor, heightAbove, sim.midasus.shadowWidthPx, light));
     }
-    if (sim.midasus) {
+    if (sim.midasus && !blueHour) {
       // Midasus.draw never sets ctx.globalAlpha to an absolute value
       // internally (verified directly), so an outer multiply here is safe
       // and cheaper than threading a new param through her whole draw path.

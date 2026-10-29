@@ -77,11 +77,6 @@
       "count": 1
     }
   },
-  "src/ui/TitleBackdrop.js": {
-    "no-unused-vars": {
-      "count": 4
-    }
-  },
   "src/utils/color.js": {
     "no-useless-assignment": {
       "count": 3

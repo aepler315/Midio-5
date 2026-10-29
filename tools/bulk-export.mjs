@@ -258,8 +258,17 @@ async function loadSong(page, file, { world, lyrics }) {
     }
   }
   await page.locator('#fileInput').setInputFiles(file);
-  await page.locator('#worldSelect[open]').waitFor({ timeout: 600000 });
-  await chooseWorld(page, world);
+  // One-world mode starts The Range without opening the picker. Wait for
+  // whichever happens first: the picker, or the export clock arming itself.
+  const opened = await Promise.race([
+    page.locator('#worldSelect[open]').waitFor({ timeout: 600000 }).then(() => 'dialog'),
+    page.waitForFunction(
+      () => window.__SMW?.exportReady === true || !!window.__SMW_EXPORT_ERROR,
+      null,
+      { timeout: 600000 },
+    ).then(() => 'ready'),
+  ]);
+  if (opened === 'dialog') await chooseWorld(page, world);
   await waitForExportReady(page);
   const info = await page.evaluate(() => ({
     durationMs: window.__SMW.durationMs,
