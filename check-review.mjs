@@ -1,0 +1,4 @@
+import { chromium } from 'file://wsl.localhost/Ubuntu/home/aepler315/midio-tree-cycle-fix/node_modules/playwright/index.mjs';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+const b=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});const p=await b.newPage({viewport:{width:1440,height:1000}});await p.goto(pathToFileURL(path.resolve('evidence/index.html')).href);await p.waitForFunction(()=>[...document.images].every(i=>i.complete&&i.naturalWidth>0));await p.selectOption('#time','20000');await p.locator('#seek').fill('10');await p.locator('#seek').dispatchEvent('input');await p.waitForFunction(()=>[...document.images].every(i=>i.complete&&i.naturalWidth>0));console.log(await p.locator('#stamp').textContent());await p.screenshot({path:'evidence/review-preview.png'});await b.close();
