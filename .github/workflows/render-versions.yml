@@ -25,7 +25,11 @@ jobs:
       - name: Verify history and archive behavior
         run: node --test test/version-history.test.mjs test/history-files.test.js
       - name: Build complete version picker
-        run: npm run stage:versions
+        run: |
+          # CNAME is a Pages-only input required by the existing stager.
+          touch CNAME
+          npm run stage:versions
+          rm -f _site/CNAME
       - name: Check published artifact
         run: |
           node --input-type=module <<'JS'
