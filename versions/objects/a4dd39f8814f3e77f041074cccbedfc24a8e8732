@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Maudio World</title>
+  <link rel="stylesheet" href="./src/ui/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="stage" width="1280" height="720"></canvas>
+
+    <!-- Every user-facing failure (bad file, decode error, no audio
+         support) surfaces here instead of a native alert() -- see
+         showErrorBanner() in main.js. Always mounted, hidden by default. -->
+    <div id="errorBanner" class="errorBanner hidden" role="alert">
+      <span id="errorBannerText" class="errorBannerText"></span>
+      <button id="errorBannerClose" type="button" class="errorBannerClose" aria-label="Dismiss">&times;</button>
+    </div>
+
+    <div id="loader" class="panel titleScreen">
+      <div class="titleBg" aria-hidden="true">
+        <div class="titleStars"></div>
+        <div class="titleGlow titleGlowA"></div>
+        <div class="titleGlow titleGlowB"></div>
+        <div class="titleGlow titleGlowC"></div>
+        <div class="titleHills"></div>
+      </div>
+
+      <div class="titleCard">
+        <div class="titleHero">
+          <div class="titleMascot" aria-hidden="true">
+            <span class="mascotBody"></span>
+            <span class="mascotEye mascotEyeL"></span>
+            <span class="mascotEye mascotEyeR"></span>
+            <span class="mascotShine"></span>
+          </div>
+          <div class="titleBrand">
+            <p class="titleEyebrow">music becomes a world</p>
+            <h1>
+              <span class="titleWord titleWordSuper">SUPER</span>
+              <span class="titleWord titleWordMidio">MAUDIO</span>
+              <span class="titleWord titleWordWorld">WORLD</span>
+            </h1>
+            <p class="titleTagline">Drop a song. Midio rides every jump, combo, and biome live from the beat.</p>
+            <p class="titleSub">Midio plays himself — just sit back and watch, or tap <kbd>F</kbd>/<kbd>J</kbd> along with the beat if you want to.</p>
+          </div>
+        </div>
+
+        <!-- Song search: free music by default, optional Soulseek via slskd -->
+        <section id="slskPanel" class="slskPanel" aria-label="Song search">
+          <div class="slskHeader">
+            <div class="slskTitleRow">
+              <h2 class="slskHeading">Find a song</h2>
+              <span id="slskModeBadge" class="slskModeBadge" data-mode="free" title="">free music</span>
+            </div>
+            <button id="slskSettingsBtn" type="button" class="ghostbtn chipbtn slskSettingsBtn" title="Optional Soulseek login">Soulseek</button>
+          </div>
+
+          <form id="slskSearchForm" class="slskSearchForm" autocomplete="off">
+            <input
+              id="slskQuery"
+              type="search"
+              name="q"
+              placeholder="Search free music or the network…"
+              maxlength="200"
+              spellcheck="false"
+              enterkeyhint="search"
+            />
+            <button id="slskSearchBtn" type="submit" class="slskSearchBtn">Search</button>
+          </form>
+
+          <div id="slskSettings" class="slskSettings hidden">
+            <p class="slskHint slskHintLead">
+              Search works right away on <strong>free music</strong> (no account).
+              Optional: unlock the Soulseek network with your account.
+            </p>
+            <label class="slskField">
+              <span>Soulseek user</span>
+              <input id="slskUser" type="text" placeholder="username" spellcheck="false" autocomplete="username" />
+            </label>
+            <label class="slskField">
+              <span>Password</span>
+              <input id="slskPass" type="password" placeholder="password" spellcheck="false" autocomplete="current-password" />
+            </label>
+            <div class="slskSettingsActions">
+              <button id="slskSaveCfg" type="button" class="slskSearchBtn">Connect Soulseek</button>
+              <button id="slskClearCfg" type="button" class="ghostbtn chipbtn">Use free music</button>
+            </div>
+            <details class="slskAdvanced">
+              <summary>Advanced (slskd)</summary>
+              <p class="slskHint">
+                Bundled daemon: <code>docker compose up -d slskd</code>.
+                Midio auto-detects it — leave these blank unless you run slskd elsewhere.
+              </p>
+              <label class="slskField">
+                <span>Connection</span>
+                <select id="slskModeSelect">
+                  <option value="free" selected>Free music (default)</option>
+                  <option value="direct">Direct Soulseek login</option>
+                  <option value="slskd">slskd server</option>
+                </select>
+              </label>
+              <div id="slskdFields" class="slskFieldGroup">
+                <label class="slskField">
+                  <span>slskd URL</span>
+                  <input id="slskdUrl" type="url" placeholder="http://127.0.0.1:5030" spellcheck="false" value="http://127.0.0.1:5030" />
+                </label>
+                <label class="slskField">
+                  <span>API key <em>(leave blank for bundled)</em></span>
+                  <input id="slskdKey" type="password" placeholder="auto (midio-local-dev-key)" spellcheck="false" autocomplete="off" />
+                </label>
+              </div>
+            </details>
+          </div>
+
+          <p id="slskStatus" class="slskStatus" role="status"></p>
+          <p id="slskEmpty" class="slskEmpty">Type a song or artist and hit <strong>Search</strong> — free tracks work with zero setup. Title · Artist · Album · Length.</p>
+          <div id="slskResults" class="slskResults" role="list"></div>
+          <p id="slskLegal" class="slskLegal">Free results are open / demo audio. Soulseek downloads: only take files you have the right to use.</p>
+        </section>
+
+        <div class="slskDivider"><span>or load your own file</span></div>
+
+        <div id="dropzone" tabindex="0" role="button" aria-label="Drop or choose a music file">
+          <div class="dropzoneInner">
+            <span class="dropIcon" aria-hidden="true">&#9834;</span>
+            <span class="dropPrimary">Drop MIDI or audio to play</span>
+            <span class="dropSecondary">.mid &middot; mp3 &middot; wav &middot; flac &mdash; multi-stem drops welcome</span>
+            <span class="dropSecondary">drop a MIDI <em>and</em> audio together: the recording plays, the score drives the visuals</span>
+            <label class="filebtn" onclick="event.stopPropagation()">
+              Browse files
+              <input id="fileInput" type="file" accept=".mid,.midi,audio/*,.mp3,.wav,.flac" multiple hidden />
+            </label>
+          </div>
+        </div>
+
+        <button id="demoBtn" type="button" class="demoBtn">
+          <span class="demoBtnLabel">Play demo</span>
+          <span class="demoBtnHint">no file needed</span>
+        </button>
+
+        <div class="titleMeta">
+          <p class="titleFlashNote">Contains flashing lights, camera shake, and sudden scene cuts — the <strong>Reduced flash &amp; motion</strong> toggle below dampens all three.</p>
+          <div class="prefRow">
+
+            <button id="noLyricsBtn" class="ghostbtn chipbtn" type="button" aria-pressed="false" title="Skip the lyric search for audio files (remembered)">No lyrics: off</button>
+            <button id="btLatencyBtn" class="ghostbtn chipbtn" type="button" aria-pressed="false" title="Floor output-latency compensation for Bluetooth headphones (~200 ms). Remembered.">BT latency: off</button>
+            <button id="reducedFlashBtn" class="ghostbtn chipbtn" type="button" aria-pressed="false" title="Caps screen flashes AND dampens camera shake/zoom for photosensitivity or motion sensitivity. Defaults on if your system's own reduced-motion setting is on. Remembered. Also toggleable with R.">Reduced flash &amp; motion: off</button>
+          </div>
+
+          <div class="seedRow" title="Pin a world seed. Leave blank for auto from the song.">
+            <label for="seedInput">Seed</label>
+            <input id="seedInput" type="text" spellcheck="false" autocomplete="off" placeholder="auto" maxlength="48" />
+            <button id="seedRandomBtn" class="ghostbtn chipbtn" type="button" title="Random seed">Random</button>
+          </div>
+
+          <div class="resRow" title="Stage render resolution (sim stays 16:9 logical; canvas upscales to this).">
+            <label for="stageRes">Stage</label>
+            <select id="stageRes" title="Internal stage resolution (sim is 1280×720; buffer upscales). Default 1080p.">
+              <option value="720">720p</option>
+              <option value="1080" selected>1080p</option>
+              <option value="1440">1440p 60</option>
+              <option value="2160">4K</option>
+            </select>
+          </div>
+
+          <details class="titleAdvanced">
+            <summary>Find music (Jamendo)</summary>
+            <p class="hint">
+              Free, Creative-Commons-licensed tracks via
+              <a href="https://www.jamendo.com" target="_blank" rel="noopener">Jamendo</a>
+              &mdash; non-commercial use only under their API terms. Paste a free
+              key from <a href="https://devportal.jamendo.com" target="_blank" rel="noopener">devportal.jamendo.com</a>.
+            </p>
+            <div class="jamendoRow">
+              <input id="jamendoClientIdInput" type="text" spellcheck="false" autocomplete="off" placeholder="Jamendo client_id" />
+            </div>
+            <div class="jamendoRow">
+              <input id="jamendoSearchInput" type="text" spellcheck="false" autocomplete="off" placeholder="Search songs, artists, genres&hellip;" />
+              <button id="jamendoSearchBtn" type="button" class="ghostbtn chipbtn">Search</button>
+            </div>
+            <p id="jamendoStatus" class="hint jamendoStatus hidden"></p>
+            <ul id="jamendoResults" class="jamendoResults"></ul>
+          </details>
+
+          <details class="titleAdvanced">
+            <summary>SoundFonts & extras</summary>
+            <div class="sfRow">
+              <label class="filebtn">
+                Load .sf2 / .zip
+                <input id="sfFileInput" type="file" accept=".sf2,.zip" multiple hidden />
+              </label>
+              <label class="filebtn">
+                Folder
+                <input id="sfDirInput" type="file" webkitdirectory hidden />
+              </label>
+              <button id="sfDirBtn" type="button" class="ghostbtn">Open directory&hellip;</button>
+            </div>
+            <p class="hint">Auto-load: put <code>.sf2</code>/<code>.zip</code> in <code>soundfonts/</code> next to this page. Swap songs anytime by dropping a new file mid-run.</p>
+          </details>
+
+          <p id="progressText" class="hint progressHint hidden"></p>
+
+          <ul class="titleKeys" aria-label="Keyboard shortcuts">
+            <li><kbd>F</kbd>/<kbd>J</kbd> tap the groove &mdash; low / high</li>
+            <li><kbd>C</kbd> guided calibration</li>
+            <li><kbd>T</kbd> tracks</li>
+            <li><kbd>G</kbd> fonts</li>
+            <li><kbd>P</kbd> fps</li>
+            <li><kbd>R</kbd> reduced flash</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div id="hud" class="hidden">
+      <div id="hudRight">
+        <button id="pauseBtn" class="ghostbtn iconbtn" type="button" title="Pause">&#9208;</button>
+        <button id="stopBtn" class="ghostbtn iconbtn" type="button" title="Stop (back to title)">&#9209;</button>
+        <button id="fullscreenBtn" class="ghostbtn iconbtn" type="button" title="Fullscreen (F11)">&#9974;</button>
+        <button id="btLatencyHudBtn" class="ghostbtn" type="button" aria-pressed="false" title="Bluetooth latency mode (~200 ms floor). Remembered.">BT lag</button>
+        <button id="calibrateBtn" class="ghostbtn" type="button" title="Guided tap calibration -- tap along with the beat so taps register right on time. Same as the C key. The only way to reach this on a phone.">Sync</button>
+
+        <button id="settingsBtn" class="ghostbtn iconbtn" type="button" title="SoundFont settings (hidden fonts)">&#9881;</button>
+        <div id="trackBadge" class="hidden">
+          <button id="trackBadgeBtn" type="button"></button>
+          <div id="trackList"></div>
+        </div>
+      </div>
+    </div>
+    <!-- Tap recalibration (RecalibrationOverlay.js). Purely visual and
+         pointer-events:none, so taps fall through to the canvas and reach
+         the existing BeatAnchor handler untouched. The music never stops. -->
+    <div id="recalPanel" class="recalPanel hidden" aria-hidden="true">
+      <div id="recalNumber" class="recalNumber">1</div>
+      <p id="recalInstruction" class="recalInstruction">
+        <strong>Tap the groove, not the clock.</strong>
+        Don&rsquo;t tick along with straight time &mdash; hit whatever you&rsquo;d
+        slap the table to: the kick, the snare, wherever your hand wants to go.
+      </p>
+      <div id="recalPips" class="recalPips" aria-hidden="true"></div>
+      <div class="recalConf"><div id="recalConfFill" class="recalConfFill"></div></div>
+      <p id="recalStatus" class="recalStatus"></p>
+    </div>
+
+    <!-- A non-blocking offer, not an interruption: SyncMonitor detects when
+         the chart's own beat grid reads as scattered against the player's
+         kicks (the "characters are moving randomly" failure) and raises
+         this at most twice per song. Music never stops; dismissing it just
+         goes away. -->
+    <div id="syncPrompt" class="syncPrompt hidden" role="status">
+      <span class="syncPromptText">The sync looks a little off — want to tap it in?</span>
+      <button id="syncPromptFixBtn" type="button" class="syncPromptFixBtn">Tap to fix</button>
+      <button id="syncPromptDismissBtn" type="button" class="syncPromptDismissBtn" aria-label="Dismiss">&times;</button>
+    </div>
+
+    <div id="auditionPanel" class="panel hidden">
+      <h1 id="auditionHeading">PULLING THE RECORDING APART</h1>
+      <canvas id="auditionCanvas" width="420" height="220"></canvas>
+      <p id="auditionText" class="sub">Separating into frequency bands…</p>
+      <div id="auditionBar"><div id="auditionBarFill"></div></div>
+      <div id="lyricsRow" class="hidden">
+        <p id="lyricsStatus" class="sub"></p>
+        <div id="lyricsFields" class="hidden">
+          <input id="lyricsArtistInput" type="text" placeholder="Artist" autocomplete="off" />
+          <input id="lyricsTitleInput" type="text" placeholder="Title" autocomplete="off" />
+          <button id="lyricsFindBtn" class="ghostbtn" type="button">Find lyrics</button>
+          <button id="lyricsSkipBtn" class="ghostbtn" type="button">Skip</button>
+          <button id="lyricsNoneBtn" class="ghostbtn" type="button" title="Skip lyrics now and for every future song">No lyrics</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="dragOverlay">
+      <div class="dragOverlayMsg">Drop to play</div>
+    </div>
+
+    <!-- CSS-only, no JS: a portrait phone letterboxes the 16:9 stage down
+         to a thin strip (see #stage's object-fit: contain). Shown only
+         under the narrow-portrait media query below; never blocks input. -->
+    <div id="landscapeHint" class="landscapeHint" aria-hidden="true">Rotate your device for the full view</div>
+
+    <div id="fontModal" class="modalBackdrop hidden">
+      <div id="fontModalPanel" class="modalPanel">
+        <div class="modalHeader">
+          <h2 id="fontModalTitle">SoundFonts</h2>
+          <button id="fontModalClose" class="ghostbtn iconbtn" type="button" aria-label="Close">&times;</button>
+        </div>
+        <div id="fontModalList" class="fontList"></div>
+        <div id="fontAuditionStatus" class="auditionStatus hidden"></div>
+        <div class="modalFooter">
+          <label class="filebtn">
+            Load .sf2 / .zip
+            <input id="fontModalFileInput" type="file" accept=".sf2,.zip" multiple hidden />
+          </label>
+          <label class="filebtn">
+            Folder
+            <input id="fontModalDirInput" type="file" webkitdirectory hidden />
+          </label>
+          <button id="fontModalDirBtn" type="button" class="ghostbtn">Open directory…</button>
+          <button id="fontHiddenToggle" type="button" class="ghostbtn">Hidden (0)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="completePanel" class="panel completePanel hidden">
+      <div class="completeCard">
+        <p class="completeEyebrow" id="completeSongName">Song</p>
+        <h1>Complete</h1>
+        <div id="completeSeedRow" class="completeSeedRow">
+          <span class="seedLabel">Seed</span>
+          <code id="completeSeed">————————</code>
+          <button id="copySeedBtn" type="button" class="ghostbtn chipbtn" title="Copy seed">Copy</button>
+        </div>
+        <div id="resultsGrid" class="resultsGrid"></div>
+        <div id="filmstrip" class="hidden"></div>
+        <div class="completeActions">
+          <button id="replaySameSeedBtn" type="button">Replay seed</button>
+          <button id="replayNewSeedBtn" type="button" class="ghostbtn">New seed</button>
+          <button id="playAgainBtn" type="button" class="ghostbtn">Title</button>
+        </div>
+        <div id="completeNewSeedRow" class="seedRow completeNewSeedRow hidden" title="Pick a seed for the replay.">
+          <label for="completeNewSeedInput">Seed</label>
+          <input id="completeNewSeedInput" type="text" spellcheck="false" autocomplete="off" placeholder="auto" maxlength="48" />
+          <button id="completeNewSeedStartBtn" type="button" class="ghostbtn chipbtn">Start</button>
+          <button id="completeNewSeedCancelBtn" type="button" class="ghostbtn chipbtn">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="filmstripModal" class="modalBackdrop hidden">
+      <div class="modalPanel filmstripModalPanel">
+        <div class="modalHeader">
+          <h2 id="filmstripModalTitle">Highlight</h2>
+          <button id="filmstripModalClose" class="ghostbtn iconbtn" type="button" aria-label="Close">&times;</button>
+        </div>
+        <img id="filmstripModalImg" alt="" />
+        <div class="modalFooter">
+          <a id="filmstripModalDownload" class="ghostbtn" download>Download</a>
+        </div>
+      </div>
+    </div>
+
+    <div id="debugOverlay" class="hidden"></div>
+    <div id="fpsHud" class="hidden"></div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

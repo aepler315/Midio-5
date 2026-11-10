@@ -1,0 +1,5274 @@
+{
+  "schema": 2,
+  "buildSha": "859820b803b286a594ea80804d8c3870d1e40496",
+  "liveId": "v-a3b0ad66d130",
+  "entries": [
+    {
+      "id": "v-f538eb088aa8",
+      "label": "Claude/super midio world spec 8hsvbq (#1)",
+      "visualSha": "f538eb088aa87779d2d5aa2b12f7b16c5f9f1d01",
+      "sourceSha": "f538eb088aa87779d2d5aa2b12f7b16c5f9f1d01",
+      "sourcePr": 1,
+      "date": "2026-07-02",
+      "revisions": [
+        "f538eb088aa87779d2d5aa2b12f7b16c5f9f1d01"
+      ],
+      "live": false,
+      "updated": "2026-07-02",
+      "entryPath": "versions/run/v-f538eb088aa8/"
+    },
+    {
+      "id": "v-cf127489ebd9",
+      "label": "feat: obstacle⇄jump contract and rolling ground (items 4 & 5)",
+      "visualSha": "cf127489ebd904c39180056dbbc757d5ecdae042",
+      "sourceSha": "cf127489ebd904c39180056dbbc757d5ecdae042",
+      "sourcePr": null,
+      "date": "2026-07-02",
+      "revisions": [
+        "cf127489ebd904c39180056dbbc757d5ecdae042"
+      ],
+      "live": false,
+      "updated": "2026-07-02",
+      "entryPath": "versions/run/v-cf127489ebd9/"
+    },
+    {
+      "id": "v-df68bffc32b5",
+      "label": "style: render ground as geometric wireframe platforms",
+      "visualSha": "df68bffc32b59721b4f6a60ed15bdce76c67e760",
+      "sourceSha": "df68bffc32b59721b4f6a60ed15bdce76c67e760",
+      "sourcePr": null,
+      "date": "2026-07-02",
+      "revisions": [
+        "df68bffc32b59721b4f6a60ed15bdce76c67e760"
+      ],
+      "live": false,
+      "updated": "2026-07-02",
+      "entryPath": "versions/run/v-df68bffc32b5/"
+    },
+    {
+      "id": "v-cf69244ce321",
+      "label": "feat: equalizer becomes a distant horizon background (item 2)",
+      "visualSha": "cf69244ce32131ef461dccf6ff18dece89cc8a10",
+      "sourceSha": "cf69244ce32131ef461dccf6ff18dece89cc8a10",
+      "sourcePr": null,
+      "date": "2026-07-02",
+      "revisions": [
+        "cf69244ce32131ef461dccf6ff18dece89cc8a10"
+      ],
+      "live": false,
+      "updated": "2026-07-02",
+      "entryPath": "versions/run/v-cf69244ce321/"
+    },
+    {
+      "id": "v-45ec6df85be5",
+      "label": "feat: wire-mesh characters with geometry-driven edge color (item 1)",
+      "visualSha": "45ec6df85be5d0d657728f917b5dcc2d6164e50f",
+      "sourceSha": "45ec6df85be5d0d657728f917b5dcc2d6164e50f",
+      "sourcePr": null,
+      "date": "2026-07-02",
+      "revisions": [
+        "45ec6df85be5d0d657728f917b5dcc2d6164e50f"
+      ],
+      "live": false,
+      "updated": "2026-07-02",
+      "entryPath": "versions/run/v-45ec6df85be5/"
+    },
+    {
+      "id": "v-3145ec55f2c7",
+      "label": "feat: Stage 3 CalmDirector choreography + Stage 6 Midio stage presence",
+      "visualSha": "3145ec55f2c74272f5f597fcc432db321c832d92",
+      "sourceSha": "3145ec55f2c74272f5f597fcc432db321c832d92",
+      "sourcePr": null,
+      "date": "2026-07-02",
+      "revisions": [
+        "3145ec55f2c74272f5f597fcc432db321c832d92"
+      ],
+      "live": false,
+      "updated": "2026-07-02",
+      "entryPath": "versions/run/v-3145ec55f2c7/"
+    },
+    {
+      "id": "v-182e41f0d8d3",
+      "label": "feat: perf-degradation governor + fix top-left cast confinement + explosive energy pass",
+      "visualSha": "182e41f0d8d3f0279b8b61fd9040144db0b31a22",
+      "sourceSha": "182e41f0d8d3f0279b8b61fd9040144db0b31a22",
+      "sourcePr": null,
+      "date": "2026-07-02",
+      "revisions": [
+        "182e41f0d8d3f0279b8b61fd9040144db0b31a22"
+      ],
+      "live": false,
+      "updated": "2026-07-02",
+      "entryPath": "versions/run/v-182e41f0d8d3/"
+    },
+    {
+      "id": "v-4ba09e187bdd",
+      "label": "checkpoint: character scale, two-row horizon EQ, enriched wireframe ground",
+      "visualSha": "4ba09e187bdd72c3423514a3ab219fd937ec8ebe",
+      "sourceSha": "4ba09e187bdd72c3423514a3ab219fd937ec8ebe",
+      "sourcePr": null,
+      "date": "2026-07-04",
+      "revisions": [
+        "4ba09e187bdd72c3423514a3ab219fd937ec8ebe"
+      ],
+      "live": false,
+      "updated": "2026-07-04",
+      "entryPath": "versions/run/v-4ba09e187bdd/"
+    },
+    {
+      "id": "v-f2627540842f",
+      "label": "refine visual engine: mesh fill, deformation lighting, EQ, ground, obstacles, vignette",
+      "visualSha": "f2627540842f978bfcaa9f150b7e2067906e0fd7",
+      "sourceSha": "f2627540842f978bfcaa9f150b7e2067906e0fd7",
+      "sourcePr": null,
+      "date": "2026-07-04",
+      "revisions": [
+        "f2627540842f978bfcaa9f150b7e2067906e0fd7"
+      ],
+      "live": false,
+      "updated": "2026-07-04",
+      "entryPath": "versions/run/v-f2627540842f/"
+    },
+    {
+      "id": "v-05cb781f7411",
+      "label": "feat(visual): ground-horizon-depth — unified parallax depth cues",
+      "visualSha": "05cb781f74116cfde85d70c84bd1b3d422f36fcd",
+      "sourceSha": "05cb781f74116cfde85d70c84bd1b3d422f36fcd",
+      "sourcePr": null,
+      "date": "2026-07-05",
+      "revisions": [
+        "05cb781f74116cfde85d70c84bd1b3d422f36fcd"
+      ],
+      "live": false,
+      "updated": "2026-07-05",
+      "entryPath": "versions/run/v-05cb781f7411/"
+    },
+    {
+      "id": "v-409e0e5fe936",
+      "label": "feat(sim): Midio/Broshi kinetic presence pass",
+      "visualSha": "409e0e5fe936867dcb7ba97ffea64ee8e5e65edd",
+      "sourceSha": "409e0e5fe936867dcb7ba97ffea64ee8e5e65edd",
+      "sourcePr": null,
+      "date": "2026-07-05",
+      "revisions": [
+        "409e0e5fe936867dcb7ba97ffea64ee8e5e65edd"
+      ],
+      "live": false,
+      "updated": "2026-07-05",
+      "entryPath": "versions/run/v-409e0e5fe936/"
+    },
+    {
+      "id": "v-47af5f194f9a",
+      "label": "feat(world): EQ mountains and pine forest replace rectangle EQ",
+      "visualSha": "47af5f194f9a21c6301dde321820936cf42c3e13",
+      "sourceSha": "47af5f194f9a21c6301dde321820936cf42c3e13",
+      "sourcePr": null,
+      "date": "2026-07-05",
+      "revisions": [
+        "47af5f194f9a21c6301dde321820936cf42c3e13"
+      ],
+      "live": false,
+      "updated": "2026-07-05",
+      "entryPath": "versions/run/v-47af5f194f9a/"
+    },
+    {
+      "id": "v-e366c22579e1",
+      "label": "fix(sim): Midasus note-latch score fidelity",
+      "visualSha": "e366c22579e12599a943b9ff9663bf0d6c8c2bb6",
+      "sourceSha": "e366c22579e12599a943b9ff9663bf0d6c8c2bb6",
+      "sourcePr": null,
+      "date": "2026-07-05",
+      "revisions": [
+        "e366c22579e12599a943b9ff9663bf0d6c8c2bb6"
+      ],
+      "live": false,
+      "updated": "2026-07-05",
+      "entryPath": "versions/run/v-e366c22579e1/"
+    },
+    {
+      "id": "v-02455ea25dd3",
+      "label": "feat(sim): musical terracing planner",
+      "visualSha": "02455ea25dd3ae6ebdd64516c51d18367c9252da",
+      "sourceSha": "02455ea25dd3ae6ebdd64516c51d18367c9252da",
+      "sourcePr": null,
+      "date": "2026-07-05",
+      "revisions": [
+        "02455ea25dd3ae6ebdd64516c51d18367c9252da"
+      ],
+      "live": false,
+      "updated": "2026-07-05",
+      "entryPath": "versions/run/v-02455ea25dd3/"
+    },
+    {
+      "id": "v-e6b3b23e99fe",
+      "label": "feat(render): terraced obstacle drawing",
+      "visualSha": "e6b3b23e99fedba530bc4a7ecd3363bbcd2c5c76",
+      "sourceSha": "e6b3b23e99fedba530bc4a7ecd3363bbcd2c5c76",
+      "sourcePr": null,
+      "date": "2026-07-05",
+      "revisions": [
+        "e6b3b23e99fedba530bc4a7ecd3363bbcd2c5c76"
+      ],
+      "live": false,
+      "updated": "2026-07-05",
+      "entryPath": "versions/run/v-e6b3b23e99fe/"
+    },
+    {
+      "id": "v-c80373f5fc54",
+      "label": "feat(render): per-character scale constants",
+      "visualSha": "c80373f5fc54d87eb35ca9f9af282ceed498bba0",
+      "sourceSha": "c80373f5fc54d87eb35ca9f9af282ceed498bba0",
+      "sourcePr": null,
+      "date": "2026-07-05",
+      "revisions": [
+        "c80373f5fc54d87eb35ca9f9af282ceed498bba0"
+      ],
+      "live": false,
+      "updated": "2026-07-05",
+      "entryPath": "versions/run/v-c80373f5fc54/"
+    },
+    {
+      "id": "v-8812da79f791",
+      "label": "fix(world): smooth ground surface and remove grid artifacts",
+      "visualSha": "8812da79f791c96c38c457c384877c4dfda3cfab",
+      "sourceSha": "8812da79f791c96c38c457c384877c4dfda3cfab",
+      "sourcePr": null,
+      "date": "2026-07-05",
+      "revisions": [
+        "8812da79f791c96c38c457c384877c4dfda3cfab"
+      ],
+      "live": false,
+      "updated": "2026-07-05",
+      "entryPath": "versions/run/v-8812da79f791/"
+    },
+    {
+      "id": "v-6efdaf37cf31",
+      "label": "feat(visual): high-energy cast pass — glow, motion, camera punch",
+      "visualSha": "6efdaf37cf313776d1b21ec23676b13212cde9be",
+      "sourceSha": "6efdaf37cf313776d1b21ec23676b13212cde9be",
+      "sourcePr": null,
+      "date": "2026-07-05",
+      "revisions": [
+        "6efdaf37cf313776d1b21ec23676b13212cde9be"
+      ],
+      "live": false,
+      "updated": "2026-07-05",
+      "entryPath": "versions/run/v-6efdaf37cf31/"
+    },
+    {
+      "id": "v-a047a755dd0d",
+      "label": "Claude/super midio world spec 8hsvbq (#4)",
+      "visualSha": "a047a755dd0d20468e2ce980de6988597e2719ff",
+      "sourceSha": "a047a755dd0d20468e2ce980de6988597e2719ff",
+      "sourcePr": 4,
+      "date": "2026-07-08",
+      "revisions": [
+        "a047a755dd0d20468e2ce980de6988597e2719ff"
+      ],
+      "live": false,
+      "updated": "2026-07-08",
+      "entryPath": "versions/run/v-a047a755dd0d/"
+    },
+    {
+      "id": "v-27bd7e66023a",
+      "label": "The Stage model, a ferocity pass, and the HypeDirector (#5)",
+      "visualSha": "27bd7e66023a74884ea83c2af9d2ccecf681487a",
+      "sourceSha": "27bd7e66023a74884ea83c2af9d2ccecf681487a",
+      "sourcePr": 5,
+      "date": "2026-07-08",
+      "revisions": [
+        "27bd7e66023a74884ea83c2af9d2ccecf681487a"
+      ],
+      "live": false,
+      "updated": "2026-07-08",
+      "entryPath": "versions/run/v-27bd7e66023a/"
+    },
+    {
+      "id": "v-983d255c1a26",
+      "label": "Claude/super midio world spec 8hsvbq (#6)",
+      "visualSha": "983d255c1a26126ce5eb9f76ec95812a629f1fcb",
+      "sourceSha": "983d255c1a26126ce5eb9f76ec95812a629f1fcb",
+      "sourcePr": 6,
+      "date": "2026-07-09",
+      "revisions": [
+        "983d255c1a26126ce5eb9f76ec95812a629f1fcb"
+      ],
+      "live": false,
+      "updated": "2026-07-09",
+      "entryPath": "versions/run/v-983d255c1a26/"
+    },
+    {
+      "id": "v-9b3aaee3d481",
+      "label": "feat: WebGL renderer path + drag-and-drop MIDI custom biome import (q… (#7)",
+      "visualSha": "9b3aaee3d481b44c038648e1d4590c3dee61ec23",
+      "sourceSha": "9b3aaee3d481b44c038648e1d4590c3dee61ec23",
+      "sourcePr": 7,
+      "date": "2026-07-10",
+      "revisions": [
+        "9b3aaee3d481b44c038648e1d4590c3dee61ec23"
+      ],
+      "live": false,
+      "updated": "2026-07-10",
+      "entryPath": "versions/run/v-9b3aaee3d481/"
+    },
+    {
+      "id": "v-1dbec56ff1f8",
+      "label": "fix: MIDI restore + feature — strip PR#7 UTF-16 corruption, WebGL pa… (#8)",
+      "visualSha": "1dbec56ff1f8920d331f60e69069dcaec71cea0b",
+      "sourceSha": "1dbec56ff1f8920d331f60e69069dcaec71cea0b",
+      "sourcePr": 7,
+      "date": "2026-07-10",
+      "revisions": [
+        "1dbec56ff1f8920d331f60e69069dcaec71cea0b"
+      ],
+      "live": false,
+      "updated": "2026-07-10",
+      "entryPath": "versions/run/v-1dbec56ff1f8/"
+    },
+    {
+      "id": "v-c2127356dd94",
+      "label": "Claude/super midio world spec 8hsvbq (#9)",
+      "visualSha": "c2127356dd94edebbfd5e96ef89297a8b4617d30",
+      "sourceSha": "c2127356dd94edebbfd5e96ef89297a8b4617d30",
+      "sourcePr": 9,
+      "date": "2026-07-11",
+      "revisions": [
+        "c2127356dd94edebbfd5e96ef89297a8b4617d30"
+      ],
+      "live": false,
+      "updated": "2026-07-11",
+      "entryPath": "versions/run/v-c2127356dd94/"
+    },
+    {
+      "id": "v-e4434cea6335",
+      "label": "Player fever, tap judge, font audition, and world polish (#11)",
+      "visualSha": "e4434cea63356356904ab31a4ecc0b6ba74c2822",
+      "sourceSha": "e4434cea63356356904ab31a4ecc0b6ba74c2822",
+      "sourcePr": 11,
+      "date": "2026-07-14",
+      "revisions": [
+        "e4434cea63356356904ab31a4ecc0b6ba74c2822"
+      ],
+      "live": false,
+      "updated": "2026-07-14",
+      "entryPath": "versions/run/v-e4434cea6335/"
+    },
+    {
+      "id": "v-89970e7f0e6b",
+      "label": "feat: note highway, tap densities, fullscreen, and game SFX (#12)",
+      "visualSha": "89970e7f0e6ba50dfe4ecfbde80896a4ee5c3c2b",
+      "sourceSha": "89970e7f0e6ba50dfe4ecfbde80896a4ee5c3c2b",
+      "sourcePr": 12,
+      "date": "2026-07-14",
+      "revisions": [
+        "89970e7f0e6ba50dfe4ecfbde80896a4ee5c3c2b"
+      ],
+      "live": false,
+      "updated": "2026-07-14",
+      "entryPath": "versions/run/v-89970e7f0e6b/"
+    },
+    {
+      "id": "v-7890f6d308cf",
+      "label": "Drop impact pack and music-reactive weather (#13)",
+      "visualSha": "7890f6d308cf4d1bf1ecca5b191fd4a93ac48ed0",
+      "sourceSha": "7890f6d308cf4d1bf1ecca5b191fd4a93ac48ed0",
+      "sourcePr": 13,
+      "date": "2026-07-15",
+      "revisions": [
+        "7890f6d308cf4d1bf1ecca5b191fd4a93ac48ed0"
+      ],
+      "live": false,
+      "updated": "2026-07-15",
+      "entryPath": "versions/run/v-7890f6d308cf/"
+    },
+    {
+      "id": "v-83a18486fd79",
+      "label": "The Lens: zoom into world interiors, autoplay, ambient obstacles (#14)",
+      "visualSha": "83a18486fd79551b03dfd0afd4077ab7593dd5e4",
+      "sourceSha": "83a18486fd79551b03dfd0afd4077ab7593dd5e4",
+      "sourcePr": 14,
+      "date": "2026-07-16",
+      "revisions": [
+        "83a18486fd79551b03dfd0afd4077ab7593dd5e4"
+      ],
+      "live": false,
+      "updated": "2026-07-16",
+      "entryPath": "versions/run/v-83a18486fd79/"
+    },
+    {
+      "id": "v-febaa439bc4c",
+      "label": "The Living Stage: trio glow-up, breathing ground, beat zoom, pinch, melody/bass anchoring, orogeny (#15)",
+      "visualSha": "febaa439bc4cb9dc942b761a7044cd1da354b50b",
+      "sourceSha": "febaa439bc4cb9dc942b761a7044cd1da354b50b",
+      "sourcePr": 15,
+      "date": "2026-07-17",
+      "revisions": [
+        "febaa439bc4cb9dc942b761a7044cd1da354b50b"
+      ],
+      "live": false,
+      "updated": "2026-07-17",
+      "entryPath": "versions/run/v-febaa439bc4c/"
+    },
+    {
+      "id": "v-ef7a77d556a8",
+      "label": "Intentional zoom: cinematic beat-zoom, world-adaptation auto-return, interiors removed (#16)",
+      "visualSha": "ef7a77d556a804b0cded5d2f711f19baf5b04f45",
+      "sourceSha": "ef7a77d556a804b0cded5d2f711f19baf5b04f45",
+      "sourcePr": 16,
+      "date": "2026-07-17",
+      "revisions": [
+        "ef7a77d556a804b0cded5d2f711f19baf5b04f45"
+      ],
+      "live": false,
+      "updated": "2026-07-17",
+      "entryPath": "versions/run/v-ef7a77d556a8/"
+    },
+    {
+      "id": "v-d0f95333a03c",
+      "label": "Audio analysis reaches MIDI parity: real pitch tracking, richer fingerprint (#17)",
+      "visualSha": "d0f95333a03cd57295db92a82422d6d094e820cd",
+      "sourceSha": "d0f95333a03cd57295db92a82422d6d094e820cd",
+      "sourcePr": 17,
+      "date": "2026-07-17",
+      "revisions": [
+        "d0f95333a03cd57295db92a82422d6d094e820cd"
+      ],
+      "live": false,
+      "updated": "2026-07-17",
+      "entryPath": "versions/run/v-d0f95333a03c/"
+    },
+    {
+      "id": "v-cd6c93853dfb",
+      "label": "The Troupe Finds Its Instruments: casting, choreography timing, populated heavens, weather, vignettes (#18)",
+      "visualSha": "cd6c93853dfb4fcc134b835658550f1aa7df0726",
+      "sourceSha": "cd6c93853dfb4fcc134b835658550f1aa7df0726",
+      "sourcePr": 18,
+      "date": "2026-07-19",
+      "revisions": [
+        "cd6c93853dfb4fcc134b835658550f1aa7df0726"
+      ],
+      "live": false,
+      "updated": "2026-07-19",
+      "entryPath": "versions/run/v-cd6c93853dfb/"
+    },
+    {
+      "id": "v-6be1c1b24888",
+      "label": "Fix song-section energy reads and jump landing timing (#19)",
+      "visualSha": "6be1c1b248889c6107ce1b97a5ccd28b82cbcc8b",
+      "sourceSha": "6be1c1b248889c6107ce1b97a5ccd28b82cbcc8b",
+      "sourcePr": 19,
+      "date": "2026-07-19",
+      "revisions": [
+        "6be1c1b248889c6107ce1b97a5ccd28b82cbcc8b"
+      ],
+      "live": false,
+      "updated": "2026-07-19",
+      "entryPath": "versions/run/v-6be1c1b24888/"
+    },
+    {
+      "id": "v-b24181a9b932",
+      "label": "Double-step hops, song-form recognition, music-reactive bloom (#20)",
+      "visualSha": "b24181a9b932e6d0197917f616012e0c7fc9186a",
+      "sourceSha": "b24181a9b932e6d0197917f616012e0c7fc9186a",
+      "sourcePr": 20,
+      "date": "2026-07-20",
+      "revisions": [
+        "b24181a9b932e6d0197917f616012e0c7fc9186a"
+      ],
+      "live": false,
+      "updated": "2026-07-20",
+      "entryPath": "versions/run/v-b24181a9b932/"
+    },
+    {
+      "id": "v-cb2ccb3d2fd9",
+      "label": "Merge remote-tracking branch 'origin/claude/tender-maxwell-prctng'",
+      "visualSha": "cb2ccb3d2fd996c65edcd03fe5dda6d8638775fe",
+      "sourceSha": "cb2ccb3d2fd996c65edcd03fe5dda6d8638775fe",
+      "sourcePr": null,
+      "date": "2026-07-21",
+      "revisions": [
+        "cb2ccb3d2fd996c65edcd03fe5dda6d8638775fe"
+      ],
+      "live": false,
+      "updated": "2026-07-21",
+      "entryPath": "versions/run/v-cb2ccb3d2fd9/"
+    },
+    {
+      "id": "v-4472f05c40a9",
+      "label": "World round: live geological ridge EQ, richer skyscape, far ocean, bo… (#21)",
+      "visualSha": "4472f05c40a9079cb618fe01aab55f8151dfa9f7",
+      "sourceSha": "4472f05c40a9079cb618fe01aab55f8151dfa9f7",
+      "sourcePr": 21,
+      "date": "2026-07-21",
+      "revisions": [
+        "4472f05c40a9079cb618fe01aab55f8151dfa9f7"
+      ],
+      "live": false,
+      "updated": "2026-07-21",
+      "entryPath": "versions/run/v-4472f05c40a9/"
+    },
+    {
+      "id": "v-12359ba1336b",
+      "label": "Ocean redo: abstract wave-line field instead of an occluded solid band (#22)",
+      "visualSha": "12359ba1336be55fe155e8eae609d127156d3a62",
+      "sourceSha": "12359ba1336be55fe155e8eae609d127156d3a62",
+      "sourcePr": 22,
+      "date": "2026-07-21",
+      "revisions": [
+        "12359ba1336be55fe155e8eae609d127156d3a62"
+      ],
+      "live": false,
+      "updated": "2026-07-21",
+      "entryPath": "versions/run/v-12359ba1336b/"
+    },
+    {
+      "id": "v-8d61c8391cd3",
+      "label": "Ocean ecosystem, taller mountains, landing ripples, and an enemy-wave battle system (#23)",
+      "visualSha": "8d61c8391cd33de6744c54cea49173bd9e86ff49",
+      "sourceSha": "8d61c8391cd33de6744c54cea49173bd9e86ff49",
+      "sourcePr": 23,
+      "date": "2026-07-22",
+      "revisions": [
+        "8d61c8391cd33de6744c54cea49173bd9e86ff49"
+      ],
+      "live": false,
+      "updated": "2026-07-22",
+      "entryPath": "versions/run/v-8d61c8391cd3/"
+    },
+    {
+      "id": "v-aaafd6c16d7c",
+      "label": "Fix tsunami-as-mountain bug, tune enemies, day/night cycle, Broshi keep-out + companion, loading screen, auto-record (#24)",
+      "visualSha": "aaafd6c16d7c3760332f5adde7fa5313655d3a6e",
+      "sourceSha": "aaafd6c16d7c3760332f5adde7fa5313655d3a6e",
+      "sourcePr": 24,
+      "date": "2026-07-22",
+      "revisions": [
+        "aaafd6c16d7c3760332f5adde7fa5313655d3a6e"
+      ],
+      "live": false,
+      "updated": "2026-07-22",
+      "entryPath": "versions/run/v-aaafd6c16d7c/"
+    },
+    {
+      "id": "v-052554c2f940",
+      "label": "Host on GitHub Pages: relative asset paths + Pages deploy workflow (#25)",
+      "visualSha": "052554c2f940283a5164f4e54f5bd6871b9cffc9",
+      "sourceSha": "52bbe503956e90e1748ab5a690341bfb0bec3c0b",
+      "sourcePr": 25,
+      "date": "2026-07-22",
+      "revisions": [
+        "052554c2f940283a5164f4e54f5bd6871b9cffc9",
+        "b7873880e5a274330981d4e583f43568c685229b",
+        "4cf5915d6991a383241968ba82a8181c0a39b03d",
+        "cbca180799a2fba5133aacb7596c509c73ffff4c",
+        "52bbe503956e90e1748ab5a690341bfb0bec3c0b"
+      ],
+      "live": false,
+      "updated": "2026-07-22",
+      "entryPath": "versions/run/v-052554c2f940/"
+    },
+    {
+      "id": "v-24c2a1a274bf",
+      "label": "Visual/gameplay round: zoom removal, dodges, world interaction, tsunami, weather, biomes, retro filter, transport controls (#27)",
+      "visualSha": "24c2a1a274bf3c79bb0477643d904e0987875d32",
+      "sourceSha": "24c2a1a274bf3c79bb0477643d904e0987875d32",
+      "sourcePr": 27,
+      "date": "2026-07-23",
+      "revisions": [
+        "24c2a1a274bf3c79bb0477643d904e0987875d32"
+      ],
+      "live": false,
+      "updated": "2026-07-23",
+      "entryPath": "versions/run/v-24c2a1a274bf/"
+    },
+    {
+      "id": "v-0f4258e1f6f6",
+      "label": "Stellar restyle, dramatic world, geometric obstacles, aware star-children, no zoom (#28)",
+      "visualSha": "0f4258e1f6f6d7eb72782c8f56c5b548cb66d563",
+      "sourceSha": "75425bdd9e7538489690a5712779584094847ba5",
+      "sourcePr": 28,
+      "date": "2026-07-23",
+      "revisions": [
+        "0f4258e1f6f6d7eb72782c8f56c5b548cb66d563",
+        "b5a41b572549141234a0f5c1f7c241ce3ac46d65",
+        "75425bdd9e7538489690a5712779584094847ba5"
+      ],
+      "live": false,
+      "updated": "2026-07-23",
+      "entryPath": "versions/run/v-0f4258e1f6f6/"
+    },
+    {
+      "id": "v-3873dbff64c8",
+      "label": "Enrich ocean, depth-approach tsunami, astronaut-cowboy Midio.",
+      "visualSha": "3873dbff64c8dabe3e35dbdb5ca2afa56e845b00",
+      "sourceSha": "3873dbff64c8dabe3e35dbdb5ca2afa56e845b00",
+      "sourcePr": null,
+      "date": "2026-07-24",
+      "revisions": [
+        "3873dbff64c8dabe3e35dbdb5ca2afa56e845b00"
+      ],
+      "live": false,
+      "updated": "2026-07-24",
+      "entryPath": "versions/run/v-3873dbff64c8/"
+    },
+    {
+      "id": "v-8c5d413a57bb",
+      "label": "Polish play: BT latency, calm rim, jump reliability, ridge fractures.",
+      "visualSha": "8c5d413a57bbfd585392491c45ebed58a6d44496",
+      "sourceSha": "8c5d413a57bbfd585392491c45ebed58a6d44496",
+      "sourcePr": null,
+      "date": "2026-07-24",
+      "revisions": [
+        "8c5d413a57bbfd585392491c45ebed58a6d44496"
+      ],
+      "live": false,
+      "updated": "2026-07-24",
+      "entryPath": "versions/run/v-8c5d413a57bb/"
+    },
+    {
+      "id": "v-89f84dcceef0",
+      "label": "Tone down shake; draw ridge fractures gradually and more subtly.",
+      "visualSha": "89f84dcceef0aabd9ce9015781a5c31362742438",
+      "sourceSha": "89f84dcceef0aabd9ce9015781a5c31362742438",
+      "sourcePr": null,
+      "date": "2026-07-24",
+      "revisions": [
+        "89f84dcceef0aabd9ce9015781a5c31362742438"
+      ],
+      "live": false,
+      "updated": "2026-07-24",
+      "entryPath": "versions/run/v-89f84dcceef0/"
+    },
+    {
+      "id": "v-6fb155a6d4f8",
+      "label": "Fix apex teleport, grow Midasus 3x, refine Midio into a star-hero.",
+      "visualSha": "6fb155a6d4f801ae949602a0ec1f4ce3cb016de0",
+      "sourceSha": "db955980a29af8427e11481c196a21eec2a9c509",
+      "sourcePr": null,
+      "date": "2026-07-24",
+      "revisions": [
+        "6fb155a6d4f801ae949602a0ec1f4ce3cb016de0",
+        "627442ca32b16548cf56608ef9d6f5bd56b81c1e",
+        "ced8b0520bda4bf1350ecaccd54c0722303af2c8",
+        "51b5d99adea8ed9131d02e51982884169afea927",
+        "b11192403be508dc55758411f3c625770d54a5ff",
+        "6257db766b87e130ff97ffd21467708c439db5ef",
+        "660c865cdde85643b25dfc2e62c3509bb9e09e62",
+        "bcc04cb00cfb6df4a62ea8ab9cb23d32eceeea86",
+        "db955980a29af8427e11481c196a21eec2a9c509"
+      ],
+      "live": false,
+      "updated": "2026-07-30",
+      "entryPath": "versions/run/v-6fb155a6d4f8/"
+    },
+    {
+      "id": "v-5c08d92d7810",
+      "label": "Expand the stock biome roster to 16 graphic themes.",
+      "visualSha": "5c08d92d7810d787749057893fa28093052c0a1b",
+      "sourceSha": "5c08d92d7810d787749057893fa28093052c0a1b",
+      "sourcePr": null,
+      "date": "2026-07-31",
+      "revisions": [
+        "5c08d92d7810d787749057893fa28093052c0a1b"
+      ],
+      "live": false,
+      "updated": "2026-07-31",
+      "entryPath": "versions/run/v-5c08d92d7810/"
+    },
+    {
+      "id": "v-cb26b9dbf7b7",
+      "label": "Movement VII: The Light -- a real light source, and depth (#29)",
+      "visualSha": "cb26b9dbf7b70f8827b372d8eb7943251b9882ef",
+      "sourceSha": "cb26b9dbf7b70f8827b372d8eb7943251b9882ef",
+      "sourcePr": 29,
+      "date": "2026-07-31",
+      "revisions": [
+        "cb26b9dbf7b70f8827b372d8eb7943251b9882ef"
+      ],
+      "live": false,
+      "updated": "2026-07-31",
+      "entryPath": "versions/run/v-cb26b9dbf7b7/"
+    },
+    {
+      "id": "v-d92d9d96d52d",
+      "label": "Fix Movement VII merge fallout: three crashes on main",
+      "visualSha": "d92d9d96d52d2b31f74b5c943f6df46966783b96",
+      "sourceSha": "d92d9d96d52d2b31f74b5c943f6df46966783b96",
+      "sourcePr": null,
+      "date": "2026-07-31",
+      "revisions": [
+        "d92d9d96d52d2b31f74b5c943f6df46966783b96"
+      ],
+      "live": false,
+      "updated": "2026-07-31",
+      "entryPath": "versions/run/v-d92d9d96d52d/"
+    },
+    {
+      "id": "v-d1d8c044e4ce",
+      "label": "Merge remote-tracking branch 'origin/main'",
+      "visualSha": "d1d8c044e4ce4aae59bfd692f866e84e692170e1",
+      "sourceSha": "82aaf8de4756b91cd198ceeb9aeab2da27e8d1bb",
+      "sourcePr": null,
+      "date": "2026-07-31",
+      "revisions": [
+        "d1d8c044e4ce4aae59bfd692f866e84e692170e1",
+        "82aaf8de4756b91cd198ceeb9aeab2da27e8d1bb"
+      ],
+      "live": false,
+      "updated": "2026-07-31",
+      "entryPath": "versions/run/v-d1d8c044e4ce/"
+    },
+    {
+      "id": "v-4609995d806d",
+      "label": "Land the graphic-theme overhaul and fix its remaining visual friction (#30)",
+      "visualSha": "4609995d806d0ce5e66c774f2a553f2cd9d05468",
+      "sourceSha": "4609995d806d0ce5e66c774f2a553f2cd9d05468",
+      "sourcePr": 30,
+      "date": "2026-08-04",
+      "revisions": [
+        "4609995d806d0ce5e66c774f2a553f2cd9d05468"
+      ],
+      "live": false,
+      "updated": "2026-08-04",
+      "entryPath": "versions/run/v-4609995d806d/"
+    },
+    {
+      "id": "v-c9f79f2646ce",
+      "label": "Worktree polymorphic beaming crescent (#31)",
+      "visualSha": "c9f79f2646cefa9fc615838197f5cb283816b5dd",
+      "sourceSha": "c9f79f2646cefa9fc615838197f5cb283816b5dd",
+      "sourcePr": 31,
+      "date": "2026-08-04",
+      "revisions": [
+        "c9f79f2646cefa9fc615838197f5cb283816b5dd"
+      ],
+      "live": false,
+      "updated": "2026-08-04",
+      "entryPath": "versions/run/v-c9f79f2646ce/"
+    },
+    {
+      "id": "v-f430822db19e",
+      "label": "Worktree polymorphic beaming crescent (#32)",
+      "visualSha": "f430822db19e9bff848ebb29e6a110b055db11a2",
+      "sourceSha": "f430822db19e9bff848ebb29e6a110b055db11a2",
+      "sourcePr": 32,
+      "date": "2026-08-04",
+      "revisions": [
+        "f430822db19e9bff848ebb29e6a110b055db11a2"
+      ],
+      "live": false,
+      "updated": "2026-08-04",
+      "entryPath": "versions/run/v-f430822db19e/"
+    },
+    {
+      "id": "v-b299823a1712",
+      "label": "Make movement intensity song-relative and stop the constant rotation (#33)",
+      "visualSha": "b299823a1712afaf40a300fc81abe32d99525732",
+      "sourceSha": "b299823a1712afaf40a300fc81abe32d99525732",
+      "sourcePr": 33,
+      "date": "2026-08-05",
+      "revisions": [
+        "b299823a1712afaf40a300fc81abe32d99525732"
+      ],
+      "live": false,
+      "updated": "2026-08-05",
+      "entryPath": "versions/run/v-b299823a1712/"
+    },
+    {
+      "id": "v-b36d17d0b31b",
+      "label": "Make the horizon EQ actually visible (#34)",
+      "visualSha": "b36d17d0b31b84f72baf8dd29f9b3e76aee08ae3",
+      "sourceSha": "b36d17d0b31b84f72baf8dd29f9b3e76aee08ae3",
+      "sourcePr": 34,
+      "date": "2026-08-05",
+      "revisions": [
+        "b36d17d0b31b84f72baf8dd29f9b3e76aee08ae3"
+      ],
+      "live": false,
+      "updated": "2026-08-05",
+      "entryPath": "versions/run/v-b36d17d0b31b/"
+    },
+    {
+      "id": "v-e03fd90d065b",
+      "label": "Fix the 8 pre-existing test failures (#35)",
+      "visualSha": "e03fd90d065b9c9d025d2ec9659bc708a33372e9",
+      "sourceSha": "e03fd90d065b9c9d025d2ec9659bc708a33372e9",
+      "sourcePr": 35,
+      "date": "2026-08-05",
+      "revisions": [
+        "e03fd90d065b9c9d025d2ec9659bc708a33372e9"
+      ],
+      "live": false,
+      "updated": "2026-08-05",
+      "entryPath": "versions/run/v-e03fd90d065b/"
+    },
+    {
+      "id": "v-4c9341ad65b5",
+      "label": "Give the ranges volume, and move the dance to the back (#36)",
+      "visualSha": "4c9341ad65b5018eea91ab6aaeb5db14819bd1b2",
+      "sourceSha": "4c9341ad65b5018eea91ab6aaeb5db14819bd1b2",
+      "sourcePr": 36,
+      "date": "2026-08-05",
+      "revisions": [
+        "4c9341ad65b5018eea91ab6aaeb5db14819bd1b2"
+      ],
+      "live": false,
+      "updated": "2026-08-05",
+      "entryPath": "versions/run/v-4c9341ad65b5/"
+    },
+    {
+      "id": "v-b2ab67d23dd0",
+      "label": "Give the ground a lightness floor so it exists on every palette (#37)",
+      "visualSha": "b2ab67d23dd03e6caebdf9bef2a4a64d437e3e6c",
+      "sourceSha": "b2ab67d23dd03e6caebdf9bef2a4a64d437e3e6c",
+      "sourcePr": 37,
+      "date": "2026-08-05",
+      "revisions": [
+        "b2ab67d23dd03e6caebdf9bef2a4a64d437e3e6c"
+      ],
+      "live": false,
+      "updated": "2026-08-05",
+      "entryPath": "versions/run/v-b2ab67d23dd0/"
+    },
+    {
+      "id": "v-0f297f2c4877",
+      "label": "Learn the player's groove; stop songs collapsing to one section (#38)",
+      "visualSha": "0f297f2c48775c6c66a05704f09f3ef4838e0b51",
+      "sourceSha": "0f297f2c48775c6c66a05704f09f3ef4838e0b51",
+      "sourcePr": 38,
+      "date": "2026-08-05",
+      "revisions": [
+        "0f297f2c48775c6c66a05704f09f3ef4838e0b51"
+      ],
+      "live": false,
+      "updated": "2026-08-05",
+      "entryPath": "versions/run/v-0f297f2c4877/"
+    },
+    {
+      "id": "v-3dd814af6622",
+      "label": "Tame the transition bite, finish every drawing, open songs calmly (#39)",
+      "visualSha": "3dd814af66229337be3de54cce957fedb8c0e24b",
+      "sourceSha": "3dd814af66229337be3de54cce957fedb8c0e24b",
+      "sourcePr": 39,
+      "date": "2026-08-06",
+      "revisions": [
+        "3dd814af66229337be3de54cce957fedb8c0e24b"
+      ],
+      "live": false,
+      "updated": "2026-08-06",
+      "entryPath": "versions/run/v-3dd814af6622/"
+    },
+    {
+      "id": "v-134c99c4f4d5",
+      "label": "Codebase audit: 11 fixes across rendering, load/replay, accessibility, and silent SFX (#40)",
+      "visualSha": "134c99c4f4d5210030ac6398f50fffe5043d22fd",
+      "sourceSha": "134c99c4f4d5210030ac6398f50fffe5043d22fd",
+      "sourcePr": 40,
+      "date": "2026-08-06",
+      "revisions": [
+        "134c99c4f4d5210030ac6398f50fffe5043d22fd"
+      ],
+      "live": false,
+      "updated": "2026-08-06",
+      "entryPath": "versions/run/v-134c99c4f4d5/"
+    },
+    {
+      "id": "v-2400e1864079",
+      "label": "Scored playback + the conductor track: audio for sound, MIDI for visuals, percussion notes as authored cues (#42)",
+      "visualSha": "2400e186407987c0f250866f37aafcedcb0bfcad",
+      "sourceSha": "2400e186407987c0f250866f37aafcedcb0bfcad",
+      "sourcePr": 42,
+      "date": "2026-08-06",
+      "revisions": [
+        "2400e186407987c0f250866f37aafcedcb0bfcad"
+      ],
+      "live": false,
+      "updated": "2026-08-06",
+      "entryPath": "versions/run/v-2400e1864079/"
+    },
+    {
+      "id": "v-ec41d2c482c2",
+      "label": "Add near-field foreground occluders (NearField.js) (#43)",
+      "visualSha": "ec41d2c482c2832dd0296f44243fbe338a816719",
+      "sourceSha": "ec41d2c482c2832dd0296f44243fbe338a816719",
+      "sourcePr": 43,
+      "date": "2026-08-06",
+      "revisions": [
+        "ec41d2c482c2832dd0296f44243fbe338a816719"
+      ],
+      "live": false,
+      "updated": "2026-08-06",
+      "entryPath": "versions/run/v-ec41d2c482c2/"
+    },
+    {
+      "id": "v-f45e23af2163",
+      "label": "One Spectrum: key the whole frame to the song's tonic (#44)",
+      "visualSha": "f45e23af21636ac6187de616a10813db05cd5bc1",
+      "sourceSha": "f45e23af21636ac6187de616a10813db05cd5bc1",
+      "sourcePr": 44,
+      "date": "2026-08-07",
+      "revisions": [
+        "f45e23af21636ac6187de616a10813db05cd5bc1"
+      ],
+      "live": false,
+      "updated": "2026-08-07",
+      "entryPath": "versions/run/v-f45e23af2163/"
+    },
+    {
+      "id": "v-6e87d3f2a5f9",
+      "label": "Fix rendering artifacts + camera pull-back + Midasus curves + ocean physics + star catalogue (#45)",
+      "visualSha": "6e87d3f2a5f9e257b281d6de824d896635d4a3d1",
+      "sourceSha": "6e87d3f2a5f9e257b281d6de824d896635d4a3d1",
+      "sourcePr": 45,
+      "date": "2026-08-11",
+      "revisions": [
+        "6e87d3f2a5f9e257b281d6de824d896635d4a3d1"
+      ],
+      "live": false,
+      "updated": "2026-08-11",
+      "entryPath": "versions/run/v-6e87d3f2a5f9/"
+    },
+    {
+      "id": "v-061b5cb5603d",
+      "label": "Remove the judgment-feedback sound effects (#46)",
+      "visualSha": "061b5cb5603d6838bc578d8c674eedfffc99a13a",
+      "sourceSha": "061b5cb5603d6838bc578d8c674eedfffc99a13a",
+      "sourcePr": 46,
+      "date": "2026-08-11",
+      "revisions": [
+        "061b5cb5603d6838bc578d8c674eedfffc99a13a"
+      ],
+      "live": false,
+      "updated": "2026-08-11",
+      "entryPath": "versions/run/v-061b5cb5603d/"
+    },
+    {
+      "id": "v-8caf89b86c82",
+      "label": "Tame Midio's jump energy + visual-effects audit: cleanup, perf gating, burrow/fracture tie-in, lake reflections, opening assembly (#47)",
+      "visualSha": "8caf89b86c82dfb6746397eaea8fe33694f5563f",
+      "sourceSha": "8caf89b86c82dfb6746397eaea8fe33694f5563f",
+      "sourcePr": 47,
+      "date": "2026-08-11",
+      "revisions": [
+        "8caf89b86c82dfb6746397eaea8fe33694f5563f"
+      ],
+      "live": false,
+      "updated": "2026-08-11",
+      "entryPath": "versions/run/v-8caf89b86c82/"
+    },
+    {
+      "id": "v-26797aa69626",
+      "label": "Make Apotheosis Midio's primary state, and give the camera a beat-locked sway (#48)",
+      "visualSha": "26797aa696265c16d0a53e2629bdc5f1acbbde7e",
+      "sourceSha": "26797aa696265c16d0a53e2629bdc5f1acbbde7e",
+      "sourcePr": 48,
+      "date": "2026-08-12",
+      "revisions": [
+        "26797aa696265c16d0a53e2629bdc5f1acbbde7e"
+      ],
+      "live": false,
+      "updated": "2026-08-12",
+      "entryPath": "versions/run/v-26797aa69626/"
+    },
+    {
+      "id": "v-2245a770099f",
+      "label": "Add warp-pipe obstacle archetype (#49)",
+      "visualSha": "2245a770099fa13ba7bea2bb2eb3209aa5655685",
+      "sourceSha": "2245a770099fa13ba7bea2bb2eb3209aa5655685",
+      "sourcePr": 49,
+      "date": "2026-08-12",
+      "revisions": [
+        "2245a770099fa13ba7bea2bb2eb3209aa5655685"
+      ],
+      "live": false,
+      "updated": "2026-08-12",
+      "entryPath": "versions/run/v-2245a770099f/"
+    },
+    {
+      "id": "v-175f6726b84f",
+      "label": "Anchor Midio's jumps to the furthest range's swell (#50)",
+      "visualSha": "175f6726b84ffcf627ca1ac8dccd26cd59f8ec9f",
+      "sourceSha": "175f6726b84ffcf627ca1ac8dccd26cd59f8ec9f",
+      "sourcePr": 50,
+      "date": "2026-08-12",
+      "revisions": [
+        "175f6726b84ffcf627ca1ac8dccd26cd59f8ec9f"
+      ],
+      "live": false,
+      "updated": "2026-08-12",
+      "entryPath": "versions/run/v-175f6726b84f/"
+    },
+    {
+      "id": "v-591227176806",
+      "label": "Movement/camera/HUD fixes, parallel-universe drift, and Midio's redesign (#51)",
+      "visualSha": "5912271768061ac09778b956ce0201880ad8a253",
+      "sourceSha": "5912271768061ac09778b956ce0201880ad8a253",
+      "sourcePr": 51,
+      "date": "2026-08-12",
+      "revisions": [
+        "5912271768061ac09778b956ce0201880ad8a253"
+      ],
+      "live": false,
+      "updated": "2026-08-12",
+      "entryPath": "versions/run/v-591227176806/"
+    },
+    {
+      "id": "v-411c4156a34a",
+      "label": "Make the spectrum massif a towering, megalophobia-inducing range (#52)",
+      "visualSha": "411c4156a34a497a1b13a28a962f8b36b3dc7803",
+      "sourceSha": "1e7fc821d2c09aef4b55f70aa31a5168240b61cf",
+      "sourcePr": 52,
+      "date": "2026-08-12",
+      "revisions": [
+        "411c4156a34a497a1b13a28a962f8b36b3dc7803",
+        "c0d26391b8edaaa17b5e1c383fc098225dc58844",
+        "1e7fc821d2c09aef4b55f70aa31a5168240b61cf"
+      ],
+      "live": false,
+      "updated": "2026-08-12",
+      "entryPath": "versions/run/v-411c4156a34a/"
+    },
+    {
+      "id": "v-d6941bf4ab48",
+      "label": "Ground-pinned camera pull-back with per-layer float tilt (#55)",
+      "visualSha": "d6941bf4ab48b9ccc7c773791099dde4a236b2dd",
+      "sourceSha": "d6941bf4ab48b9ccc7c773791099dde4a236b2dd",
+      "sourcePr": 55,
+      "date": "2026-08-12",
+      "revisions": [
+        "d6941bf4ab48b9ccc7c773791099dde4a236b2dd"
+      ],
+      "live": false,
+      "updated": "2026-08-12",
+      "entryPath": "versions/run/v-d6941bf4ab48/"
+    },
+    {
+      "id": "v-b1bfc2620d20",
+      "label": "Fix two hard-edged box artifacts in the sky and on the ground (#56)",
+      "visualSha": "b1bfc2620d20651d30e4ae913edbf432d4421f3e",
+      "sourceSha": "b1bfc2620d20651d30e4ae913edbf432d4421f3e",
+      "sourcePr": 56,
+      "date": "2026-08-13",
+      "revisions": [
+        "b1bfc2620d20651d30e4ae913edbf432d4421f3e"
+      ],
+      "live": false,
+      "updated": "2026-08-13",
+      "entryPath": "versions/run/v-b1bfc2620d20/"
+    },
+    {
+      "id": "v-24a603f44b98",
+      "label": "Slow the spectrum massif's EQ response, and wire up dynamic secondary lighting (#57)",
+      "visualSha": "24a603f44b98010d6deda6e5eb9a3dc42aca9892",
+      "sourceSha": "24a603f44b98010d6deda6e5eb9a3dc42aca9892",
+      "sourcePr": 57,
+      "date": "2026-08-13",
+      "revisions": [
+        "24a603f44b98010d6deda6e5eb9a3dc42aca9892"
+      ],
+      "live": false,
+      "updated": "2026-08-13",
+      "entryPath": "versions/run/v-24a603f44b98/"
+    },
+    {
+      "id": "v-37adb9f0f563",
+      "label": "Finish the Light: connect the celestial to shadows, facets, and particles (#58)",
+      "visualSha": "37adb9f0f563035c6950684bca6cd29094cfffa6",
+      "sourceSha": "8e34cde7da4181aeca98f98c198872533b05ee96",
+      "sourcePr": 58,
+      "date": "2026-08-14",
+      "revisions": [
+        "37adb9f0f563035c6950684bca6cd29094cfffa6",
+        "8e34cde7da4181aeca98f98c198872533b05ee96"
+      ],
+      "live": false,
+      "updated": "2026-08-14",
+      "entryPath": "versions/run/v-37adb9f0f563/"
+    },
+    {
+      "id": "v-7fc423e1b9a3",
+      "label": "The Ground Catches It: light the ground, obstacles, and the air (#60)",
+      "visualSha": "7fc423e1b9a3d50c58947d16165f287a70e011cc",
+      "sourceSha": "256d10f38a36006cde7a5125cc890ffcf80ef936",
+      "sourcePr": 60,
+      "date": "2026-08-14",
+      "revisions": [
+        "7fc423e1b9a3d50c58947d16165f287a70e011cc",
+        "256d10f38a36006cde7a5125cc890ffcf80ef936"
+      ],
+      "live": false,
+      "updated": "2026-08-15",
+      "entryPath": "versions/run/v-7fc423e1b9a3/"
+    },
+    {
+      "id": "v-1243d650b242",
+      "label": "Smooth the ground's light so it no longer paints vertical walls (#62)",
+      "visualSha": "1243d650b2429089204e9e3aae7b4ea6256d0d99",
+      "sourceSha": "627bb0f2e0a7ab4a4e11ddf310dc07984cbc7c41",
+      "sourcePr": 62,
+      "date": "2026-08-15",
+      "revisions": [
+        "1243d650b2429089204e9e3aae7b4ea6256d0d99",
+        "63747aafeb8a1774be74b528b54da27c48013a61",
+        "627bb0f2e0a7ab4a4e11ddf310dc07984cbc7c41"
+      ],
+      "live": false,
+      "updated": "2026-08-15",
+      "entryPath": "versions/run/v-1243d650b242/"
+    },
+    {
+      "id": "v-6119440032f7",
+      "label": "Fix whole-frame trembling: calm drift was 26px unsmoothed, roll never settled (#65)",
+      "visualSha": "6119440032f7118835dfdc82c221f53a08341229",
+      "sourceSha": "6119440032f7118835dfdc82c221f53a08341229",
+      "sourcePr": 65,
+      "date": "2026-08-15",
+      "revisions": [
+        "6119440032f7118835dfdc82c221f53a08341229"
+      ],
+      "live": false,
+      "updated": "2026-08-15",
+      "entryPath": "versions/run/v-6119440032f7/"
+    },
+    {
+      "id": "v-276ba05fe4a7",
+      "label": "Fix broken Soulseek merge: dev server couldn't start, main.js never parsed (#66)",
+      "visualSha": "276ba05fe4a744b443a0ce3116f48acb7b5acf21",
+      "sourceSha": "dc3d1cc015ea8394a5dc2218a6e2dd8c93c483df",
+      "sourcePr": 66,
+      "date": "2026-08-15",
+      "revisions": [
+        "276ba05fe4a744b443a0ce3116f48acb7b5acf21",
+        "f0a08fe9ae65648a01430965d171620cd761775e",
+        "dc3d1cc015ea8394a5dc2218a6e2dd8c93c483df"
+      ],
+      "live": false,
+      "updated": "2026-08-16",
+      "entryPath": "versions/run/v-276ba05fe4a7/"
+    },
+    {
+      "id": "v-0e44ab8c1e36",
+      "label": "Add Focus: a dramatic attention arbiter (#72)",
+      "visualSha": "0e44ab8c1e36124f6b5d0ccf83470d57872e73d0",
+      "sourceSha": "0e44ab8c1e36124f6b5d0ccf83470d57872e73d0",
+      "sourcePr": 72,
+      "date": "2026-08-16",
+      "revisions": [
+        "0e44ab8c1e36124f6b5d0ccf83470d57872e73d0"
+      ],
+      "live": false,
+      "updated": "2026-08-16",
+      "entryPath": "versions/run/v-0e44ab8c1e36/"
+    },
+    {
+      "id": "v-a887566e2d33",
+      "label": "Cut the always-on post-fx floors so quiet moments read as quiet (#71)",
+      "visualSha": "a887566e2d33c4daadc92a4871b038affcb27082",
+      "sourceSha": "a887566e2d33c4daadc92a4871b038affcb27082",
+      "sourcePr": 71,
+      "date": "2026-08-16",
+      "revisions": [
+        "a887566e2d33c4daadc92a4871b038affcb27082"
+      ],
+      "live": false,
+      "updated": "2026-08-16",
+      "entryPath": "versions/run/v-a887566e2d33/"
+    },
+    {
+      "id": "v-8530976d58e9",
+      "label": "Give Midio a pupil and an eye-line (#73)",
+      "visualSha": "8530976d58e97dcb872a09b6f7efd5ebf5e80234",
+      "sourceSha": "8530976d58e97dcb872a09b6f7efd5ebf5e80234",
+      "sourcePr": 73,
+      "date": "2026-08-16",
+      "revisions": [
+        "8530976d58e97dcb872a09b6f7efd5ebf5e80234"
+      ],
+      "live": false,
+      "updated": "2026-08-16",
+      "entryPath": "versions/run/v-8530976d58e9/"
+    },
+    {
+      "id": "v-b62c9dcbdeda",
+      "label": "Establish a color law and enforce it (#74)",
+      "visualSha": "b62c9dcbdeda93e8ac0c82ff165cf0e63dcd85f2",
+      "sourceSha": "b62c9dcbdeda93e8ac0c82ff165cf0e63dcd85f2",
+      "sourcePr": 74,
+      "date": "2026-08-16",
+      "revisions": [
+        "b62c9dcbdeda93e8ac0c82ff165cf0e63dcd85f2"
+      ],
+      "live": false,
+      "updated": "2026-08-16",
+      "entryPath": "versions/run/v-b62c9dcbdeda/"
+    },
+    {
+      "id": "v-a1279c8583d5",
+      "label": "Introduce a shadow language: multiply occlusion, and an outline pass for the near parallax layer (#75)",
+      "visualSha": "a1279c8583d5beb53b5a0160de73796f1feb5b40",
+      "sourceSha": "a1279c8583d5beb53b5a0160de73796f1feb5b40",
+      "sourcePr": 75,
+      "date": "2026-08-16",
+      "revisions": [
+        "a1279c8583d5beb53b5a0160de73796f1feb5b40"
+      ],
+      "live": false,
+      "updated": "2026-08-16",
+      "entryPath": "versions/run/v-a1279c8583d5/"
+    },
+    {
+      "id": "v-0e2c7f8b90a0",
+      "label": "Author the drop and apotheosis as hand-cut moments (#76)",
+      "visualSha": "0e2c7f8b90a0852ab301a0f9956bd1d77e22f6c5",
+      "sourceSha": "0340fe6215f102fc2edfd55e944747e7a8e65153",
+      "sourcePr": 76,
+      "date": "2026-08-17",
+      "revisions": [
+        "0e2c7f8b90a0852ab301a0f9956bd1d77e22f6c5",
+        "0340fe6215f102fc2edfd55e944747e7a8e65153"
+      ],
+      "live": false,
+      "updated": "2026-08-17",
+      "entryPath": "versions/run/v-0e2c7f8b90a0/"
+    },
+    {
+      "id": "v-4e3ef460d558",
+      "label": "Give the world real depth, and pull Midio and the far ridge back (#78)",
+      "visualSha": "4e3ef460d5586adf9f4d09e3d081e8e7a1cc0990",
+      "sourceSha": "4e3ef460d5586adf9f4d09e3d081e8e7a1cc0990",
+      "sourcePr": 78,
+      "date": "2026-08-17",
+      "revisions": [
+        "4e3ef460d5586adf9f4d09e3d081e8e7a1cc0990"
+      ],
+      "live": false,
+      "updated": "2026-08-17",
+      "entryPath": "versions/run/v-4e3ef460d558/"
+    },
+    {
+      "id": "v-d97a6fdaa242",
+      "label": "Raise a monolith out of the ocean, and render the night sky as a real sky (#80)",
+      "visualSha": "d97a6fdaa242bd437c058322e3ced021f7b8c0bc",
+      "sourceSha": "d97a6fdaa242bd437c058322e3ced021f7b8c0bc",
+      "sourcePr": 80,
+      "date": "2026-08-17",
+      "revisions": [
+        "d97a6fdaa242bd437c058322e3ced021f7b8c0bc"
+      ],
+      "live": false,
+      "updated": "2026-08-17",
+      "entryPath": "versions/run/v-d97a6fdaa242/"
+    },
+    {
+      "id": "v-2fc36e49210b",
+      "label": "Rescale sky furniture to the real canvas, and make the ocean opaque (#81)",
+      "visualSha": "2fc36e49210b60142e6df2f1a2c557e7c9eab751",
+      "sourceSha": "2fc36e49210b60142e6df2f1a2c557e7c9eab751",
+      "sourcePr": 81,
+      "date": "2026-08-17",
+      "revisions": [
+        "2fc36e49210b60142e6df2f1a2c557e7c9eab751"
+      ],
+      "live": false,
+      "updated": "2026-08-17",
+      "entryPath": "versions/run/v-2fc36e49210b/"
+    },
+    {
+      "id": "v-77c0daef3be1",
+      "label": "Lean into the sea mountain, and grow near ridges on camera pull-back (#82)",
+      "visualSha": "77c0daef3be1ea0e406b50ab14eef8d570b15869",
+      "sourceSha": "4145b83582a1f0e4bfe6bfb972633b72dabda5fc",
+      "sourcePr": 82,
+      "date": "2026-08-17",
+      "revisions": [
+        "77c0daef3be1ea0e406b50ab14eef8d570b15869",
+        "4145b83582a1f0e4bfe6bfb972633b72dabda5fc"
+      ],
+      "live": false,
+      "updated": "2026-08-17",
+      "entryPath": "versions/run/v-77c0daef3be1/"
+    },
+    {
+      "id": "v-3095388a173d",
+      "label": "Give the nearest plane its texture back: a ground-scatter layer (#84)",
+      "visualSha": "3095388a173df271857075b353a2f6d4bc2c1478",
+      "sourceSha": "3095388a173df271857075b353a2f6d4bc2c1478",
+      "sourcePr": 84,
+      "date": "2026-08-18",
+      "revisions": [
+        "3095388a173df271857075b353a2f6d4bc2c1478"
+      ],
+      "live": false,
+      "updated": "2026-08-18",
+      "entryPath": "versions/run/v-3095388a173d/"
+    },
+    {
+      "id": "v-f7a95c727396",
+      "label": "Give aerial perspective its optical half: soften far-layer edges (#85)",
+      "visualSha": "f7a95c7273966d81e10db5076ed3cf0fe089b5ed",
+      "sourceSha": "f7a95c7273966d81e10db5076ed3cf0fe089b5ed",
+      "sourcePr": 85,
+      "date": "2026-08-18",
+      "revisions": [
+        "f7a95c7273966d81e10db5076ed3cf0fe089b5ed"
+      ],
+      "live": false,
+      "updated": "2026-08-18",
+      "entryPath": "versions/run/v-f7a95c727396/"
+    },
+    {
+      "id": "v-a4773ae8a986",
+      "label": "Weather build-out + earthquake disasters (phase 1 of the disaster suite) (#86)",
+      "visualSha": "a4773ae8a98649ba966c83d1942f8365f770acf4",
+      "sourceSha": "93697b16d2808882736e8230802935ce72386e05",
+      "sourcePr": 86,
+      "date": "2026-08-18",
+      "revisions": [
+        "a4773ae8a98649ba966c83d1942f8365f770acf4",
+        "93697b16d2808882736e8230802935ce72386e05"
+      ],
+      "live": false,
+      "updated": "2026-08-18",
+      "entryPath": "versions/run/v-a4773ae8a986/"
+    },
+    {
+      "id": "v-3424cd29e7a5",
+      "label": "Tsunami build-out: withdrawal telegraph, ship run-up, and the quake→tsunami linked event (#90)",
+      "visualSha": "3424cd29e7a53326c8211c56dcaec2e1397c88a5",
+      "sourceSha": "3424cd29e7a53326c8211c56dcaec2e1397c88a5",
+      "sourcePr": 90,
+      "date": "2026-08-18",
+      "revisions": [
+        "3424cd29e7a53326c8211c56dcaec2e1397c88a5"
+      ],
+      "live": false,
+      "updated": "2026-08-18",
+      "entryPath": "versions/run/v-3424cd29e7a5/"
+    },
+    {
+      "id": "v-9b1f773bba81",
+      "label": "Lift the flood state machine out of BiomeManager, add a rain-driven second source (#88)",
+      "visualSha": "9b1f773bba819571909fa48f174b2c3f24cc24d3",
+      "sourceSha": "9b1f773bba819571909fa48f174b2c3f24cc24d3",
+      "sourcePr": 88,
+      "date": "2026-08-18",
+      "revisions": [
+        "9b1f773bba819571909fa48f174b2c3f24cc24d3"
+      ],
+      "live": false,
+      "updated": "2026-08-18",
+      "entryPath": "versions/run/v-9b1f773bba81/"
+    },
+    {
+      "id": "v-ed0694b07ebb",
+      "label": "First-run polish: error handling, autoplay framing, dev-gating, accessibility, and mobile viability (#91)",
+      "visualSha": "ed0694b07ebbdb701bbdaf1e98edbc78748df70f",
+      "sourceSha": "ed0694b07ebbdb701bbdaf1e98edbc78748df70f",
+      "sourcePr": 91,
+      "date": "2026-08-18",
+      "revisions": [
+        "ed0694b07ebbdb701bbdaf1e98edbc78748df70f"
+      ],
+      "live": false,
+      "updated": "2026-08-18",
+      "entryPath": "versions/run/v-ed0694b07ebb/"
+    },
+    {
+      "id": "v-b54481bebf50",
+      "label": "Phase D cleanup: dead code, duplicate CSS, console noise (#92)",
+      "visualSha": "b54481bebf506b38d17e98ab12834f9dec30389e",
+      "sourceSha": "b54481bebf506b38d17e98ab12834f9dec30389e",
+      "sourcePr": 92,
+      "date": "2026-08-18",
+      "revisions": [
+        "b54481bebf506b38d17e98ab12834f9dec30389e"
+      ],
+      "live": false,
+      "updated": "2026-08-18",
+      "entryPath": "versions/run/v-b54481bebf50/"
+    },
+    {
+      "id": "v-e69631414207",
+      "label": "Add wildfire: the first fully-new disaster in the suite (#89)",
+      "visualSha": "e69631414207d70bf3f3b6a32bbff3e41769ac54",
+      "sourceSha": "e69631414207d70bf3f3b6a32bbff3e41769ac54",
+      "sourcePr": 89,
+      "date": "2026-08-18",
+      "revisions": [
+        "e69631414207d70bf3f3b6a32bbff3e41769ac54"
+      ],
+      "live": false,
+      "updated": "2026-08-18",
+      "entryPath": "versions/run/v-e69631414207/"
+    },
+    {
+      "id": "v-8d8947b01073",
+      "label": "Fix dead-code regression from the PR #92 merge; gate remaining console.info calls (#93)",
+      "visualSha": "8d8947b01073e234ed0720ef8317ad0b33486539",
+      "sourceSha": "8d8947b01073e234ed0720ef8317ad0b33486539",
+      "sourcePr": 92,
+      "date": "2026-08-18",
+      "revisions": [
+        "8d8947b01073e234ed0720ef8317ad0b33486539"
+      ],
+      "live": false,
+      "updated": "2026-08-18",
+      "entryPath": "versions/run/v-8d8947b01073/"
+    },
+    {
+      "id": "v-2d658672e821",
+      "label": "Fix moon crescent rendering and GEODE's needle-thin crystal spires (#94)",
+      "visualSha": "2d658672e821500ac7da7614034648f2032584f6",
+      "sourceSha": "2d658672e821500ac7da7614034648f2032584f6",
+      "sourcePr": 94,
+      "date": "2026-08-18",
+      "revisions": [
+        "2d658672e821500ac7da7614034648f2032584f6"
+      ],
+      "live": false,
+      "updated": "2026-08-18",
+      "entryPath": "versions/run/v-2d658672e821/"
+    },
+    {
+      "id": "v-6e384dd1c807",
+      "label": "Fix mountain ranges floating away from the ground during camera pull-back (#95)",
+      "visualSha": "6e384dd1c807bcedf4d906e84607a90909e56835",
+      "sourceSha": "6e384dd1c807bcedf4d906e84607a90909e56835",
+      "sourcePr": 95,
+      "date": "2026-08-18",
+      "revisions": [
+        "6e384dd1c807bcedf4d906e84607a90909e56835"
+      ],
+      "live": false,
+      "updated": "2026-08-18",
+      "entryPath": "versions/run/v-6e384dd1c807/"
+    },
+    {
+      "id": "v-81e88ced7744",
+      "label": "Give the sky real celestial motion and a real lunar phase (#96)",
+      "visualSha": "81e88ced77447039aeefc80a5a7f6490ecd15e20",
+      "sourceSha": "81e88ced77447039aeefc80a5a7f6490ecd15e20",
+      "sourcePr": 96,
+      "date": "2026-08-19",
+      "revisions": [
+        "81e88ced77447039aeefc80a5a7f6490ecd15e20"
+      ],
+      "live": false,
+      "updated": "2026-08-19",
+      "entryPath": "versions/run/v-81e88ced7744/"
+    },
+    {
+      "id": "v-fd1bb1649b55",
+      "label": "Make the mountain ranges read as mountains, not cones (#97)",
+      "visualSha": "fd1bb1649b55e2f709539d1b38617abc4d35fd04",
+      "sourceSha": "fd1bb1649b55e2f709539d1b38617abc4d35fd04",
+      "sourcePr": 97,
+      "date": "2026-08-20",
+      "revisions": [
+        "fd1bb1649b55e2f709539d1b38617abc4d35fd04"
+      ],
+      "live": false,
+      "updated": "2026-08-20",
+      "entryPath": "versions/run/v-fd1bb1649b55/"
+    },
+    {
+      "id": "v-f2af0270bf8e",
+      "label": "Remove the orphaned Bluetooth latency toggle + world visual polish (#98)",
+      "visualSha": "f2af0270bf8e372170e9718d0d6b5e63162a15f9",
+      "sourceSha": "f2af0270bf8e372170e9718d0d6b5e63162a15f9",
+      "sourcePr": 98,
+      "date": "2026-08-21",
+      "revisions": [
+        "f2af0270bf8e372170e9718d0d6b5e63162a15f9"
+      ],
+      "live": false,
+      "updated": "2026-08-21",
+      "entryPath": "versions/run/v-f2af0270bf8e/"
+    },
+    {
+      "id": "v-536bff499bf3",
+      "label": "Stop skipping ground texture at the deepest perf rung (#99)",
+      "visualSha": "536bff499bf3cb22535f419790cb9b9e55b0134f",
+      "sourceSha": "536bff499bf3cb22535f419790cb9b9e55b0134f",
+      "sourcePr": 99,
+      "date": "2026-08-21",
+      "revisions": [
+        "536bff499bf3cb22535f419790cb9b9e55b0134f"
+      ],
+      "live": false,
+      "updated": "2026-08-21",
+      "entryPath": "versions/run/v-536bff499bf3/"
+    },
+    {
+      "id": "v-0f605898c1d1",
+      "label": "Make star positions genuinely uniform, not band-biased (#100)",
+      "visualSha": "0f605898c1d195a1c550d3775a2395b0f417c20b",
+      "sourceSha": "0f605898c1d195a1c550d3775a2395b0f417c20b",
+      "sourcePr": 100,
+      "date": "2026-08-21",
+      "revisions": [
+        "0f605898c1d195a1c550d3775a2395b0f417c20b"
+      ],
+      "live": false,
+      "updated": "2026-08-21",
+      "entryPath": "versions/run/v-0f605898c1d1/"
+    },
+    {
+      "id": "v-9591cf1da064",
+      "label": "Let the title stage show, and make the trio readable (#101)",
+      "visualSha": "9591cf1da064b13d372610ed4deed4ca3c634257",
+      "sourceSha": "9591cf1da064b13d372610ed4deed4ca3c634257",
+      "sourcePr": 101,
+      "date": "2026-08-21",
+      "revisions": [
+        "9591cf1da064b13d372610ed4deed4ca3c634257"
+      ],
+      "live": false,
+      "updated": "2026-08-21",
+      "entryPath": "versions/run/v-9591cf1da064/"
+    },
+    {
+      "id": "v-3a14757c2da9",
+      "label": "Anchor mountain outlines to the song's ridge portrait (#102)",
+      "visualSha": "3a14757c2da93546d5b4eeb10488d5833fd0325f",
+      "sourceSha": "3a14757c2da93546d5b4eeb10488d5833fd0325f",
+      "sourcePr": 102,
+      "date": "2026-08-21",
+      "revisions": [
+        "3a14757c2da93546d5b4eeb10488d5833fd0325f"
+      ],
+      "live": false,
+      "updated": "2026-08-21",
+      "entryPath": "versions/run/v-3a14757c2da9/"
+    },
+    {
+      "id": "v-a767f675770d",
+      "label": "Worlds: graphic styles, match scores, and After Hours (#103)",
+      "visualSha": "a767f675770dc0dfaa35b6f603f5ca745eadf075",
+      "sourceSha": "a767f675770dc0dfaa35b6f603f5ca745eadf075",
+      "sourcePr": 103,
+      "date": "2026-08-22",
+      "revisions": [
+        "a767f675770dc0dfaa35b6f603f5ca745eadf075"
+      ],
+      "live": false,
+      "updated": "2026-08-22",
+      "entryPath": "versions/run/v-a767f675770d/"
+    },
+    {
+      "id": "v-eae465e2eb48",
+      "label": "Author Proof: a demo song that is also the choreography oracle (#104)",
+      "visualSha": "eae465e2eb48e70dd3dcf473ac82cc8e52c572b4",
+      "sourceSha": "ef368829f24b99a4933849d3aa98d914c20fe473",
+      "sourcePr": 104,
+      "date": "2026-08-22",
+      "revisions": [
+        "eae465e2eb48e70dd3dcf473ac82cc8e52c572b4",
+        "ef368829f24b99a4933849d3aa98d914c20fe473"
+      ],
+      "live": false,
+      "updated": "2026-08-22",
+      "entryPath": "versions/run/v-eae465e2eb48/"
+    },
+    {
+      "id": "v-31dd46fe831e",
+      "label": "Spread the starfield across the entire sky (#106)",
+      "visualSha": "31dd46fe831ea529af2e8be987b006b391a9834a",
+      "sourceSha": "862220563caebdc127ae313b078501fee25212b7",
+      "sourcePr": 106,
+      "date": "2026-08-24",
+      "revisions": [
+        "31dd46fe831ea529af2e8be987b006b391a9834a",
+        "862220563caebdc127ae313b078501fee25212b7"
+      ],
+      "live": false,
+      "updated": "2026-08-24",
+      "entryPath": "versions/run/v-31dd46fe831e/"
+    },
+    {
+      "id": "v-3cb8464323b8",
+      "label": "Mute the keyboard/click layer on top of recordings (#109)",
+      "visualSha": "3cb8464323b808e12cc3fb0637be11e0f34fe09a",
+      "sourceSha": "3cb8464323b808e12cc3fb0637be11e0f34fe09a",
+      "sourcePr": 109,
+      "date": "2026-08-24",
+      "revisions": [
+        "3cb8464323b808e12cc3fb0637be11e0f34fe09a"
+      ],
+      "live": false,
+      "updated": "2026-08-24",
+      "entryPath": "versions/run/v-3cb8464323b8/"
+    },
+    {
+      "id": "v-b7c4bb775c31",
+      "label": "Implement six new worlds (#110)",
+      "visualSha": "b7c4bb775c3179d222ec6d96ad285290b3840c8f",
+      "sourceSha": "b7c4bb775c3179d222ec6d96ad285290b3840c8f",
+      "sourcePr": 110,
+      "date": "2026-08-24",
+      "revisions": [
+        "b7c4bb775c3179d222ec6d96ad285290b3840c8f"
+      ],
+      "live": false,
+      "updated": "2026-08-24",
+      "entryPath": "versions/run/v-b7c4bb775c31/"
+    },
+    {
+      "id": "v-31e001ecff75",
+      "label": "Auto-select optimal custom world per song (#111)",
+      "visualSha": "31e001ecff75e836e46a399fcfb44f097a99ffd1",
+      "sourceSha": "31e001ecff75e836e46a399fcfb44f097a99ffd1",
+      "sourcePr": 111,
+      "date": "2026-08-25",
+      "revisions": [
+        "31e001ecff75e836e46a399fcfb44f097a99ffd1"
+      ],
+      "live": false,
+      "updated": "2026-08-25",
+      "entryPath": "versions/run/v-31e001ecff75/"
+    },
+    {
+      "id": "v-0b9949aa9228",
+      "label": "Synthesize each song's world palette from its own DNA (OKLCH) (#112)",
+      "visualSha": "0b9949aa9228b6e90eb5778b49785a39936bc4c0",
+      "sourceSha": "0b9949aa9228b6e90eb5778b49785a39936bc4c0",
+      "sourcePr": 112,
+      "date": "2026-08-25",
+      "revisions": [
+        "0b9949aa9228b6e90eb5778b49785a39936bc4c0"
+      ],
+      "live": false,
+      "updated": "2026-08-25",
+      "entryPath": "versions/run/v-0b9949aa9228/"
+    },
+    {
+      "id": "v-b39b8d3efc6e",
+      "label": "Fix synthesized terrainEnergy range (was clamped 0-1, should be ~0.6-1.35) (#113)",
+      "visualSha": "b39b8d3efc6e056954de141136cffa3ba1f8f174",
+      "sourceSha": "b39b8d3efc6e056954de141136cffa3ba1f8f174",
+      "sourcePr": 113,
+      "date": "2026-08-26",
+      "revisions": [
+        "b39b8d3efc6e056954de141136cffa3ba1f8f174"
+      ],
+      "live": false,
+      "updated": "2026-08-26",
+      "entryPath": "versions/run/v-b39b8d3efc6e/"
+    },
+    {
+      "id": "v-676fd394abde",
+      "label": "Derive alpine ridgeline shape from the song's shape grammar (#114)",
+      "visualSha": "676fd394abdef2378a58c6fb626f548d273486ce",
+      "sourceSha": "676fd394abdef2378a58c6fb626f548d273486ce",
+      "sourcePr": 114,
+      "date": "2026-08-26",
+      "revisions": [
+        "676fd394abdef2378a58c6fb626f548d273486ce"
+      ],
+      "live": false,
+      "updated": "2026-08-26",
+      "entryPath": "versions/run/v-676fd394abde/"
+    },
+    {
+      "id": "v-17114f5712c6",
+      "label": "Drive particle direction from a song's register trajectory (#115)",
+      "visualSha": "17114f5712c62c589aa3253a77548bbf939b6875",
+      "sourceSha": "17114f5712c62c589aa3253a77548bbf939b6875",
+      "sourcePr": 115,
+      "date": "2026-08-26",
+      "revisions": [
+        "17114f5712c62c589aa3253a77548bbf939b6875"
+      ],
+      "live": false,
+      "updated": "2026-08-26",
+      "entryPath": "versions/run/v-17114f5712c6/"
+    },
+    {
+      "id": "v-e51cdc64fb1f",
+      "label": "Variable sky-gradient stop count and decorative celestial companions (#116)",
+      "visualSha": "e51cdc64fb1f83772fc172f9b4a99c2d99c54a4b",
+      "sourceSha": "e51cdc64fb1f83772fc172f9b4a99c2d99c54a4b",
+      "sourcePr": 116,
+      "date": "2026-08-26",
+      "revisions": [
+        "e51cdc64fb1f83772fc172f9b4a99c2d99c54a4b"
+      ],
+      "live": false,
+      "updated": "2026-08-26",
+      "entryPath": "versions/run/v-e51cdc64fb1f/"
+    },
+    {
+      "id": "v-46409f7c5760",
+      "label": "Design a per-channel synth patch from each MIDI song's own composition (#117)",
+      "visualSha": "46409f7c5760b07dfa81e50396c0ff5053a02679",
+      "sourceSha": "46409f7c5760b07dfa81e50396c0ff5053a02679",
+      "sourcePr": 117,
+      "date": "2026-08-26",
+      "revisions": [
+        "46409f7c5760b07dfa81e50396c0ff5053a02679"
+      ],
+      "live": false,
+      "updated": "2026-08-26",
+      "entryPath": "versions/run/v-46409f7c5760/"
+    },
+    {
+      "id": "v-9258d3a194c2",
+      "label": "Fix constellation stars confined to a chunk in the upper-middle sky (#118)",
+      "visualSha": "9258d3a194c227bf174476e23d6a3f7b0eaaa932",
+      "sourceSha": "9258d3a194c227bf174476e23d6a3f7b0eaaa932",
+      "sourcePr": 118,
+      "date": "2026-08-26",
+      "revisions": [
+        "9258d3a194c227bf174476e23d6a3f7b0eaaa932"
+      ],
+      "live": false,
+      "updated": "2026-08-26",
+      "entryPath": "versions/run/v-9258d3a194c2/"
+    },
+    {
+      "id": "v-ed16ae9d9c39",
+      "label": "Extend DNA-driven terrain shaping to city/rolling profiles, and fix flat familyShare for audio uploads (#119)",
+      "visualSha": "ed16ae9d9c3941c62c93be9588a11c1a3fd0787b",
+      "sourceSha": "ed16ae9d9c3941c62c93be9588a11c1a3fd0787b",
+      "sourcePr": 119,
+      "date": "2026-08-26",
+      "revisions": [
+        "ed16ae9d9c3941c62c93be9588a11c1a3fd0787b"
+      ],
+      "live": false,
+      "updated": "2026-08-26",
+      "entryPath": "versions/run/v-ed16ae9d9c39/"
+    },
+    {
+      "id": "v-d3cd27d64dda",
+      "label": "Vary which landform each depth layer gets, not just how it's shaped (#120)",
+      "visualSha": "d3cd27d64ddadb1da24f67eb00dcdb4a25c77ebb",
+      "sourceSha": "d3cd27d64ddadb1da24f67eb00dcdb4a25c77ebb",
+      "sourcePr": 120,
+      "date": "2026-08-26",
+      "revisions": [
+        "d3cd27d64ddadb1da24f67eb00dcdb4a25c77ebb"
+      ],
+      "live": false,
+      "updated": "2026-08-26",
+      "entryPath": "versions/run/v-d3cd27d64dda/"
+    },
+    {
+      "id": "v-a9b8b93111c7",
+      "label": "Fix near-invisible starfield and constellation ground-clip glitch (#121)",
+      "visualSha": "a9b8b93111c779645a4531c7c68dde6036d8d4f1",
+      "sourceSha": "3f5538331d4099e903fd517e4931be55b070462e",
+      "sourcePr": 121,
+      "date": "2026-08-27",
+      "revisions": [
+        "a9b8b93111c779645a4531c7c68dde6036d8d4f1",
+        "3f5538331d4099e903fd517e4931be55b070462e"
+      ],
+      "live": false,
+      "updated": "2026-08-27",
+      "entryPath": "versions/run/v-a9b8b93111c7/"
+    },
+    {
+      "id": "v-d36415438855",
+      "label": "Fix the three defects found in the vfx-suite review (#123)",
+      "visualSha": "d36415438855820ae0c7dc08440a18b3af24c558",
+      "sourceSha": "d36415438855820ae0c7dc08440a18b3af24c558",
+      "sourcePr": 123,
+      "date": "2026-08-27",
+      "revisions": [
+        "d36415438855820ae0c7dc08440a18b3af24c558"
+      ],
+      "live": false,
+      "updated": "2026-08-27",
+      "entryPath": "versions/run/v-d36415438855/"
+    },
+    {
+      "id": "v-8504dca1cebc",
+      "label": "Fix additive flash-stacking in landing FX under reducedFlash (#124)",
+      "visualSha": "8504dca1cebc6e54562ad3bad60c7de93a12e321",
+      "sourceSha": "8504dca1cebc6e54562ad3bad60c7de93a12e321",
+      "sourcePr": 124,
+      "date": "2026-08-28",
+      "revisions": [
+        "8504dca1cebc6e54562ad3bad60c7de93a12e321"
+      ],
+      "live": false,
+      "updated": "2026-08-28",
+      "entryPath": "versions/run/v-8504dca1cebc/"
+    },
+    {
+      "id": "v-7c2d996631f3",
+      "label": "Thread particleMul through every FX spawn site, gate RainbowBrush by a perf rung (#125)",
+      "visualSha": "7c2d996631f3aa11335e865b6364d8832e2cd345",
+      "sourceSha": "7c2d996631f3aa11335e865b6364d8832e2cd345",
+      "sourcePr": 125,
+      "date": "2026-08-28",
+      "revisions": [
+        "7c2d996631f3aa11335e865b6364d8832e2cd345"
+      ],
+      "live": false,
+      "updated": "2026-08-28",
+      "entryPath": "versions/run/v-7c2d996631f3/"
+    },
+    {
+      "id": "v-c32b21f40ec8",
+      "label": "Song-specific impact colors, judgment-ring pool, off-screen culling, constellation spread (#126)",
+      "visualSha": "c32b21f40ec86f30de8df33a1d82fa654f1901da",
+      "sourceSha": "c32b21f40ec86f30de8df33a1d82fa654f1901da",
+      "sourcePr": 126,
+      "date": "2026-08-28",
+      "revisions": [
+        "c32b21f40ec86f30de8df33a1d82fa654f1901da"
+      ],
+      "live": false,
+      "updated": "2026-08-28",
+      "entryPath": "versions/run/v-c32b21f40ec8/"
+    },
+    {
+      "id": "v-f0365dda78db",
+      "label": "Fix SkyVoyage's sky-writing trail landing in the wrong part of the screen (#127)",
+      "visualSha": "f0365dda78db32217e2964096aef119a349f4e68",
+      "sourceSha": "40f8293283c949423c55adf18799b60d6a8283ff",
+      "sourcePr": 127,
+      "date": "2026-08-28",
+      "revisions": [
+        "f0365dda78db32217e2964096aef119a349f4e68",
+        "40f8293283c949423c55adf18799b60d6a8283ff"
+      ],
+      "live": false,
+      "updated": "2026-08-28",
+      "entryPath": "versions/run/v-f0365dda78db/"
+    },
+    {
+      "id": "v-b35f66a76736",
+      "label": "Fix three silent signal losses in the song-analysis pipeline (#129)",
+      "visualSha": "b35f66a7673618e1ffa9b5c28f882596bd3b1060",
+      "sourceSha": "b35f66a7673618e1ffa9b5c28f882596bd3b1060",
+      "sourcePr": 129,
+      "date": "2026-08-29",
+      "revisions": [
+        "b35f66a7673618e1ffa9b5c28f882596bd3b1060"
+      ],
+      "live": false,
+      "updated": "2026-08-29",
+      "entryPath": "versions/run/v-b35f66a76736/"
+    },
+    {
+      "id": "v-183786ee1ecf",
+      "label": "Meter detection, drift-aware bar grid, and 13x faster onset analysis (#130)",
+      "visualSha": "183786ee1ecf6b2d65367bbe4e064630ec346f83",
+      "sourceSha": "183786ee1ecf6b2d65367bbe4e064630ec346f83",
+      "sourcePr": 130,
+      "date": "2026-08-29",
+      "revisions": [
+        "183786ee1ecf6b2d65367bbe4e064630ec346f83"
+      ],
+      "live": false,
+      "updated": "2026-08-29",
+      "entryPath": "versions/run/v-183786ee1ecf/"
+    },
+    {
+      "id": "v-261a55478f00",
+      "label": "Fix the ground-line bug and wire the star layer into five newer worlds (#131)",
+      "visualSha": "261a55478f00c1d2d46f71314bf8613b96021d37",
+      "sourceSha": "261a55478f00c1d2d46f71314bf8613b96021d37",
+      "sourcePr": 131,
+      "date": "2026-08-30",
+      "revisions": [
+        "261a55478f00c1d2d46f71314bf8613b96021d37"
+      ],
+      "live": false,
+      "updated": "2026-08-30",
+      "entryPath": "versions/run/v-261a55478f00/"
+    },
+    {
+      "id": "v-434c8ebe7a46",
+      "label": "Fix ambient star field clustering in the sky (#132)",
+      "visualSha": "434c8ebe7a46a53f5271c307120f2d412d61d94e",
+      "sourceSha": "434c8ebe7a46a53f5271c307120f2d412d61d94e",
+      "sourcePr": 132,
+      "date": "2026-08-30",
+      "revisions": [
+        "434c8ebe7a46a53f5271c307120f2d412d61d94e"
+      ],
+      "live": false,
+      "updated": "2026-08-30",
+      "entryPath": "versions/run/v-434c8ebe7a46/"
+    },
+    {
+      "id": "v-31fea773d133",
+      "label": "Fix constellation figures/stars clustering in the sky's upper-middle band (#133)",
+      "visualSha": "31fea773d133c4586506b614a8d19e397f513732",
+      "sourceSha": "31fea773d133c4586506b614a8d19e397f513732",
+      "sourcePr": 133,
+      "date": "2026-08-30",
+      "revisions": [
+        "31fea773d133c4586506b614a8d19e397f513732"
+      ],
+      "live": false,
+      "updated": "2026-08-30",
+      "entryPath": "versions/run/v-31fea773d133/"
+    },
+    {
+      "id": "v-2816bcb8fe6f",
+      "label": "Stop drawing SpaceRidge — the actual cause of the persistent \"stars clustered\" report (#134)",
+      "visualSha": "2816bcb8fe6fcfedb81b0a0997f6a1fec7b87f0a",
+      "sourceSha": "2816bcb8fe6fcfedb81b0a0997f6a1fec7b87f0a",
+      "sourcePr": 134,
+      "date": "2026-08-30",
+      "revisions": [
+        "2816bcb8fe6fcfedb81b0a0997f6a1fec7b87f0a"
+      ],
+      "live": false,
+      "updated": "2026-08-30",
+      "entryPath": "versions/run/v-2816bcb8fe6f/"
+    },
+    {
+      "id": "v-cdef9081d9d9",
+      "label": "Widen SkyVoyage's station zone — a second, independent \"stars clustered\" cause (#135)",
+      "visualSha": "cdef9081d9d98baae43395df21859083dafad1da",
+      "sourceSha": "cdef9081d9d98baae43395df21859083dafad1da",
+      "sourcePr": 135,
+      "date": "2026-08-30",
+      "revisions": [
+        "cdef9081d9d98baae43395df21859083dafad1da"
+      ],
+      "live": false,
+      "updated": "2026-08-30",
+      "entryPath": "versions/run/v-cdef9081d9d9/"
+    },
+    {
+      "id": "v-cc8a0b9b6da5",
+      "label": "Restore SpaceRidge and raise star-field visibility (#136)",
+      "visualSha": "cc8a0b9b6da5ac7c82d2be887ed5993aea2933bc",
+      "sourceSha": "f9177fe621fdc511ae92287942996626db8a33fa",
+      "sourcePr": 136,
+      "date": "2026-08-30",
+      "revisions": [
+        "cc8a0b9b6da5ac7c82d2be887ed5993aea2933bc",
+        "f9177fe621fdc511ae92287942996626db8a33fa"
+      ],
+      "live": false,
+      "updated": "2026-08-31",
+      "entryPath": "versions/run/v-cc8a0b9b6da5/"
+    },
+    {
+      "id": "v-56731c54a2e1",
+      "label": "Fix landmarks/near-field being dead code for every generated world (#138)",
+      "visualSha": "56731c54a2e1e16d00bd44b2ac6760b8304f2e40",
+      "sourceSha": "56731c54a2e1e16d00bd44b2ac6760b8304f2e40",
+      "sourcePr": 138,
+      "date": "2026-08-31",
+      "revisions": [
+        "56731c54a2e1e16d00bd44b2ac6760b8304f2e40"
+      ],
+      "live": false,
+      "updated": "2026-08-31",
+      "entryPath": "versions/run/v-56731c54a2e1/"
+    },
+    {
+      "id": "v-3be28a04f5a2",
+      "label": "Fix world/FX selection collapsing to the middle of the authored range (#139)",
+      "visualSha": "3be28a04f5a27107196025465630f6fdf3f710d4",
+      "sourceSha": "3be28a04f5a27107196025465630f6fdf3f710d4",
+      "sourcePr": 139,
+      "date": "2026-08-31",
+      "revisions": [
+        "3be28a04f5a27107196025465630f6fdf3f710d4"
+      ],
+      "live": false,
+      "updated": "2026-08-31",
+      "entryPath": "versions/run/v-3be28a04f5a2/"
+    },
+    {
+      "id": "v-9f0a69dca240",
+      "label": "Fix palette novelty penalty: inert (constant key) and sign-inverted (#140)",
+      "visualSha": "9f0a69dca240f145019c7672208455356649645b",
+      "sourceSha": "9f0a69dca240f145019c7672208455356649645b",
+      "sourcePr": 140,
+      "date": "2026-08-31",
+      "revisions": [
+        "9f0a69dca240f145019c7672208455356649645b"
+      ],
+      "live": false,
+      "updated": "2026-08-31",
+      "entryPath": "versions/run/v-9f0a69dca240/"
+    },
+    {
+      "id": "v-2ea262b800db",
+      "label": "Fix shape-grammar dominant-family skew (spikeCluster ran away with the vocabulary) (#141)",
+      "visualSha": "2ea262b800db10334aadd490d12a2ab3f9ad6e7e",
+      "sourceSha": "2ea262b800db10334aadd490d12a2ab3f9ad6e7e",
+      "sourcePr": 141,
+      "date": "2026-08-31",
+      "revisions": [
+        "2ea262b800db10334aadd490d12a2ab3f9ad6e7e"
+      ],
+      "live": false,
+      "updated": "2026-08-31",
+      "entryPath": "versions/run/v-2ea262b800db/"
+    },
+    {
+      "id": "v-70bbae08a7f9",
+      "label": "Fix buildCustomWorld: a palette-only failure no longer drops terrain shaping (#142)",
+      "visualSha": "70bbae08a7f920ba89bae20ea951765c2a758318",
+      "sourceSha": "70bbae08a7f920ba89bae20ea951765c2a758318",
+      "sourcePr": 142,
+      "date": "2026-08-31",
+      "revisions": [
+        "70bbae08a7f920ba89bae20ea951765c2a758318"
+      ],
+      "live": false,
+      "updated": "2026-08-31",
+      "entryPath": "versions/run/v-70bbae08a7f9/"
+    },
+    {
+      "id": "v-e4a50102a260",
+      "label": "Mountain overhaul Stages 0-3: plumbing, per-section recomposition, ridge deformation, aerial tint + crest rim (#143)",
+      "visualSha": "e4a50102a260e6892c0c2a88046ece7ddad090d7",
+      "sourceSha": "e4a50102a260e6892c0c2a88046ece7ddad090d7",
+      "sourcePr": 143,
+      "date": "2026-08-31",
+      "revisions": [
+        "e4a50102a260e6892c0c2a88046ece7ddad090d7"
+      ],
+      "live": false,
+      "updated": "2026-08-31",
+      "entryPath": "versions/run/v-e4a50102a260/"
+    },
+    {
+      "id": "v-14fc979fec94",
+      "label": "Mountain overhaul Stages 4-7: snowline, cast shadow, rock strata, terrain-mod regression test (#144)",
+      "visualSha": "14fc979fec94b4b6e52a2a5b608bddbc4c436aa3",
+      "sourceSha": "14fc979fec94b4b6e52a2a5b608bddbc4c436aa3",
+      "sourcePr": 144,
+      "date": "2026-09-01",
+      "revisions": [
+        "14fc979fec94b4b6e52a2a5b608bddbc4c436aa3"
+      ],
+      "live": false,
+      "updated": "2026-09-01",
+      "entryPath": "versions/run/v-14fc979fec94/"
+    },
+    {
+      "id": "v-c1b1a9333b6d",
+      "label": "Redo the ridge logic; fix polygon test suite; Midio motion + perf-cascade fix (#145)",
+      "visualSha": "c1b1a9333b6d9d29fb368d7cc50de581f3f8ed04",
+      "sourceSha": "c1b1a9333b6d9d29fb368d7cc50de581f3f8ed04",
+      "sourcePr": 145,
+      "date": "2026-09-01",
+      "revisions": [
+        "c1b1a9333b6d9d29fb368d7cc50de581f3f8ed04"
+      ],
+      "live": false,
+      "updated": "2026-09-01",
+      "entryPath": "versions/run/v-c1b1a9333b6d/"
+    },
+    {
+      "id": "v-19fd79f1726e",
+      "label": "Distant wave for a buried ridge; fix terrain detail vanishing after ~2s (#146)",
+      "visualSha": "19fd79f1726e58dc0c0a37fea71e0a5671ff3adb",
+      "sourceSha": "19fd79f1726e58dc0c0a37fea71e0a5671ff3adb",
+      "sourcePr": 146,
+      "date": "2026-09-01",
+      "revisions": [
+        "19fd79f1726e58dc0c0a37fea71e0a5671ff3adb"
+      ],
+      "live": false,
+      "updated": "2026-09-01",
+      "entryPath": "versions/run/v-19fd79f1726e/"
+    },
+    {
+      "id": "v-ba8d2eb8b673",
+      "label": "Mountain faces: real bedding instead of contour lines, no snow cliffs, ground depth (#147)",
+      "visualSha": "ba8d2eb8b673728a90cfc325e6a18c764cd69e58",
+      "sourceSha": "ba8d2eb8b673728a90cfc325e6a18c764cd69e58",
+      "sourcePr": 147,
+      "date": "2026-09-01",
+      "revisions": [
+        "ba8d2eb8b673728a90cfc325e6a18c764cd69e58"
+      ],
+      "live": false,
+      "updated": "2026-09-01",
+      "entryPath": "versions/run/v-ba8d2eb8b673/"
+    },
+    {
+      "id": "v-f8b9b3e9d829",
+      "label": "Crest rim reads as light instead of neon piping (#148)",
+      "visualSha": "f8b9b3e9d8292f83ddb22ef99b62656896edb9ec",
+      "sourceSha": "f8b9b3e9d8292f83ddb22ef99b62656896edb9ec",
+      "sourcePr": 148,
+      "date": "2026-09-01",
+      "revisions": [
+        "f8b9b3e9d8292f83ddb22ef99b62656896edb9ec"
+      ],
+      "live": false,
+      "updated": "2026-09-01",
+      "entryPath": "versions/run/v-f8b9b3e9d829/"
+    },
+    {
+      "id": "v-968d249d41d0",
+      "label": "Higher-resolution ridges; shading in every world; fix inverted snow line (#149)",
+      "visualSha": "968d249d41d031ee6b6cf1f82ee9b7eafbe0836a",
+      "sourceSha": "968d249d41d031ee6b6cf1f82ee9b7eafbe0836a",
+      "sourcePr": 149,
+      "date": "2026-09-01",
+      "revisions": [
+        "968d249d41d031ee6b6cf1f82ee9b7eafbe0836a"
+      ],
+      "live": false,
+      "updated": "2026-09-01",
+      "entryPath": "versions/run/v-968d249d41d0/"
+    },
+    {
+      "id": "v-6deca6dfb772",
+      "label": "Ridge alignment, Broshi on-frame, lyric-block durations, dimmer, tag-strip retry (#150)",
+      "visualSha": "6deca6dfb7729a02811624e922d428fbfb2ba5c8",
+      "sourceSha": "6deca6dfb7729a02811624e922d428fbfb2ba5c8",
+      "sourcePr": 150,
+      "date": "2026-09-01",
+      "revisions": [
+        "6deca6dfb7729a02811624e922d428fbfb2ba5c8"
+      ],
+      "live": false,
+      "updated": "2026-09-01",
+      "entryPath": "versions/run/v-6deca6dfb772/"
+    },
+    {
+      "id": "v-5f23bab6b417",
+      "label": "Consumer surface, auto-sync, timed lyric grounding, isthmus reveal, closing celestial (#151)",
+      "visualSha": "5f23bab6b4176d2f87366c772033e433510e9106",
+      "sourceSha": "5f23bab6b4176d2f87366c772033e433510e9106",
+      "sourcePr": 151,
+      "date": "2026-09-01",
+      "revisions": [
+        "5f23bab6b4176d2f87366c772033e433510e9106"
+      ],
+      "live": false,
+      "updated": "2026-09-01",
+      "entryPath": "versions/run/v-5f23bab6b417/"
+    },
+    {
+      "id": "v-d1ba06d38142",
+      "label": "Southern-Utah ridges, boundaries on the release, and a Listen button (#152)",
+      "visualSha": "d1ba06d3814258bd827c7f9cef9a61f7e9d719e5",
+      "sourceSha": "d1ba06d3814258bd827c7f9cef9a61f7e9d719e5",
+      "sourcePr": 152,
+      "date": "2026-09-02",
+      "revisions": [
+        "d1ba06d3814258bd827c7f9cef9a61f7e9d719e5"
+      ],
+      "live": false,
+      "updated": "2026-09-02",
+      "entryPath": "versions/run/v-d1ba06d38142/"
+    },
+    {
+      "id": "v-fdc57b33d16b",
+      "label": "Analysis bundles: fingerprint a recording, analyse it once (#153)",
+      "visualSha": "fdc57b33d16b5207ea3732ba867d96723968b15f",
+      "sourceSha": "fdc57b33d16b5207ea3732ba867d96723968b15f",
+      "sourcePr": 153,
+      "date": "2026-09-02",
+      "revisions": [
+        "fdc57b33d16b5207ea3732ba867d96723968b15f"
+      ],
+      "live": false,
+      "updated": "2026-09-02",
+      "entryPath": "versions/run/v-fdc57b33d16b/"
+    },
+    {
+      "id": "v-2e0edcad510f",
+      "label": "Recognise the song in the room and sync the stored show to it (#154)",
+      "visualSha": "2e0edcad510f0f82b1e1c031ff72655be6319f60",
+      "sourceSha": "2e0edcad510f0f82b1e1c031ff72655be6319f60",
+      "sourcePr": 154,
+      "date": "2026-09-02",
+      "revisions": [
+        "2e0edcad510f0f82b1e1c031ff72655be6319f60"
+      ],
+      "live": false,
+      "updated": "2026-09-02",
+      "entryPath": "versions/run/v-2e0edcad510f/"
+    },
+    {
+      "id": "v-bd1be96e8dfd",
+      "label": "Southern Utah is not one idea: six ridge skeletons, not six trapezoids (#155)",
+      "visualSha": "bd1be96e8dfd5eab1fd8a0c0bc93614f28bc95c7",
+      "sourceSha": "bd1be96e8dfd5eab1fd8a0c0bc93614f28bc95c7",
+      "sourcePr": 155,
+      "date": "2026-09-02",
+      "revisions": [
+        "bd1be96e8dfd5eab1fd8a0c0bc93614f28bc95c7"
+      ],
+      "live": false,
+      "updated": "2026-09-02",
+      "entryPath": "versions/run/v-bd1be96e8dfd/"
+    },
+    {
+      "id": "v-345159859289",
+      "label": "Low desert and real mountains; the sun arrives; the moon stops splitting (#156)",
+      "visualSha": "345159859289594fbab88b6917da5c000dfe7e07",
+      "sourceSha": "345159859289594fbab88b6917da5c000dfe7e07",
+      "sourcePr": 156,
+      "date": "2026-09-03",
+      "revisions": [
+        "345159859289594fbab88b6917da5c000dfe7e07"
+      ],
+      "live": false,
+      "updated": "2026-09-03",
+      "entryPath": "versions/run/v-345159859289/"
+    },
+    {
+      "id": "v-97d9581210af",
+      "label": "Ridges stop teleporting; the sky becomes a sky again (#157)",
+      "visualSha": "97d9581210affa1bcb0c5c00eb4ea2d7beec7e76",
+      "sourceSha": "97d9581210affa1bcb0c5c00eb4ea2d7beec7e76",
+      "sourcePr": 157,
+      "date": "2026-09-03",
+      "revisions": [
+        "97d9581210affa1bcb0c5c00eb4ea2d7beec7e76"
+      ],
+      "live": false,
+      "updated": "2026-09-03",
+      "entryPath": "versions/run/v-97d9581210af/"
+    },
+    {
+      "id": "v-67aa9b80476c",
+      "label": "More sky, less ground; retire the burrow (#158)",
+      "visualSha": "67aa9b80476cf2d40c4e92e46503826e64eb504e",
+      "sourceSha": "67aa9b80476cf2d40c4e92e46503826e64eb504e",
+      "sourcePr": 158,
+      "date": "2026-09-03",
+      "revisions": [
+        "67aa9b80476cf2d40c4e92e46503826e64eb504e"
+      ],
+      "live": false,
+      "updated": "2026-09-03",
+      "entryPath": "versions/run/v-67aa9b80476c/"
+    },
+    {
+      "id": "v-6a131e936e4b",
+      "label": "More sky, less ground: second pass (#159)",
+      "visualSha": "6a131e936e4b3b8dda52909605bae9cf3db2a9ea",
+      "sourceSha": "6a131e936e4b3b8dda52909605bae9cf3db2a9ea",
+      "sourcePr": 159,
+      "date": "2026-09-03",
+      "revisions": [
+        "6a131e936e4b3b8dda52909605bae9cf3db2a9ea"
+      ],
+      "live": false,
+      "updated": "2026-09-03",
+      "entryPath": "versions/run/v-6a131e936e4b/"
+    },
+    {
+      "id": "v-b374c4086c68",
+      "label": "Section labelling: ask the question against the song's own scale (#160)",
+      "visualSha": "b374c4086c6871b7bfdc6cca2f365922ebabd46b",
+      "sourceSha": "b374c4086c6871b7bfdc6cca2f365922ebabd46b",
+      "sourcePr": 160,
+      "date": "2026-09-03",
+      "revisions": [
+        "b374c4086c6871b7bfdc6cca2f365922ebabd46b"
+      ],
+      "live": false,
+      "updated": "2026-09-03",
+      "entryPath": "versions/run/v-b374c4086c68/"
+    },
+    {
+      "id": "v-2aadbaa2025d",
+      "label": "Land the ridge overlays on the fill; give the sky a real handoff (#161)",
+      "visualSha": "2aadbaa2025de3186998f8602428b90d6edb17e6",
+      "sourceSha": "2aadbaa2025de3186998f8602428b90d6edb17e6",
+      "sourcePr": 161,
+      "date": "2026-09-03",
+      "revisions": [
+        "2aadbaa2025de3186998f8602428b90d6edb17e6"
+      ],
+      "live": false,
+      "updated": "2026-09-03",
+      "entryPath": "versions/run/v-2aadbaa2025d/"
+    },
+    {
+      "id": "v-50ed60f365e3",
+      "label": "Fix 13 audit findings: SF2 opcodes, ADSR scheduling, perf, robustness (#162)",
+      "visualSha": "50ed60f365e34e0ace9da65120c52fa62827b7b7",
+      "sourceSha": "50ed60f365e34e0ace9da65120c52fa62827b7b7",
+      "sourcePr": 162,
+      "date": "2026-09-04",
+      "revisions": [
+        "50ed60f365e34e0ace9da65120c52fa62827b7b7"
+      ],
+      "live": false,
+      "updated": "2026-09-04",
+      "entryPath": "versions/run/v-50ed60f365e3/"
+    },
+    {
+      "id": "v-af2e7975a438",
+      "label": "Reduce sun glow/reflection intensity to ~55-65% of previous, same foo… (#163)",
+      "visualSha": "af2e7975a438579c385ee3a1bc1dbdd1a83adf89",
+      "sourceSha": "af2e7975a438579c385ee3a1bc1dbdd1a83adf89",
+      "sourcePr": 163,
+      "date": "2026-09-04",
+      "revisions": [
+        "af2e7975a438579c385ee3a1bc1dbdd1a83adf89"
+      ],
+      "live": false,
+      "updated": "2026-09-04",
+      "entryPath": "versions/run/v-af2e7975a438/"
+    },
+    {
+      "id": "v-b0ec73699c85",
+      "label": "Lyric-driven constellation glyphs and sky writing (#164)",
+      "visualSha": "b0ec73699c85524ed1026e090c7da75fd204508e",
+      "sourceSha": "b0ec73699c85524ed1026e090c7da75fd204508e",
+      "sourcePr": 164,
+      "date": "2026-09-05",
+      "revisions": [
+        "b0ec73699c85524ed1026e090c7da75fd204508e"
+      ],
+      "live": false,
+      "updated": "2026-09-05",
+      "entryPath": "versions/run/v-b0ec73699c85/"
+    },
+    {
+      "id": "v-3162c37afb8a",
+      "label": "Doodle-ier glyphs, ridge-jump fix, and more sky/space variety (#165)",
+      "visualSha": "3162c37afb8a95ffc1aaab33dce961ac6b709a21",
+      "sourceSha": "3162c37afb8a95ffc1aaab33dce961ac6b709a21",
+      "sourcePr": 165,
+      "date": "2026-09-05",
+      "revisions": [
+        "3162c37afb8a95ffc1aaab33dce961ac6b709a21"
+      ],
+      "live": false,
+      "updated": "2026-09-05",
+      "entryPath": "versions/run/v-3162c37afb8a/"
+    },
+    {
+      "id": "v-04d6e0d42b4c",
+      "label": "Add heat distortion for drops and wildfire/ember (#166)",
+      "visualSha": "04d6e0d42b4c5b129505cdfcb3e2f9b3207ff350",
+      "sourceSha": "04d6e0d42b4c5b129505cdfcb3e2f9b3207ff350",
+      "sourcePr": 166,
+      "date": "2026-09-05",
+      "revisions": [
+        "04d6e0d42b4c5b129505cdfcb3e2f9b3207ff350"
+      ],
+      "live": false,
+      "updated": "2026-09-05",
+      "entryPath": "versions/run/v-04d6e0d42b4c/"
+    },
+    {
+      "id": "v-8cbcb86a19bc",
+      "label": "Add reentry particle burst for Midasus's voyage and Broshi's burrow (#167)",
+      "visualSha": "8cbcb86a19bc9f632ae42ea2a0fe07822f30b575",
+      "sourceSha": "8cbcb86a19bc9f632ae42ea2a0fe07822f30b575",
+      "sourcePr": 167,
+      "date": "2026-09-05",
+      "revisions": [
+        "8cbcb86a19bc9f632ae42ea2a0fe07822f30b575"
+      ],
+      "live": false,
+      "updated": "2026-09-05",
+      "entryPath": "versions/run/v-8cbcb86a19bc/"
+    },
+    {
+      "id": "v-6e7ee4bec43d",
+      "label": "Directional motion blur on drops (#168)",
+      "visualSha": "6e7ee4bec43dd5cdddcee97820494518a960de0c",
+      "sourceSha": "dd7127b4153fab6e48db11b8b3bac7a9be77be8e",
+      "sourcePr": 168,
+      "date": "2026-09-05",
+      "revisions": [
+        "6e7ee4bec43dd5cdddcee97820494518a960de0c",
+        "dd7127b4153fab6e48db11b8b3bac7a9be77be8e"
+      ],
+      "live": false,
+      "updated": "2026-09-07",
+      "entryPath": "versions/run/v-6e7ee4bec43d/"
+    },
+    {
+      "id": "v-019e6eacc680",
+      "label": "Vision loop: support Anthropic/OpenAI/Gemini/OpenRouter, not just Ollama (#170)",
+      "visualSha": "019e6eacc6809c5878f315ed219a761b6b5e7430",
+      "sourceSha": "019e6eacc6809c5878f315ed219a761b6b5e7430",
+      "sourcePr": 170,
+      "date": "2026-09-07",
+      "revisions": [
+        "019e6eacc6809c5878f315ed219a761b6b5e7430"
+      ],
+      "live": false,
+      "updated": "2026-09-07",
+      "entryPath": "versions/run/v-019e6eacc680/"
+    },
+    {
+      "id": "v-b7913243b760",
+      "label": "Remove the Guitar Pro conductor-track authoring path (#171)",
+      "visualSha": "b7913243b76086de2044d230553a4bf2c545be7d",
+      "sourceSha": "b7913243b76086de2044d230553a4bf2c545be7d",
+      "sourcePr": 171,
+      "date": "2026-09-07",
+      "revisions": [
+        "b7913243b76086de2044d230553a4bf2c545be7d"
+      ],
+      "live": false,
+      "updated": "2026-09-07",
+      "entryPath": "versions/run/v-b7913243b760/"
+    },
+    {
+      "id": "v-2dad2c820842",
+      "label": "Terrain footing AO catches the light, closing the last flat ridge pass (#172)",
+      "visualSha": "2dad2c82084268a1cad977b848913ef3c1e42ee1",
+      "sourceSha": "2dad2c82084268a1cad977b848913ef3c1e42ee1",
+      "sourcePr": 172,
+      "date": "2026-09-07",
+      "revisions": [
+        "2dad2c82084268a1cad977b848913ef3c1e42ee1"
+      ],
+      "live": false,
+      "updated": "2026-09-07",
+      "entryPath": "versions/run/v-2dad2c820842/"
+    },
+    {
+      "id": "v-7c238d2ef52d",
+      "label": "Fix heat distortion blanking the whole stage on drops and wildfire (#173)",
+      "visualSha": "7c238d2ef52d7da6302880b3b6c4903b8d0c5a1e",
+      "sourceSha": "30ec58c79942fcdaeb8a4b8fcb287c1a6378ed54",
+      "sourcePr": 173,
+      "date": "2026-09-07",
+      "revisions": [
+        "7c238d2ef52d7da6302880b3b6c4903b8d0c5a1e",
+        "183e186fa8634620f05753ac294849f1c7d0cae7",
+        "30ec58c79942fcdaeb8a4b8fcb287c1a6378ed54"
+      ],
+      "live": false,
+      "updated": "2026-09-08",
+      "entryPath": "versions/run/v-7c238d2ef52d/"
+    },
+    {
+      "id": "v-b9f90e0c00b8",
+      "label": "Fix off-frame lyric text, flickering ridge shadows, celestial glow intensity, and a seek-triggered mesh explosion (#176)",
+      "visualSha": "b9f90e0c00b8f90c0fe335301f6c0a737f8074b4",
+      "sourceSha": "b9f90e0c00b8f90c0fe335301f6c0a737f8074b4",
+      "sourcePr": 176,
+      "date": "2026-09-08",
+      "revisions": [
+        "b9f90e0c00b8f90c0fe335301f6c0a737f8074b4"
+      ],
+      "live": false,
+      "updated": "2026-09-08",
+      "entryPath": "versions/run/v-b9f90e0c00b8/"
+    },
+    {
+      "id": "v-61fbed8c4471",
+      "label": "Fix WorldScore's comfort-band squash and each new world's named risk (#177)",
+      "visualSha": "61fbed8c447100748d34fdd8267cf7fc518dbe7d",
+      "sourceSha": "61fbed8c447100748d34fdd8267cf7fc518dbe7d",
+      "sourcePr": 177,
+      "date": "2026-09-08",
+      "revisions": [
+        "61fbed8c447100748d34fdd8267cf7fc518dbe7d"
+      ],
+      "live": false,
+      "updated": "2026-09-08",
+      "entryPath": "versions/run/v-61fbed8c4471/"
+    },
+    {
+      "id": "v-84be4a4ae460",
+      "label": "Add an 8-bit stage preset that genuinely cuts per-frame cost (#178)",
+      "visualSha": "84be4a4ae460373872ef6ce123f1cfd8ccd5fbe5",
+      "sourceSha": "84be4a4ae460373872ef6ce123f1cfd8ccd5fbe5",
+      "sourcePr": 178,
+      "date": "2026-09-08",
+      "revisions": [
+        "84be4a4ae460373872ef6ce123f1cfd8ccd5fbe5"
+      ],
+      "live": false,
+      "updated": "2026-09-08",
+      "entryPath": "versions/run/v-84be4a4ae460/"
+    },
+    {
+      "id": "v-a62c3e43e674",
+      "label": "Add an \"8-bit intensive\" stage preset: the 256-colour palette pass (#179)",
+      "visualSha": "a62c3e43e674d16b9b2954050c2402f16ed67fea",
+      "sourceSha": "a62c3e43e674d16b9b2954050c2402f16ed67fea",
+      "sourcePr": 179,
+      "date": "2026-09-08",
+      "revisions": [
+        "a62c3e43e674d16b9b2954050c2402f16ed67fea"
+      ],
+      "live": false,
+      "updated": "2026-09-08",
+      "entryPath": "versions/run/v-a62c3e43e674/"
+    },
+    {
+      "id": "v-5a99a87e0dc9",
+      "label": "Downscale the drop motion-blur ring (2-3fps at 1080p60 on a Galaxy S26 Ultra) (#180)",
+      "visualSha": "5a99a87e0dc95abc3ae0a6c6597539b8d38104e8",
+      "sourceSha": "5a99a87e0dc95abc3ae0a6c6597539b8d38104e8",
+      "sourcePr": 180,
+      "date": "2026-09-08",
+      "revisions": [
+        "5a99a87e0dc95abc3ae0a6c6597539b8d38104e8"
+      ],
+      "live": false,
+      "updated": "2026-09-08",
+      "entryPath": "versions/run/v-5a99a87e0dc9/"
+    },
+    {
+      "id": "v-1f20748ea247",
+      "label": "Add a PerfGovernor rung for ridge-shading detail (no lever existed before) (#181)",
+      "visualSha": "1f20748ea24771e616702cd5f2e9aa619479440d",
+      "sourceSha": "1f20748ea24771e616702cd5f2e9aa619479440d",
+      "sourcePr": 181,
+      "date": "2026-09-09",
+      "revisions": [
+        "1f20748ea24771e616702cd5f2e9aa619479440d"
+      ],
+      "live": false,
+      "updated": "2026-09-09",
+      "entryPath": "versions/run/v-1f20748ea247/"
+    },
+    {
+      "id": "v-7d8980293fa1",
+      "label": "Remove Listen mode, add manual Bluetooth latency toggle, retire DUNE (#182)",
+      "visualSha": "7d8980293fa158834bd53ba2f096c4ae183926bf",
+      "sourceSha": "7d8980293fa158834bd53ba2f096c4ae183926bf",
+      "sourcePr": 182,
+      "date": "2026-09-09",
+      "revisions": [
+        "7d8980293fa158834bd53ba2f096c4ae183926bf"
+      ],
+      "live": false,
+      "updated": "2026-09-09",
+      "entryPath": "versions/run/v-7d8980293fa1/"
+    },
+    {
+      "id": "v-1d2958555673",
+      "label": "Diffuse the space ridge and fix star/constellation occlusion behind the moon (#183)",
+      "visualSha": "1d29585556735dec4ccc7ba1924085c049b3451f",
+      "sourceSha": "1d29585556735dec4ccc7ba1924085c049b3451f",
+      "sourcePr": 183,
+      "date": "2026-09-09",
+      "revisions": [
+        "1d29585556735dec4ccc7ba1924085c049b3451f"
+      ],
+      "live": false,
+      "updated": "2026-09-09",
+      "entryPath": "versions/run/v-1d2958555673/"
+    },
+    {
+      "id": "v-1f49a2d7d613",
+      "label": "Give the mid ridge (L3) a true alpine flank instead of a plateau formation (#184)",
+      "visualSha": "1f49a2d7d613d9942de6b29d12619cb364ab6de9",
+      "sourceSha": "1f49a2d7d613d9942de6b29d12619cb364ab6de9",
+      "sourcePr": 184,
+      "date": "2026-09-09",
+      "revisions": [
+        "1f49a2d7d613d9942de6b29d12619cb364ab6de9"
+      ],
+      "live": false,
+      "updated": "2026-09-09",
+      "entryPath": "versions/run/v-1f49a2d7d613/"
+    },
+    {
+      "id": "v-264ee334595a",
+      "label": "Add a fata-morgana mirage range at the ocean's far horizon (#185)",
+      "visualSha": "264ee334595a51f07cb819e0a82b86c758e4f6a1",
+      "sourceSha": "264ee334595a51f07cb819e0a82b86c758e4f6a1",
+      "sourcePr": 185,
+      "date": "2026-09-09",
+      "revisions": [
+        "264ee334595a51f07cb819e0a82b86c758e4f6a1"
+      ],
+      "live": false,
+      "updated": "2026-09-09",
+      "entryPath": "versions/run/v-264ee334595a/"
+    },
+    {
+      "id": "v-ccae0b7089b0",
+      "label": "Give wireframe celestial bodies a backing wash so deep-sky content stops showing through (#186)",
+      "visualSha": "ccae0b7089b03c265a074393f27ce2a99cfb640d",
+      "sourceSha": "28be3dd3f65d42b988ce9aa042aa1fe12ed708d3",
+      "sourcePr": 186,
+      "date": "2026-09-09",
+      "revisions": [
+        "ccae0b7089b03c265a074393f27ce2a99cfb640d",
+        "28be3dd3f65d42b988ce9aa042aa1fe12ed708d3"
+      ],
+      "live": false,
+      "updated": "2026-09-09",
+      "entryPath": "versions/run/v-ccae0b7089b0/"
+    },
+    {
+      "id": "v-f4db8a57fe6c",
+      "label": "Cut the jump launch phase so the visible peak lands close to the kick, not a third of a beat later (#188)",
+      "visualSha": "f4db8a57fe6c29fff1bb288dccb23b6eb69edf2e",
+      "sourceSha": "f4db8a57fe6c29fff1bb288dccb23b6eb69edf2e",
+      "sourcePr": 188,
+      "date": "2026-09-10",
+      "revisions": [
+        "f4db8a57fe6c29fff1bb288dccb23b6eb69edf2e"
+      ],
+      "live": false,
+      "updated": "2026-09-10",
+      "entryPath": "versions/run/v-f4db8a57fe6c/"
+    },
+    {
+      "id": "v-70729ae6ac40",
+      "label": "Lay the parallax ranges out as a score, not as decoration (#189)",
+      "visualSha": "70729ae6ac40f26042f76fe4625af2db6978b42f",
+      "sourceSha": "70729ae6ac40f26042f76fe4625af2db6978b42f",
+      "sourcePr": 189,
+      "date": "2026-09-10",
+      "revisions": [
+        "70729ae6ac40f26042f76fe4625af2db6978b42f"
+      ],
+      "live": false,
+      "updated": "2026-09-10",
+      "entryPath": "versions/run/v-70729ae6ac40/"
+    },
+    {
+      "id": "v-f599ae51859d",
+      "label": "Fix playback lifecycle and local server hardening (#190)",
+      "visualSha": "f599ae51859d64a011025fcfaaa284dc102852e4",
+      "sourceSha": "f599ae51859d64a011025fcfaaa284dc102852e4",
+      "sourcePr": 190,
+      "date": "2026-09-10",
+      "revisions": [
+        "f599ae51859d64a011025fcfaaa284dc102852e4"
+      ],
+      "live": false,
+      "updated": "2026-09-10",
+      "entryPath": "versions/run/v-f599ae51859d/"
+    },
+    {
+      "id": "v-e61e0969b183",
+      "label": "Fix tempo tracking silently aliasing to a phantom double/half-time BPM (#191)",
+      "visualSha": "e61e0969b183e1eb500aaf10874ae31c448e2f1b",
+      "sourceSha": "e61e0969b183e1eb500aaf10874ae31c448e2f1b",
+      "sourcePr": 191,
+      "date": "2026-09-10",
+      "revisions": [
+        "e61e0969b183e1eb500aaf10874ae31c448e2f1b"
+      ],
+      "live": false,
+      "updated": "2026-09-10",
+      "entryPath": "versions/run/v-e61e0969b183/"
+    },
+    {
+      "id": "v-4f3287e2a2f5",
+      "label": "Fix melody pitch tracking octave-doubling to a louder harmonic (#192)",
+      "visualSha": "4f3287e2a2f52c59368efa7cf7a436d4d5e1ebe8",
+      "sourceSha": "4f3287e2a2f52c59368efa7cf7a436d4d5e1ebe8",
+      "sourcePr": 192,
+      "date": "2026-09-10",
+      "revisions": [
+        "4f3287e2a2f52c59368efa7cf7a436d4d5e1ebe8"
+      ],
+      "live": false,
+      "updated": "2026-09-10",
+      "entryPath": "versions/run/v-4f3287e2a2f5/"
+    },
+    {
+      "id": "v-ffeb3f502fec",
+      "label": "Stop scene pacing from overwriting confident musical structure (#193)",
+      "visualSha": "ffeb3f502fec0dcc0e03dcb0e6abd9103869fbd3",
+      "sourceSha": "ffeb3f502fec0dcc0e03dcb0e6abd9103869fbd3",
+      "sourcePr": 193,
+      "date": "2026-09-10",
+      "revisions": [
+        "ffeb3f502fec0dcc0e03dcb0e6abd9103869fbd3"
+      ],
+      "live": false,
+      "updated": "2026-09-10",
+      "entryPath": "versions/run/v-ffeb3f502fec/"
+    },
+    {
+      "id": "v-8e7a28f8c3e9",
+      "label": "Repair recurrence matching and feature dynamics in StructureAnalyzer (#194)",
+      "visualSha": "8e7a28f8c3e9fb39fafd00e0a50dea88d81dfc03",
+      "sourceSha": "8e7a28f8c3e9fb39fafd00e0a50dea88d81dfc03",
+      "sourcePr": 194,
+      "date": "2026-09-10",
+      "revisions": [
+        "8e7a28f8c3e9fb39fafd00e0a50dea88d81dfc03"
+      ],
+      "live": false,
+      "updated": "2026-09-10",
+      "entryPath": "versions/run/v-8e7a28f8c3e9/"
+    },
+    {
+      "id": "v-26de6a85b944",
+      "label": "Repair lyrics and meaning: gate confidence, fix equal-gap splitting, separate function from recurrence (#195)",
+      "visualSha": "26de6a85b94490b594107dab97949e949f1ddf34",
+      "sourceSha": "5099eae85cd61eed31dfe156e9e821b43e735062",
+      "sourcePr": 195,
+      "date": "2026-09-11",
+      "revisions": [
+        "26de6a85b94490b594107dab97949e949f1ddf34",
+        "5099eae85cd61eed31dfe156e9e821b43e735062"
+      ],
+      "live": false,
+      "updated": "2026-09-11",
+      "entryPath": "versions/run/v-26de6a85b944/"
+    },
+    {
+      "id": "v-3b31b80b1f54",
+      "label": "Lead the render clock by a display-presentation hop so visuals stop reading late (#197)",
+      "visualSha": "3b31b80b1f5405d742f007b73407e94cab611623",
+      "sourceSha": "3b31b80b1f5405d742f007b73407e94cab611623",
+      "sourcePr": 197,
+      "date": "2026-09-11",
+      "revisions": [
+        "3b31b80b1f5405d742f007b73407e94cab611623"
+      ],
+      "live": false,
+      "updated": "2026-09-11",
+      "entryPath": "versions/run/v-3b31b80b1f54/"
+    },
+    {
+      "id": "v-3e179267712b",
+      "label": "Trim the render-clock lead from 50ms to 35ms (#198)",
+      "visualSha": "3e179267712b7ac2dac6e9f7b7e14f795a8c21d4",
+      "sourceSha": "3e179267712b7ac2dac6e9f7b7e14f795a8c21d4",
+      "sourcePr": 198,
+      "date": "2026-09-11",
+      "revisions": [
+        "3e179267712b7ac2dac6e9f7b7e14f795a8c21d4"
+      ],
+      "live": false,
+      "updated": "2026-09-11",
+      "entryPath": "versions/run/v-3e179267712b/"
+    },
+    {
+      "id": "v-9fc47aad48b9",
+      "label": "Bisect the render-clock lead to 45ms (#199)",
+      "visualSha": "9fc47aad48b9952274cbe5a1a20a7a76d91c3a9c",
+      "sourceSha": "9fc47aad48b9952274cbe5a1a20a7a76d91c3a9c",
+      "sourcePr": 199,
+      "date": "2026-09-11",
+      "revisions": [
+        "9fc47aad48b9952274cbe5a1a20a7a76d91c3a9c"
+      ],
+      "live": false,
+      "updated": "2026-09-11",
+      "entryPath": "versions/run/v-9fc47aad48b9/"
+    },
+    {
+      "id": "v-5b91ad9b1744",
+      "label": "Set the render-clock lead to 25ms per direct request (#200)",
+      "visualSha": "5b91ad9b1744341efb47190b6aa2afd98057c86d",
+      "sourceSha": "5b91ad9b1744341efb47190b6aa2afd98057c86d",
+      "sourcePr": 200,
+      "date": "2026-09-11",
+      "revisions": [
+        "5b91ad9b1744341efb47190b6aa2afd98057c86d"
+      ],
+      "live": false,
+      "updated": "2026-09-11",
+      "entryPath": "versions/run/v-5b91ad9b1744/"
+    },
+    {
+      "id": "v-bc1a2ba17ce9",
+      "label": "Add a guided, touch-only in-game A/B tester for VISUAL_LEAD_MS (#201)",
+      "visualSha": "bc1a2ba17ce960e8aea10fdd44203142a5f772fd",
+      "sourceSha": "bc1a2ba17ce960e8aea10fdd44203142a5f772fd",
+      "sourcePr": 201,
+      "date": "2026-09-11",
+      "revisions": [
+        "bc1a2ba17ce960e8aea10fdd44203142a5f772fd"
+      ],
+      "live": false,
+      "updated": "2026-09-11",
+      "entryPath": "versions/run/v-bc1a2ba17ce9/"
+    },
+    {
+      "id": "v-5503b1587ab6",
+      "label": "Lock VISUAL_LEAD_MS at 52ms and remove the temporary A/B tester (#202)",
+      "visualSha": "5503b1587ab65e3739b18a8b2f1fec6eb16d6e8f",
+      "sourceSha": "1ee04175c8fc21737782e2587703742f240d31b6",
+      "sourcePr": 202,
+      "date": "2026-09-11",
+      "revisions": [
+        "5503b1587ab65e3739b18a8b2f1fec6eb16d6e8f",
+        "1ee04175c8fc21737782e2587703742f240d31b6"
+      ],
+      "live": false,
+      "updated": "2026-09-11",
+      "entryPath": "versions/run/v-5503b1587ab6/"
+    },
+    {
+      "id": "v-6a91b0243abe",
+      "label": "Improve audio analysis and section detection (#204)",
+      "visualSha": "6a91b0243abeb42d936ab259e87351136bf8032f",
+      "sourceSha": "6a91b0243abeb42d936ab259e87351136bf8032f",
+      "sourcePr": 204,
+      "date": "2026-09-11",
+      "revisions": [
+        "6a91b0243abeb42d936ab259e87351136bf8032f"
+      ],
+      "live": false,
+      "updated": "2026-09-11",
+      "entryPath": "versions/run/v-6a91b0243abe/"
+    },
+    {
+      "id": "v-dced41ffc2c5",
+      "label": "Add Cathode: a pixel/CRT world with its own renderer, and revive the world picker (#205)",
+      "visualSha": "dced41ffc2c54444982e72b00c51f20936d36a94",
+      "sourceSha": "dced41ffc2c54444982e72b00c51f20936d36a94",
+      "sourcePr": 205,
+      "date": "2026-09-12",
+      "revisions": [
+        "dced41ffc2c54444982e72b00c51f20936d36a94"
+      ],
+      "live": false,
+      "updated": "2026-09-12",
+      "entryPath": "versions/run/v-dced41ffc2c5/"
+    },
+    {
+      "id": "v-7a1b01039990",
+      "label": "Cathode phase 2: parallax skyline layers and a CRT vignette (#206)",
+      "visualSha": "7a1b01039990e45b740ad3a3200c765dc181d020",
+      "sourceSha": "7a1b01039990e45b740ad3a3200c765dc181d020",
+      "sourcePr": 206,
+      "date": "2026-09-12",
+      "revisions": [
+        "7a1b01039990e45b740ad3a3200c765dc181d020"
+      ],
+      "live": false,
+      "updated": "2026-09-12",
+      "entryPath": "versions/run/v-7a1b01039990/"
+    },
+    {
+      "id": "v-87f39eab2fe0",
+      "label": "Cathode phase 3: a boss sprite and a world that reacts (#208)",
+      "visualSha": "87f39eab2fe0aaeefa8c4ba1e07cfb827194d176",
+      "sourceSha": "5aee69f7a54c5d57adb45de590ad8b6203cb8e22",
+      "sourcePr": 208,
+      "date": "2026-09-12",
+      "revisions": [
+        "87f39eab2fe0aaeefa8c4ba1e07cfb827194d176",
+        "b6f9784ad9a3f7f92a27da2435b520db60858a42",
+        "c47296c4f641b85c528205bd0fef28878944ddc0",
+        "6c39450a3e9a0e8a34a8ff38643e56566594ff94",
+        "02b046148bd145b788cf08b0ccd5be12b5d29c2b",
+        "07362424def8e86bf3419c9e20bde3a6faf0312a",
+        "1974205f7fe45cd4c382b8a459cfb5977ff2bbd2",
+        "47d74a1157e28b9faeb15852ea8d2407f6bc9084",
+        "83e43c0ebc9a7c797ee37b17af3195d62cd86f41",
+        "c96ed592f21f7cf714a4d30256dbd03999b90bbd",
+        "59da2d2cb4c4302cb5c5371de7a63edfa44ffac4",
+        "0d593395db90cbd6810e8d115b4108c5d4b43e82",
+        "d351a71265fe567b7cc305d3907d7808d22ddfba",
+        "376fca7f1a654dc0fc462ac7b433da35700ac5b8",
+        "df4a16bf485dfcafbed15bc7e67605c87d5be976",
+        "5aee69f7a54c5d57adb45de590ad8b6203cb8e22"
+      ],
+      "live": false,
+      "updated": "2026-09-12",
+      "entryPath": "versions/run/v-87f39eab2fe0/"
+    },
+    {
+      "id": "v-462f0d3c5bb1",
+      "label": "Give the sun/moon an opaque backing disc so nothing shows through it (#226)",
+      "visualSha": "462f0d3c5bb185acbaf281af9cc663882849e39c",
+      "sourceSha": "462f0d3c5bb185acbaf281af9cc663882849e39c",
+      "sourcePr": 226,
+      "date": "2026-09-12",
+      "revisions": [
+        "462f0d3c5bb185acbaf281af9cc663882849e39c"
+      ],
+      "live": false,
+      "updated": "2026-09-12",
+      "entryPath": "versions/run/v-462f0d3c5bb1/"
+    },
+    {
+      "id": "v-ca8fb31dc6f3",
+      "label": "feat: present tailored worlds as equal creative choices (#227)",
+      "visualSha": "ca8fb31dc6f35d53b9935358f1498a50a454b265",
+      "sourceSha": "ca8fb31dc6f35d53b9935358f1498a50a454b265",
+      "sourcePr": 227,
+      "date": "2026-09-12",
+      "revisions": [
+        "ca8fb31dc6f35d53b9935358f1498a50a454b265"
+      ],
+      "live": false,
+      "updated": "2026-09-12",
+      "entryPath": "versions/run/v-ca8fb31dc6f3/"
+    },
+    {
+      "id": "v-d7f1281a142e",
+      "label": "Confine stars/constellations to the sky, and allow a negative BT trim (#228)",
+      "visualSha": "d7f1281a142eb69618919e0d0f249b67727ab153",
+      "sourceSha": "d7f1281a142eb69618919e0d0f249b67727ab153",
+      "sourcePr": 228,
+      "date": "2026-09-12",
+      "revisions": [
+        "d7f1281a142eb69618919e0d0f249b67727ab153"
+      ],
+      "live": false,
+      "updated": "2026-09-12",
+      "entryPath": "versions/run/v-d7f1281a142e/"
+    },
+    {
+      "id": "v-bae4f9685073",
+      "label": "feat: give city and fathom distinct musical responses (#229)",
+      "visualSha": "bae4f9685073d713f0d52a1df0dbdc852620f080",
+      "sourceSha": "bae4f9685073d713f0d52a1df0dbdc852620f080",
+      "sourcePr": 229,
+      "date": "2026-09-14",
+      "revisions": [
+        "bae4f9685073d713f0d52a1df0dbdc852620f080"
+      ],
+      "live": false,
+      "updated": "2026-09-14",
+      "entryPath": "versions/run/v-bae4f9685073/"
+    },
+    {
+      "id": "v-4d386c0aaa5b",
+      "label": "Detailed constellation glyphs with interior strokes, and timely lyric hints (#230)",
+      "visualSha": "4d386c0aaa5b2c0f7969e1a8e3ba3f4e7d7b7bae",
+      "sourceSha": "4d386c0aaa5b2c0f7969e1a8e3ba3f4e7d7b7bae",
+      "sourcePr": 230,
+      "date": "2026-09-15",
+      "revisions": [
+        "4d386c0aaa5b2c0f7969e1a8e3ba3f4e7d7b7bae"
+      ],
+      "live": false,
+      "updated": "2026-09-15",
+      "entryPath": "versions/run/v-4d386c0aaa5b/"
+    },
+    {
+      "id": "v-ee9830bb57ea",
+      "label": "Give star, diamond, skull, and eye glyphs interior detail (#231)",
+      "visualSha": "ee9830bb57ea86207c9ed5abef6d37fdd7b0ca17",
+      "sourceSha": "ee9830bb57ea86207c9ed5abef6d37fdd7b0ca17",
+      "sourcePr": 231,
+      "date": "2026-09-15",
+      "revisions": [
+        "ee9830bb57ea86207c9ed5abef6d37fdd7b0ca17"
+      ],
+      "live": false,
+      "updated": "2026-09-15",
+      "entryPath": "versions/run/v-ee9830bb57ea/"
+    },
+    {
+      "id": "v-dc0d49bd896e",
+      "label": "Stop rendering more pixels than the display can show (#232)",
+      "visualSha": "dc0d49bd896e1a6f68b80726875dae691d0d7634",
+      "sourceSha": "dc0d49bd896e1a6f68b80726875dae691d0d7634",
+      "sourcePr": 232,
+      "date": "2026-09-15",
+      "revisions": [
+        "dc0d49bd896e1a6f68b80726875dae691d0d7634"
+      ],
+      "live": false,
+      "updated": "2026-09-15",
+      "entryPath": "versions/run/v-dc0d49bd896e/"
+    },
+    {
+      "id": "v-76c2c076f48b",
+      "label": "Cut per-frame render work in the sky and ground passes (#233)",
+      "visualSha": "76c2c076f48b20e42b05fd3d13e0b46ec4cc44a2",
+      "sourceSha": "76c2c076f48b20e42b05fd3d13e0b46ec4cc44a2",
+      "sourcePr": 233,
+      "date": "2026-09-15",
+      "revisions": [
+        "76c2c076f48b20e42b05fd3d13e0b46ec4cc44a2"
+      ],
+      "live": false,
+      "updated": "2026-09-15",
+      "entryPath": "versions/run/v-76c2c076f48b/"
+    },
+    {
+      "id": "v-2ff6a4b5c825",
+      "label": "Revive the fata morgana, add a linter, audit every world pass by pass (#234)",
+      "visualSha": "2ff6a4b5c82511bc43401904a55057b4764c02e1",
+      "sourceSha": "2ff6a4b5c82511bc43401904a55057b4764c02e1",
+      "sourcePr": 234,
+      "date": "2026-09-16",
+      "revisions": [
+        "2ff6a4b5c82511bc43401904a55057b4764c02e1"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-2ff6a4b5c825/"
+    },
+    {
+      "id": "v-9e84ca9751dc",
+      "label": "Give worlds a contract instead of reaching into the manager (#235)",
+      "visualSha": "9e84ca9751dcc4c096f9938f4902ccd54807bb33",
+      "sourceSha": "9e84ca9751dcc4c096f9938f4902ccd54807bb33",
+      "sourcePr": 235,
+      "date": "2026-09-16",
+      "revisions": [
+        "9e84ca9751dcc4c096f9938f4902ccd54807bb33"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-9e84ca9751dc/"
+    },
+    {
+      "id": "v-a0d4655e3946",
+      "label": "Stop the Star Atlas collapsing into one corner of the sky (#236)",
+      "visualSha": "a0d4655e3946d18deae6da6353f0526bb3c2907b",
+      "sourceSha": "a0d4655e3946d18deae6da6353f0526bb3c2907b",
+      "sourcePr": 236,
+      "date": "2026-09-16",
+      "revisions": [
+        "a0d4655e3946d18deae6da6353f0526bb3c2907b"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-a0d4655e3946/"
+    },
+    {
+      "id": "v-371aeca9f7e6",
+      "label": "Let the After Hours glow breathe, and spend it at earned transitions (#237)",
+      "visualSha": "371aeca9f7e6fea94a53bc90a84db71f17b77d8e",
+      "sourceSha": "371aeca9f7e6fea94a53bc90a84db71f17b77d8e",
+      "sourcePr": 237,
+      "date": "2026-09-16",
+      "revisions": [
+        "371aeca9f7e6fea94a53bc90a84db71f17b77d8e"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-371aeca9f7e6/"
+    },
+    {
+      "id": "v-0908b12b3823",
+      "label": "Give Redline and Foundry distinct musical responses (#238)",
+      "visualSha": "0908b12b38237e07875a39a99be73e57c2213d24",
+      "sourceSha": "0908b12b38237e07875a39a99be73e57c2213d24",
+      "sourcePr": 238,
+      "date": "2026-09-16",
+      "revisions": [
+        "0908b12b38237e07875a39a99be73e57c2213d24"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-0908b12b3823/"
+    },
+    {
+      "id": "v-a706efe2e058",
+      "label": "Give Far Side, Understory and Nave distinct musical responses (#239)",
+      "visualSha": "a706efe2e058abf3d1863ccf784616af2a47e30f",
+      "sourceSha": "0fd901102fdf307740dccd9f089aafe4779e5d77",
+      "sourcePr": 239,
+      "date": "2026-09-16",
+      "revisions": [
+        "a706efe2e058abf3d1863ccf784616af2a47e30f",
+        "0fd901102fdf307740dccd9f089aafe4779e5d77"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-a706efe2e058/"
+    },
+    {
+      "id": "v-513817d933e8",
+      "label": "Give The Range a distinct musical response (#241)",
+      "visualSha": "513817d933e8fb2b2945e505f8cde92006d8d081",
+      "sourceSha": "513817d933e8fb2b2945e505f8cde92006d8d081",
+      "sourcePr": 241,
+      "date": "2026-09-16",
+      "revisions": [
+        "513817d933e8fb2b2945e505f8cde92006d8d081"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-513817d933e8/"
+    },
+    {
+      "id": "v-71a18703f1a6",
+      "label": "Tune Cathode event density in its own pixel renderer (#242)",
+      "visualSha": "71a18703f1a6b4c193158aa2381c14f57806a38d",
+      "sourceSha": "b6c46a20477bfe69277ac4da21db8c959c7e74b0",
+      "sourcePr": 242,
+      "date": "2026-09-16",
+      "revisions": [
+        "71a18703f1a6b4c193158aa2381c14f57806a38d",
+        "b6c46a20477bfe69277ac4da21db8c959c7e74b0"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-71a18703f1a6/"
+    },
+    {
+      "id": "v-46c27bb721c1",
+      "label": "Share one song profile instead of inventing per-world summaries (#244)",
+      "visualSha": "46c27bb721c1ea9221ec9c26ecad8c9a709c1f49",
+      "sourceSha": "46c27bb721c1ea9221ec9c26ecad8c9a709c1f49",
+      "sourcePr": 244,
+      "date": "2026-09-16",
+      "revisions": [
+        "46c27bb721c1ea9221ec9c26ecad8c9a709c1f49"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-46c27bb721c1/"
+    },
+    {
+      "id": "v-952eb2662222",
+      "label": "Give every world its own treatment of the song (#245)",
+      "visualSha": "952eb266222273ee3b0bfe988583c4bc48574d55",
+      "sourceSha": "952eb266222273ee3b0bfe988583c4bc48574d55",
+      "sourcePr": 245,
+      "date": "2026-09-16",
+      "revisions": [
+        "952eb266222273ee3b0bfe988583c4bc48574d55"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-952eb2662222/"
+    },
+    {
+      "id": "v-55027b1ad415",
+      "label": "Recommend from how a world actually treats the song (#247)",
+      "visualSha": "55027b1ad4158b1b670e44d07af3b5cae334c222",
+      "sourceSha": "07488979cb1ecbc45c17550f3b6aa3b12103e32c",
+      "sourcePr": 247,
+      "date": "2026-09-16",
+      "revisions": [
+        "55027b1ad4158b1b670e44d07af3b5cae334c222",
+        "07488979cb1ecbc45c17550f3b6aa3b12103e32c"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-55027b1ad415/"
+    },
+    {
+      "id": "v-9f9529f481ec",
+      "label": "Stop constellations bursting in, shrink Midio, give the sky a front and a back (#249)",
+      "visualSha": "9f9529f481eca30f28e646443a0516a88a2aa6cd",
+      "sourceSha": "9f9529f481eca30f28e646443a0516a88a2aa6cd",
+      "sourcePr": 249,
+      "date": "2026-09-16",
+      "revisions": [
+        "9f9529f481eca30f28e646443a0516a88a2aa6cd"
+      ],
+      "live": false,
+      "updated": "2026-09-16",
+      "entryPath": "versions/run/v-9f9529f481ec/"
+    },
+    {
+      "id": "v-460426f8fbe9",
+      "label": "Fix audit findings in server, analysis cache, playback, and deployment (#250)",
+      "visualSha": "460426f8fbe9575a562c06f598ba948cdbce4270",
+      "sourceSha": "460426f8fbe9575a562c06f598ba948cdbce4270",
+      "sourcePr": 250,
+      "date": "2026-09-17",
+      "revisions": [
+        "460426f8fbe9575a562c06f598ba948cdbce4270"
+      ],
+      "live": false,
+      "updated": "2026-09-17",
+      "entryPath": "versions/run/v-460426f8fbe9/"
+    },
+    {
+      "id": "v-b6ed1f1be45f",
+      "label": "Paint landforms as scenic-poster masses, not Halloween cutouts (#251)",
+      "visualSha": "b6ed1f1be45f7f2c63ca15fcbdd1d7e7c2760c76",
+      "sourceSha": "b6ed1f1be45f7f2c63ca15fcbdd1d7e7c2760c76",
+      "sourcePr": 251,
+      "date": "2026-09-17",
+      "revisions": [
+        "b6ed1f1be45f7f2c63ca15fcbdd1d7e7c2760c76"
+      ],
+      "live": false,
+      "updated": "2026-09-17",
+      "entryPath": "versions/run/v-b6ed1f1be45f/"
+    },
+    {
+      "id": "v-d5dc63a77112",
+      "label": "Hanging volume, scenic chooser cards, Play a sample (#252)",
+      "visualSha": "d5dc63a771126f5faa5a30bac8ea49d495ed8203",
+      "sourceSha": "d5dc63a771126f5faa5a30bac8ea49d495ed8203",
+      "sourcePr": 252,
+      "date": "2026-09-17",
+      "revisions": [
+        "d5dc63a771126f5faa5a30bac8ea49d495ed8203"
+      ],
+      "live": false,
+      "updated": "2026-09-17",
+      "entryPath": "versions/run/v-d5dc63a77112/"
+    },
+    {
+      "id": "v-119f5b977259",
+      "label": "Fix startup-blocking world imports and restore lint validation (#253)",
+      "visualSha": "119f5b977259a6941cef031a6e69827a4cfd34a7",
+      "sourceSha": "119f5b977259a6941cef031a6e69827a4cfd34a7",
+      "sourcePr": 253,
+      "date": "2026-09-17",
+      "revisions": [
+        "119f5b977259a6941cef031a6e69827a4cfd34a7"
+      ],
+      "live": false,
+      "updated": "2026-09-17",
+      "entryPath": "versions/run/v-119f5b977259/"
+    },
+    {
+      "id": "v-55fa93ece82d",
+      "label": "Preserve adapted world material lighting and verify Canvas output (#254)",
+      "visualSha": "55fa93ece82d4b5862236c2f2c7865e2def83747",
+      "sourceSha": "55fa93ece82d4b5862236c2f2c7865e2def83747",
+      "sourcePr": 254,
+      "date": "2026-09-17",
+      "revisions": [
+        "55fa93ece82d4b5862236c2f2c7865e2def83747"
+      ],
+      "live": false,
+      "updated": "2026-09-17",
+      "entryPath": "versions/run/v-55fa93ece82d/"
+    },
+    {
+      "id": "v-b4ed171eaf90",
+      "label": "Align specialized world shading with static terrain geometry (#255)",
+      "visualSha": "b4ed171eaf90dadc9e02ce2bda87b1a54a4ccd8b",
+      "sourceSha": "b4ed171eaf90dadc9e02ce2bda87b1a54a4ccd8b",
+      "sourcePr": 255,
+      "date": "2026-09-17",
+      "revisions": [
+        "b4ed171eaf90dadc9e02ce2bda87b1a54a4ccd8b"
+      ],
+      "live": false,
+      "updated": "2026-09-17",
+      "entryPath": "versions/run/v-b4ed171eaf90/"
+    },
+    {
+      "id": "v-1fd79f42b65d",
+      "label": "Integrate song energy for stable Redline and Cathode grid travel (#256)",
+      "visualSha": "1fd79f42b65d74a9e32695b2a091d7ef6f59953b",
+      "sourceSha": "1fd79f42b65d74a9e32695b2a091d7ef6f59953b",
+      "sourcePr": 256,
+      "date": "2026-09-17",
+      "revisions": [
+        "1fd79f42b65d74a9e32695b2a091d7ef6f59953b"
+      ],
+      "live": false,
+      "updated": "2026-09-17",
+      "entryPath": "versions/run/v-1fd79f42b65d/"
+    },
+    {
+      "id": "v-3b64b7652813",
+      "label": "Reset playback effect lifecycle on seek and prime destination state (#257)",
+      "visualSha": "3b64b7652813071b5984562a50a4501b0f56a654",
+      "sourceSha": "3b64b7652813071b5984562a50a4501b0f56a654",
+      "sourcePr": 257,
+      "date": "2026-09-17",
+      "revisions": [
+        "3b64b7652813071b5984562a50a4501b0f56a654"
+      ],
+      "live": false,
+      "updated": "2026-09-17",
+      "entryPath": "versions/run/v-3b64b7652813/"
+    },
+    {
+      "id": "v-b17573f809a9",
+      "label": "Fix opening assembly capture without OffscreenCanvas (#258)",
+      "visualSha": "b17573f809a9e88b2669c3255f51d75167845aa5",
+      "sourceSha": "b17573f809a9e88b2669c3255f51d75167845aa5",
+      "sourcePr": 258,
+      "date": "2026-09-17",
+      "revisions": [
+        "b17573f809a9e88b2669c3255f51d75167845aa5"
+      ],
+      "live": false,
+      "updated": "2026-09-17",
+      "entryPath": "versions/run/v-b17573f809a9/"
+    },
+    {
+      "id": "v-318c8d5e6ea1",
+      "label": "Anchor ambient heat distortion strength to the ground (#259)",
+      "visualSha": "318c8d5e6ea192796fd1237d14b34541a560f83f",
+      "sourceSha": "318c8d5e6ea192796fd1237d14b34541a560f83f",
+      "sourcePr": 259,
+      "date": "2026-09-17",
+      "revisions": [
+        "318c8d5e6ea192796fd1237d14b34541a560f83f"
+      ],
+      "live": false,
+      "updated": "2026-09-17",
+      "entryPath": "versions/run/v-318c8d5e6ea1/"
+    },
+    {
+      "id": "v-5d7fd4b6690e",
+      "label": "Render Far Side stars without atmospheric effects (#260)",
+      "visualSha": "5d7fd4b6690eaa7bd1ea04fdb105ef57e1068b3c",
+      "sourceSha": "5d7fd4b6690eaa7bd1ea04fdb105ef57e1068b3c",
+      "sourcePr": 260,
+      "date": "2026-09-17",
+      "revisions": [
+        "5d7fd4b6690eaa7bd1ea04fdb105ef57e1068b3c"
+      ],
+      "live": false,
+      "updated": "2026-09-17",
+      "entryPath": "versions/run/v-5d7fd4b6690e/"
+    },
+    {
+      "id": "v-abc105741f86",
+      "label": "Close remaining world sky, flash and validation gaps (#261)",
+      "visualSha": "abc105741f865cbaf08e39defc5b31799751611f",
+      "sourceSha": "2a20f81ddf9b5ebacac42f2c405e3a974fc975dd",
+      "sourcePr": 261,
+      "date": "2026-09-18",
+      "revisions": [
+        "abc105741f865cbaf08e39defc5b31799751611f",
+        "9bcb5b4fc23d2501c7755e744c95ce228577949d",
+        "2a20f81ddf9b5ebacac42f2c405e3a974fc975dd"
+      ],
+      "live": false,
+      "updated": "2026-09-18",
+      "entryPath": "versions/run/v-abc105741f86/"
+    },
+    {
+      "id": "v-948a011fab3e",
+      "label": "Add enforceable world identity constraints (#264)",
+      "visualSha": "948a011fab3ed79d8ed7a6f2cbcec5ca40ba83e6",
+      "sourceSha": "948a011fab3ed79d8ed7a6f2cbcec5ca40ba83e6",
+      "sourcePr": 264,
+      "date": "2026-09-18",
+      "revisions": [
+        "948a011fab3ed79d8ed7a6f2cbcec5ca40ba83e6"
+      ],
+      "live": false,
+      "updated": "2026-09-18",
+      "entryPath": "versions/run/v-948a011fab3e/"
+    },
+    {
+      "id": "v-e3690bb5aa68",
+      "label": "Feat/salience budget (#265)",
+      "visualSha": "e3690bb5aa6802d77bb026532d9caac3063800c9",
+      "sourceSha": "e3690bb5aa6802d77bb026532d9caac3063800c9",
+      "sourcePr": 265,
+      "date": "2026-09-18",
+      "revisions": [
+        "e3690bb5aa6802d77bb026532d9caac3063800c9"
+      ],
+      "live": false,
+      "updated": "2026-09-18",
+      "entryPath": "versions/run/v-e3690bb5aa68/"
+    },
+    {
+      "id": "v-a5d9de5fea0d",
+      "label": "Feat/world rendering correctness (#266)",
+      "visualSha": "a5d9de5fea0d8629c4d54afe8f2d895def93c0b2",
+      "sourceSha": "4369d78fa169260ccea37889a618bf5789619769",
+      "sourcePr": 266,
+      "date": "2026-09-18",
+      "revisions": [
+        "a5d9de5fea0d8629c4d54afe8f2d895def93c0b2",
+        "4369d78fa169260ccea37889a618bf5789619769"
+      ],
+      "live": false,
+      "updated": "2026-09-18",
+      "entryPath": "versions/run/v-a5d9de5fea0d/"
+    },
+    {
+      "id": "v-d9c99b91443b",
+      "label": "Harden security boundaries and resource handling (#268)",
+      "visualSha": "d9c99b91443b5c82b4697ac6a8c91497f8361466",
+      "sourceSha": "d9c99b91443b5c82b4697ac6a8c91497f8361466",
+      "sourcePr": 268,
+      "date": "2026-09-18",
+      "revisions": [
+        "d9c99b91443b5c82b4697ac6a8c91497f8361466"
+      ],
+      "live": false,
+      "updated": "2026-09-18",
+      "entryPath": "versions/run/v-d9c99b91443b/"
+    },
+    {
+      "id": "v-010253ee486d",
+      "label": "Give the app a music library instead of an empty dropzone (#269)",
+      "visualSha": "010253ee486d3b07420e68d204a7c49ecf01babf",
+      "sourceSha": "010253ee486d3b07420e68d204a7c49ecf01babf",
+      "sourcePr": 269,
+      "date": "2026-09-18",
+      "revisions": [
+        "010253ee486d3b07420e68d204a7c49ecf01babf"
+      ],
+      "live": false,
+      "updated": "2026-09-18",
+      "entryPath": "versions/run/v-010253ee486d/"
+    },
+    {
+      "id": "v-37d23abba1e6",
+      "label": "Save a performance as a video file (#270)",
+      "visualSha": "37d23abba1e6794a33fd1e411b5946694416f0b6",
+      "sourceSha": "37d23abba1e6794a33fd1e411b5946694416f0b6",
+      "sourcePr": 270,
+      "date": "2026-09-18",
+      "revisions": [
+        "37d23abba1e6794a33fd1e411b5946694416f0b6"
+      ],
+      "live": false,
+      "updated": "2026-09-18",
+      "entryPath": "versions/run/v-37d23abba1e6/"
+    },
+    {
+      "id": "v-2e9f371586a1",
+      "label": "Fill the library while the folder is read, not after (#271)",
+      "visualSha": "2e9f371586a10dc774069a2cfd15659ac1e3145e",
+      "sourceSha": "2e9f371586a10dc774069a2cfd15659ac1e3145e",
+      "sourcePr": 271,
+      "date": "2026-09-19",
+      "revisions": [
+        "2e9f371586a10dc774069a2cfd15659ac1e3145e"
+      ],
+      "live": false,
+      "updated": "2026-09-19",
+      "entryPath": "versions/run/v-2e9f371586a1/"
+    },
+    {
+      "id": "v-20432ab05361",
+      "label": "Sync sets the Bluetooth delay from tapping, plus seven streaming-scan fixes (#272)",
+      "visualSha": "20432ab05361d20d04a5b4b02e5b00e1741fe790",
+      "sourceSha": "20432ab05361d20d04a5b4b02e5b00e1741fe790",
+      "sourcePr": 272,
+      "date": "2026-09-19",
+      "revisions": [
+        "20432ab05361d20d04a5b4b02e5b00e1741fe790"
+      ],
+      "live": false,
+      "updated": "2026-09-19",
+      "entryPath": "versions/run/v-20432ab05361/"
+    },
+    {
+      "id": "v-0b49ae776580",
+      "label": "Sync now measures the ear and the eye, so it can delay audio too (#275)",
+      "visualSha": "0b49ae776580d9ce52d1b2776eccd454359bbbe3",
+      "sourceSha": "555f43e02f6a4afe6b89e97fd36f09b3ce8d7e23",
+      "sourcePr": 275,
+      "date": "2026-09-19",
+      "revisions": [
+        "0b49ae776580d9ce52d1b2776eccd454359bbbe3",
+        "1ece85084839a0a2c74e42e71a9a5c20522b270f",
+        "3614a0505603dc1d3424d5a784d392638478d36a",
+        "ad44be1166defaab8481096a0c32b117545bb2b8",
+        "964eb7850f630fb6c8e8c65d35327280ab080936",
+        "1ce9e7b03e07eb46cc2068eb81343ba9723c5397",
+        "732f81bdf04d67733f266d1f89372b11f04c4ae8",
+        "543c8d445d54b839f53bf869d4cf8f42e294c848",
+        "bfa5b681eff55095a8a8889da7c15ced94d0d6d4",
+        "8a4d1994b94a3f809914821eaafe3fd001ae45f1",
+        "555f43e02f6a4afe6b89e97fd36f09b3ce8d7e23"
+      ],
+      "live": false,
+      "updated": "2026-09-19",
+      "entryPath": "versions/run/v-0b49ae776580/"
+    },
+    {
+      "id": "v-277d55217cdb",
+      "label": "Fix audited security and runtime gaps (#286)",
+      "visualSha": "277d55217cdb47a61dddd474dad1588644f0620d",
+      "sourceSha": "277d55217cdb47a61dddd474dad1588644f0620d",
+      "sourcePr": 286,
+      "date": "2026-09-19",
+      "revisions": [
+        "277d55217cdb47a61dddd474dad1588644f0620d"
+      ],
+      "live": false,
+      "updated": "2026-09-19",
+      "entryPath": "versions/run/v-277d55217cdb/"
+    },
+    {
+      "id": "v-d9aa0e3a4bba",
+      "label": "Fix eight review findings on the two-phase Sync pass (#287)",
+      "visualSha": "d9aa0e3a4bbaceb7f6f1a85338b2a1927835edff",
+      "sourceSha": "d9aa0e3a4bbaceb7f6f1a85338b2a1927835edff",
+      "sourcePr": 287,
+      "date": "2026-09-19",
+      "revisions": [
+        "d9aa0e3a4bbaceb7f6f1a85338b2a1927835edff"
+      ],
+      "live": false,
+      "updated": "2026-09-19",
+      "entryPath": "versions/run/v-d9aa0e3a4bba/"
+    },
+    {
+      "id": "v-9c7ab2302dc2",
+      "label": "Fix the audited particle and wave defects, and repair the car-mode smoke (#288)",
+      "visualSha": "9c7ab2302dc2cf259beab2e2ad9efb6c59c98de9",
+      "sourceSha": "9c7ab2302dc2cf259beab2e2ad9efb6c59c98de9",
+      "sourcePr": 288,
+      "date": "2026-09-19",
+      "revisions": [
+        "9c7ab2302dc2cf259beab2e2ad9efb6c59c98de9"
+      ],
+      "live": false,
+      "updated": "2026-09-19",
+      "entryPath": "versions/run/v-9c7ab2302dc2/"
+    },
+    {
+      "id": "v-74b4bd8e5f5d",
+      "label": "Fix the frame-rate sawtooth: a full-viewport repaint, and a ladder that shed the wrong thing last (#289)",
+      "visualSha": "74b4bd8e5f5d2cf05658a76f3ab0f6b8988a58d2",
+      "sourceSha": "74b4bd8e5f5d2cf05658a76f3ab0f6b8988a58d2",
+      "sourcePr": 289,
+      "date": "2026-09-20",
+      "revisions": [
+        "74b4bd8e5f5d2cf05658a76f3ab0f6b8988a58d2"
+      ],
+      "live": false,
+      "updated": "2026-09-20",
+      "entryPath": "versions/run/v-74b4bd8e5f5d/"
+    },
+    {
+      "id": "v-6d849db7218d",
+      "label": "Sharpen Range ridges; remove the polygon/ sub-app (#290)",
+      "visualSha": "6d849db7218dbc4093fdfec2b4ef04bf07818ec3",
+      "sourceSha": "6d849db7218dbc4093fdfec2b4ef04bf07818ec3",
+      "sourcePr": 290,
+      "date": "2026-09-20",
+      "revisions": [
+        "6d849db7218dbc4093fdfec2b4ef04bf07818ec3"
+      ],
+      "live": false,
+      "updated": "2026-09-20",
+      "entryPath": "versions/run/v-6d849db7218d/"
+    },
+    {
+      "id": "v-d5e1621fab44",
+      "label": "Feat/sharpen range ridges (#291)",
+      "visualSha": "d5e1621fab44619edd1e7ee47783c9f8c7e89f57",
+      "sourceSha": "d5e1621fab44619edd1e7ee47783c9f8c7e89f57",
+      "sourcePr": 291,
+      "date": "2026-09-21",
+      "revisions": [
+        "d5e1621fab44619edd1e7ee47783c9f8c7e89f57"
+      ],
+      "live": false,
+      "updated": "2026-09-21",
+      "entryPath": "versions/run/v-d5e1621fab44/"
+    },
+    {
+      "id": "v-82c8aa29c8ae",
+      "label": "Preserve world identity and strengthen graphics composition (#292)",
+      "visualSha": "82c8aa29c8ae66b9eb3e8be89b3a60fbae21962e",
+      "sourceSha": "82c8aa29c8ae66b9eb3e8be89b3a60fbae21962e",
+      "sourcePr": 292,
+      "date": "2026-09-21",
+      "revisions": [
+        "82c8aa29c8ae66b9eb3e8be89b3a60fbae21962e"
+      ],
+      "live": false,
+      "updated": "2026-09-21",
+      "entryPath": "versions/run/v-82c8aa29c8ae/"
+    },
+    {
+      "id": "v-89d0fb8d4b6c",
+      "label": "Restore fading fata morganas and convert the alpine night sky to dense 1px stars (#293)",
+      "visualSha": "89d0fb8d4b6cd31eda469741276aad85368dd8ba",
+      "sourceSha": "89d0fb8d4b6cd31eda469741276aad85368dd8ba",
+      "sourcePr": 293,
+      "date": "2026-09-21",
+      "revisions": [
+        "89d0fb8d4b6cd31eda469741276aad85368dd8ba"
+      ],
+      "live": false,
+      "updated": "2026-09-21",
+      "entryPath": "versions/run/v-89d0fb8d4b6c/"
+    },
+    {
+      "id": "v-239e6105044b",
+      "label": "Keep Midasus sky-writing on-screen and fade it out instead of cutting off (#294)",
+      "visualSha": "239e6105044ba2ef1191103efa66ce4ea30c9401",
+      "sourceSha": "239e6105044ba2ef1191103efa66ce4ea30c9401",
+      "sourcePr": 294,
+      "date": "2026-09-21",
+      "revisions": [
+        "239e6105044ba2ef1191103efa66ce4ea30c9401"
+      ],
+      "live": false,
+      "updated": "2026-09-21",
+      "entryPath": "versions/run/v-239e6105044b/"
+    },
+    {
+      "id": "v-6b8130efbc0b",
+      "label": "Put the kick accents on one clock (#295)",
+      "visualSha": "6b8130efbc0bb99329196698bb796b004b1ac426",
+      "sourceSha": "6b8130efbc0bb99329196698bb796b004b1ac426",
+      "sourcePr": 295,
+      "date": "2026-09-21",
+      "revisions": [
+        "6b8130efbc0bb99329196698bb796b004b1ac426"
+      ],
+      "live": false,
+      "updated": "2026-09-21",
+      "entryPath": "versions/run/v-6b8130efbc0b/"
+    },
+    {
+      "id": "v-18f6a05c327d",
+      "label": "Scan a real range into a ridge strip without inventing one (#296)",
+      "visualSha": "18f6a05c327dc65fda39e788c01ca5b1fbb4fe4f",
+      "sourceSha": "bfc08638104a4a057984ca360aef8fc734a6a942",
+      "sourcePr": 296,
+      "date": "2026-09-21",
+      "revisions": [
+        "18f6a05c327dc65fda39e788c01ca5b1fbb4fe4f",
+        "bfc08638104a4a057984ca360aef8fc734a6a942"
+      ],
+      "live": false,
+      "updated": "2026-09-21",
+      "entryPath": "versions/run/v-18f6a05c327d/"
+    },
+    {
+      "id": "v-e4e18cfa1401",
+      "label": "Terrain skyline (#297)",
+      "visualSha": "e4e18cfa140118f53d580005866fa4de5d90ca78",
+      "sourceSha": "59ad121bee658444979359adbb6eb9fb4f9012cf",
+      "sourcePr": 297,
+      "date": "2026-09-22",
+      "revisions": [
+        "e4e18cfa140118f53d580005866fa4de5d90ca78",
+        "59ad121bee658444979359adbb6eb9fb4f9012cf"
+      ],
+      "live": false,
+      "updated": "2026-09-22",
+      "entryPath": "versions/run/v-e4e18cfa1401/"
+    },
+    {
+      "id": "v-a703e4477de2",
+      "label": "Finish Midio 5 reliability and release work (#300)",
+      "visualSha": "a703e4477de2c79aaa5164044b1470e1216ba847",
+      "sourceSha": "a703e4477de2c79aaa5164044b1470e1216ba847",
+      "sourcePr": 300,
+      "date": "2026-09-22",
+      "revisions": [
+        "a703e4477de2c79aaa5164044b1470e1216ba847"
+      ],
+      "live": false,
+      "updated": "2026-09-22",
+      "entryPath": "versions/run/v-a703e4477de2/"
+    },
+    {
+      "id": "v-b5407834d0ad",
+      "label": "Restore export clock module and stop url-load smoke hitting a missing server (#301)",
+      "visualSha": "b5407834d0adc28aa28d78bea3a219654b968cc5",
+      "sourceSha": "b5407834d0adc28aa28d78bea3a219654b968cc5",
+      "sourcePr": 301,
+      "date": "2026-09-22",
+      "revisions": [
+        "b5407834d0adc28aa28d78bea3a219654b968cc5"
+      ],
+      "live": false,
+      "updated": "2026-09-22",
+      "entryPath": "versions/run/v-b5407834d0ad/"
+    },
+    {
+      "id": "v-3f844f0d11be",
+      "label": "Stop terrain strips being destroyed while they are being drawn (#302)",
+      "visualSha": "3f844f0d11be72bf01bf8c19bcb489e8c1b70027",
+      "sourceSha": "3f844f0d11be72bf01bf8c19bcb489e8c1b70027",
+      "sourcePr": 302,
+      "date": "2026-09-22",
+      "revisions": [
+        "3f844f0d11be72bf01bf8c19bcb489e8c1b70027"
+      ],
+      "live": false,
+      "updated": "2026-09-22",
+      "entryPath": "versions/run/v-3f844f0d11be/"
+    },
+    {
+      "id": "v-bfdbf5df9faf",
+      "label": "Tame intense glow on melancholic tension vs clean energetic builds (#303)",
+      "visualSha": "bfdbf5df9fafa900dad2ca13dba967778d24702f",
+      "sourceSha": "21acd456505c542119c51a46200de9c1152b5f9c",
+      "sourcePr": 303,
+      "date": "2026-09-22",
+      "revisions": [
+        "bfdbf5df9fafa900dad2ca13dba967778d24702f",
+        "4cc75ef08440972a078b1d745cd3c731f38524ad",
+        "21acd456505c542119c51a46200de9c1152b5f9c"
+      ],
+      "live": false,
+      "updated": "2026-09-22",
+      "entryPath": "versions/run/v-bfdbf5df9faf/"
+    },
+    {
+      "id": "v-df58094d4a3e",
+      "label": "Real mountain ranges matched to each song, lyric symbolism, faster loading (#306)",
+      "visualSha": "df58094d4a3e59908fd279954cb3f0fb45e4289c",
+      "sourceSha": "921c4d26db6d73311e10b96ae4df60c45cb30290",
+      "sourcePr": 306,
+      "date": "2026-09-22",
+      "revisions": [
+        "df58094d4a3e59908fd279954cb3f0fb45e4289c",
+        "921c4d26db6d73311e10b96ae4df60c45cb30290"
+      ],
+      "live": false,
+      "updated": "2026-09-22",
+      "entryPath": "versions/run/v-df58094d4a3e/"
+    },
+    {
+      "id": "v-81946bcdb7f6",
+      "label": "Stop the invented ridges from drawing over the scanned ones (#307)",
+      "visualSha": "81946bcdb7f65a26e393bda3b276361ebfe93d70",
+      "sourceSha": "81946bcdb7f65a26e393bda3b276361ebfe93d70",
+      "sourcePr": 307,
+      "date": "2026-09-22",
+      "revisions": [
+        "81946bcdb7f65a26e393bda3b276361ebfe93d70"
+      ],
+      "live": false,
+      "updated": "2026-09-22",
+      "entryPath": "versions/run/v-81946bcdb7f6/"
+    },
+    {
+      "id": "v-7e066c7db75f",
+      "label": "Bring back bulk export: render songs to H.264 MP4 frame by frame (#309)",
+      "visualSha": "7e066c7db75f5edbfa01f4bf61773947587b088d",
+      "sourceSha": "2bc67123369380a9448c772ce595deec6493d361",
+      "sourcePr": 309,
+      "date": "2026-09-22",
+      "revisions": [
+        "7e066c7db75f5edbfa01f4bf61773947587b088d",
+        "2bc67123369380a9448c772ce595deec6493d361"
+      ],
+      "live": false,
+      "updated": "2026-09-22",
+      "entryPath": "versions/run/v-7e066c7db75f/"
+    },
+    {
+      "id": "v-71e380f37e65",
+      "label": "Bulk export: clean frames, and fail in a second instead of ten minutes (#311)",
+      "visualSha": "71e380f37e653098f1846db5ebf998d42c068f61",
+      "sourceSha": "71e380f37e653098f1846db5ebf998d42c068f61",
+      "sourcePr": 311,
+      "date": "2026-09-22",
+      "revisions": [
+        "71e380f37e653098f1846db5ebf998d42c068f61"
+      ],
+      "live": false,
+      "updated": "2026-09-22",
+      "entryPath": "versions/run/v-71e380f37e65/"
+    },
+    {
+      "id": "v-cfc5d0a672f6",
+      "label": "Grow the real-range basket to 83 ranges, discovered automatically (#312)",
+      "visualSha": "cfc5d0a672f662ad12e2e0bf69a00e19203bb82b",
+      "sourceSha": "fe090026c71b92b4ef0a4fffc6c2bfb4901576fe",
+      "sourcePr": 312,
+      "date": "2026-09-23",
+      "revisions": [
+        "cfc5d0a672f662ad12e2e0bf69a00e19203bb82b",
+        "fe090026c71b92b4ef0a4fffc6c2bfb4901576fe"
+      ],
+      "live": false,
+      "updated": "2026-09-23",
+      "entryPath": "versions/run/v-cfc5d0a672f6/"
+    },
+    {
+      "id": "v-4af3ad8eed76",
+      "label": "Range names, even range spread, caption in video, and a 2.8s load (#314)",
+      "visualSha": "4af3ad8eed76ef9a2922495593922f8aa70f8b04",
+      "sourceSha": "4af3ad8eed76ef9a2922495593922f8aa70f8b04",
+      "sourcePr": 314,
+      "date": "2026-09-23",
+      "revisions": [
+        "4af3ad8eed76ef9a2922495593922f8aa70f8b04"
+      ],
+      "live": false,
+      "updated": "2026-09-23",
+      "entryPath": "versions/run/v-4af3ad8eed76/"
+    },
+    {
+      "id": "v-79173c94a2b4",
+      "label": "A different real range on each ridge, and no more combo-streak digits (#315)",
+      "visualSha": "79173c94a2b4561b24e62c02f77b815c98b95406",
+      "sourceSha": "79173c94a2b4561b24e62c02f77b815c98b95406",
+      "sourcePr": 315,
+      "date": "2026-09-23",
+      "revisions": [
+        "79173c94a2b4561b24e62c02f77b815c98b95406"
+      ],
+      "live": false,
+      "updated": "2026-09-23",
+      "entryPath": "versions/run/v-79173c94a2b4/"
+    },
+    {
+      "id": "v-5d1eda6a7b1d",
+      "label": "12× denser real ridges, and a cast-list caption in the bottom right (#316)",
+      "visualSha": "5d1eda6a7b1d0409490725bf3eb30ea491ad3cf7",
+      "sourceSha": "5d1eda6a7b1d0409490725bf3eb30ea491ad3cf7",
+      "sourcePr": 316,
+      "date": "2026-09-23",
+      "revisions": [
+        "5d1eda6a7b1d0409490725bf3eb30ea491ad3cf7"
+      ],
+      "live": false,
+      "updated": "2026-09-23",
+      "entryPath": "versions/run/v-5d1eda6a7b1d/"
+    },
+    {
+      "id": "v-a676d57e0833",
+      "label": "Picker in under a second for any song length; dense bundled Tetons; no ridge runs out (#317)",
+      "visualSha": "a676d57e0833045cc907a943ac3489504d605abb",
+      "sourceSha": "a676d57e0833045cc907a943ac3489504d605abb",
+      "sourcePr": 317,
+      "date": "2026-09-24",
+      "revisions": [
+        "a676d57e0833045cc907a943ac3489504d605abb"
+      ],
+      "live": false,
+      "updated": "2026-09-24",
+      "entryPath": "versions/run/v-a676d57e0833/"
+    },
+    {
+      "id": "v-b5e5aff04c4a",
+      "label": "Real biomes within each song, each on its own real ranges; one-world mode (#318)",
+      "visualSha": "b5e5aff04c4a7ddb92e0ba07f11c75d8cd90babc",
+      "sourceSha": "b5e5aff04c4a7ddb92e0ba07f11c75d8cd90babc",
+      "sourcePr": 318,
+      "date": "2026-09-24",
+      "revisions": [
+        "b5e5aff04c4a7ddb92e0ba07f11c75d8cd90babc"
+      ],
+      "live": false,
+      "updated": "2026-09-24",
+      "entryPath": "versions/run/v-b5e5aff04c4a/"
+    },
+    {
+      "id": "v-601e02b258a2",
+      "label": "Shape the dancing horizon ridge like a famous real skyline (#319)",
+      "visualSha": "601e02b258a240fb1d05ea79e46f081f00540ba6",
+      "sourceSha": "601e02b258a240fb1d05ea79e46f081f00540ba6",
+      "sourcePr": 319,
+      "date": "2026-09-24",
+      "revisions": [
+        "601e02b258a240fb1d05ea79e46f081f00540ba6"
+      ],
+      "live": false,
+      "updated": "2026-09-24",
+      "entryPath": "versions/run/v-601e02b258a2/"
+    },
+    {
+      "id": "v-dbe42e40acca",
+      "label": "Stand the spectrum massif on a real famous summit (#320)",
+      "visualSha": "dbe42e40acca96284084e556ea69ef8f1f626d34",
+      "sourceSha": "dbe42e40acca96284084e556ea69ef8f1f626d34",
+      "sourcePr": 320,
+      "date": "2026-09-24",
+      "revisions": [
+        "dbe42e40acca96284084e556ea69ef8f1f626d34"
+      ],
+      "live": false,
+      "updated": "2026-09-24",
+      "entryPath": "versions/run/v-dbe42e40acca/"
+    },
+    {
+      "id": "v-dbf4df7a819b",
+      "label": "Glowing, vibrating crest wire along the top of every ridge (#321)",
+      "visualSha": "dbf4df7a819b8f9b173836d54c1e62c95658be3b",
+      "sourceSha": "dbf4df7a819b8f9b173836d54c1e62c95658be3b",
+      "sourcePr": 321,
+      "date": "2026-09-24",
+      "revisions": [
+        "dbf4df7a819b8f9b173836d54c1e62c95658be3b"
+      ],
+      "live": false,
+      "updated": "2026-09-24",
+      "entryPath": "versions/run/v-dbf4df7a819b/"
+    },
+    {
+      "id": "v-a571e9b17c5f",
+      "label": "Keep scanned ridges, seams, and hazards on the rules each world actually draws. (#323)",
+      "visualSha": "a571e9b17c5ff12844b562610406cedb0db12067",
+      "sourceSha": "a571e9b17c5ff12844b562610406cedb0db12067",
+      "sourcePr": 323,
+      "date": "2026-09-25",
+      "revisions": [
+        "a571e9b17c5ff12844b562610406cedb0db12067"
+      ],
+      "live": false,
+      "updated": "2026-09-25",
+      "entryPath": "versions/run/v-a571e9b17c5f/"
+    },
+    {
+      "id": "v-262db723d04a",
+      "label": "Give the front crest wires a beat pulse and keep the far ridge visible.",
+      "visualSha": "262db723d04abbdd57e2591e8fec668ffdbacf86",
+      "sourceSha": "4300014762bcfac45f9b40c9b28b4c201801d9ef",
+      "sourcePr": null,
+      "date": "2026-09-25",
+      "revisions": [
+        "262db723d04abbdd57e2591e8fec668ffdbacf86",
+        "4300014762bcfac45f9b40c9b28b4c201801d9ef"
+      ],
+      "live": false,
+      "updated": "2026-09-25",
+      "entryPath": "versions/run/v-262db723d04a/"
+    },
+    {
+      "id": "v-1664cbb6ce85",
+      "label": "Keep crest pulses on the song grid and cache the fitted ridge geometry (#324)",
+      "visualSha": "1664cbb6ce851e13e3cb64215b5a8a8171a8e2ff",
+      "sourceSha": "1664cbb6ce851e13e3cb64215b5a8a8171a8e2ff",
+      "sourcePr": 324,
+      "date": "2026-09-25",
+      "revisions": [
+        "1664cbb6ce851e13e3cb64215b5a8a8171a8e2ff"
+      ],
+      "live": false,
+      "updated": "2026-09-25",
+      "entryPath": "versions/run/v-1664cbb6ce85/"
+    },
+    {
+      "id": "v-2d83f94d09c9",
+      "label": "Restrain bloom and preserve detail beneath the horizon glow (#325)",
+      "visualSha": "2d83f94d09c979b2edfbffd90cc9547c4e35d72d",
+      "sourceSha": "2d83f94d09c979b2edfbffd90cc9547c4e35d72d",
+      "sourcePr": 325,
+      "date": "2026-09-25",
+      "revisions": [
+        "2d83f94d09c979b2edfbffd90cc9547c4e35d72d"
+      ],
+      "live": false,
+      "updated": "2026-09-25",
+      "entryPath": "versions/run/v-2d83f94d09c9/"
+    },
+    {
+      "id": "v-8db7392f86c6",
+      "label": "Open up Range skylines, remove broad glare, and accelerate horizon travel (#326)",
+      "visualSha": "8db7392f86c6167c66d8e0061a75ae5590d4cba4",
+      "sourceSha": "8db7392f86c6167c66d8e0061a75ae5590d4cba4",
+      "sourcePr": 326,
+      "date": "2026-09-25",
+      "revisions": [
+        "8db7392f86c6167c66d8e0061a75ae5590d4cba4"
+      ],
+      "live": false,
+      "updated": "2026-09-25",
+      "entryPath": "versions/run/v-8db7392f86c6/"
+    },
+    {
+      "id": "v-cb565012f9e0",
+      "label": "Show the whole recording while opening analysis finishes (#327)",
+      "visualSha": "cb565012f9e0649c985a32d11e4990153b343cab",
+      "sourceSha": "cb565012f9e0649c985a32d11e4990153b343cab",
+      "sourcePr": 327,
+      "date": "2026-09-25",
+      "revisions": [
+        "cb565012f9e0649c985a32d11e4990153b343cab"
+      ],
+      "live": false,
+      "updated": "2026-09-25",
+      "entryPath": "versions/run/v-cb565012f9e0/"
+    },
+    {
+      "id": "v-e4a0e81ea826",
+      "label": "feat: build Range landscape materials and depth candidate (#328)",
+      "visualSha": "e4a0e81ea8263579f68fbb32d382db111531cc7c",
+      "sourceSha": "e4a0e81ea8263579f68fbb32d382db111531cc7c",
+      "sourcePr": 328,
+      "date": "2026-09-25",
+      "revisions": [
+        "e4a0e81ea8263579f68fbb32d382db111531cc7c"
+      ],
+      "live": false,
+      "updated": "2026-09-25",
+      "entryPath": "versions/run/v-e4a0e81ea826/"
+    },
+    {
+      "id": "v-3231263e8d1a",
+      "label": "fix: make Range opacity, terrain, and materials reach the frame (#329)",
+      "visualSha": "3231263e8d1a624f8f78421ed46ee70bc7770061",
+      "sourceSha": "3231263e8d1a624f8f78421ed46ee70bc7770061",
+      "sourcePr": 329,
+      "date": "2026-09-25",
+      "revisions": [
+        "3231263e8d1a624f8f78421ed46ee70bc7770061"
+      ],
+      "live": false,
+      "updated": "2026-09-25",
+      "entryPath": "versions/run/v-3231263e8d1a/"
+    },
+    {
+      "id": "v-5b6a5676bdc9",
+      "label": "Restore Range hierarchy and terrain materials (#330)",
+      "visualSha": "5b6a5676bdc94814731a6cc2336ae887d4ea61c5",
+      "sourceSha": "5b6a5676bdc94814731a6cc2336ae887d4ea61c5",
+      "sourcePr": 330,
+      "date": "2026-09-26",
+      "revisions": [
+        "5b6a5676bdc94814731a6cc2336ae887d4ea61c5"
+      ],
+      "live": false,
+      "updated": "2026-09-26",
+      "entryPath": "versions/run/v-5b6a5676bdc9/"
+    },
+    {
+      "id": "v-b8a3d72b3447",
+      "label": "Restore Dancing Ridge's luminous musical contour (#331)",
+      "visualSha": "b8a3d72b344792d149906449f1cd86d68df8cc2b",
+      "sourceSha": "b8a3d72b344792d149906449f1cd86d68df8cc2b",
+      "sourcePr": 331,
+      "date": "2026-09-26",
+      "revisions": [
+        "b8a3d72b344792d149906449f1cd86d68df8cc2b"
+      ],
+      "live": false,
+      "updated": "2026-09-26",
+      "entryPath": "versions/run/v-b8a3d72b3447/"
+    },
+    {
+      "id": "v-1e1768459bf6",
+      "label": "Range v2: real-terrain scenic views (geodata landscape plan) (#332)",
+      "visualSha": "1e1768459bf664e18c86f317f7448264abccd68e",
+      "sourceSha": "1e1768459bf664e18c86f317f7448264abccd68e",
+      "sourcePr": 332,
+      "date": "2026-09-29",
+      "revisions": [
+        "1e1768459bf664e18c86f317f7448264abccd68e"
+      ],
+      "live": false,
+      "updated": "2026-09-29",
+      "entryPath": "versions/run/v-1e1768459bf6/"
+    },
+    {
+      "id": "v-379ed70c5422",
+      "label": "Range v2 Tasks 13–14: approve Ross Lake; transitions, framing, arrival fade, visibility (#334)",
+      "visualSha": "379ed70c54222039efe7b597d8f077200e1325f4",
+      "sourceSha": "379ed70c54222039efe7b597d8f077200e1325f4",
+      "sourcePr": 334,
+      "date": "2026-09-29",
+      "revisions": [
+        "379ed70c54222039efe7b597d8f077200e1325f4"
+      ],
+      "live": false,
+      "updated": "2026-09-29",
+      "entryPath": "versions/run/v-379ed70c5422/"
+    },
+    {
+      "id": "v-6da574aae35c",
+      "label": "Range v2 Task 15: all-biome catalog (habitat rules, shoreline tiles, approvals) (#335)",
+      "visualSha": "6da574aae35cdfce54317cb37da073415bc6411c",
+      "sourceSha": "6da574aae35cdfce54317cb37da073415bc6411c",
+      "sourcePr": 335,
+      "date": "2026-09-29",
+      "revisions": [
+        "6da574aae35cdfce54317cb37da073415bc6411c"
+      ],
+      "live": false,
+      "updated": "2026-09-29",
+      "entryPath": "versions/run/v-6da574aae35c/"
+    },
+    {
+      "id": "v-26f3ba8666b2",
+      "label": "Range v2 Tasks 16–17: lifecycle, performance, v2 as default (#336)",
+      "visualSha": "26f3ba8666b25107acc22141883f93c9f783a6d0",
+      "sourceSha": "26f3ba8666b25107acc22141883f93c9f783a6d0",
+      "sourcePr": 336,
+      "date": "2026-09-29",
+      "revisions": [
+        "26f3ba8666b25107acc22141883f93c9f783a6d0"
+      ],
+      "live": false,
+      "updated": "2026-09-29",
+      "entryPath": "versions/run/v-26f3ba8666b2/"
+    },
+    {
+      "id": "v-223b1b76d2f3",
+      "label": "Repair audio evidence and transport; add earned chapters and Range motion (#337)",
+      "visualSha": "223b1b76d2f3dc15c05d2d55922eb527d67955b0",
+      "sourceSha": "223b1b76d2f3dc15c05d2d55922eb527d67955b0",
+      "sourcePr": 337,
+      "date": "2026-09-29",
+      "revisions": [
+        "223b1b76d2f3dc15c05d2d55922eb527d67955b0"
+      ],
+      "live": false,
+      "updated": "2026-09-29",
+      "entryPath": "versions/run/v-223b1b76d2f3/"
+    },
+    {
+      "id": "v-bbe0afcae722",
+      "label": "Add glacial valley flight and improve Range ocean, stars and framing (#338)",
+      "visualSha": "bbe0afcae722c59c774b5c7396b55cfa4342c616",
+      "sourceSha": "bbe0afcae722c59c774b5c7396b55cfa4342c616",
+      "sourcePr": 338,
+      "date": "2026-09-29",
+      "revisions": [
+        "bbe0afcae722c59c774b5c7396b55cfa4342c616"
+      ],
+      "live": false,
+      "updated": "2026-09-29",
+      "entryPath": "versions/run/v-bbe0afcae722/"
+    },
+    {
+      "id": "v-99cee063cd1b",
+      "label": "Add opt-in Range shared-world revelation pilot (#340)",
+      "visualSha": "99cee063cd1b25667d5bf0def66da291104bd4ae",
+      "sourceSha": "341a976235846423d6167d4088de3aa9be90b686",
+      "sourcePr": 340,
+      "date": "2026-09-30",
+      "revisions": [
+        "99cee063cd1b25667d5bf0def66da291104bd4ae",
+        "341a976235846423d6167d4088de3aa9be90b686"
+      ],
+      "live": false,
+      "updated": "2026-09-30",
+      "entryPath": "versions/run/v-99cee063cd1b/"
+    },
+    {
+      "id": "v-6252b1d0aa28",
+      "label": "Make listening landscapes actor-free with causal motion and coherent lighting (#341)",
+      "visualSha": "6252b1d0aa28a25b5e39dbd8ad893551cb082f0a",
+      "sourceSha": "6252b1d0aa28a25b5e39dbd8ad893551cb082f0a",
+      "sourcePr": 341,
+      "date": "2026-09-30",
+      "revisions": [
+        "6252b1d0aa28a25b5e39dbd8ad893551cb082f0a"
+      ],
+      "live": false,
+      "updated": "2026-09-30",
+      "entryPath": "versions/run/v-6252b1d0aa28/"
+    },
+    {
+      "id": "v-c7c22e850a92",
+      "label": "Divide the Range into sky, land and sea thirds with three small residents (#342)",
+      "visualSha": "c7c22e850a92bdea6313653ab03903f587e03e28",
+      "sourceSha": "c7c22e850a92bdea6313653ab03903f587e03e28",
+      "sourcePr": 342,
+      "date": "2026-09-30",
+      "revisions": [
+        "c7c22e850a92bdea6313653ab03903f587e03e28"
+      ],
+      "live": false,
+      "updated": "2026-09-30",
+      "entryPath": "versions/run/v-c7c22e850a92/"
+    },
+    {
+      "id": "v-c02cdefe74f6",
+      "label": "Restore coherent Range terrain and add restrained composition pilots (#344)",
+      "visualSha": "c02cdefe74f60f206e9646f13d21736a6af92b22",
+      "sourceSha": "c02cdefe74f60f206e9646f13d21736a6af92b22",
+      "sourcePr": 344,
+      "date": "2026-09-30",
+      "revisions": [
+        "c02cdefe74f60f206e9646f13d21736a6af92b22"
+      ],
+      "live": false,
+      "updated": "2026-09-30",
+      "entryPath": "versions/run/v-c02cdefe74f6/"
+    },
+    {
+      "id": "v-1b11444c13cc",
+      "label": "fix: give the Dancing Ridge continuous, deliberate motion (#345)",
+      "visualSha": "1b11444c13cc05b358a37b8ca702dbd5781d68b1",
+      "sourceSha": "1b11444c13cc05b358a37b8ca702dbd5781d68b1",
+      "sourcePr": 345,
+      "date": "2026-09-30",
+      "revisions": [
+        "1b11444c13cc05b358a37b8ca702dbd5781d68b1"
+      ],
+      "live": false,
+      "updated": "2026-09-30",
+      "entryPath": "versions/run/v-1b11444c13cc/"
+    },
+    {
+      "id": "v-97ecd8d90673",
+      "label": "Clear abstract overlays from the Range and calm its lakes (#346)",
+      "visualSha": "97ecd8d9067302161de727e12f78e448abe80375",
+      "sourceSha": "97ecd8d9067302161de727e12f78e448abe80375",
+      "sourcePr": 346,
+      "date": "2026-10-01",
+      "revisions": [
+        "97ecd8d9067302161de727e12f78e448abe80375"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-97ecd8d90673/"
+    },
+    {
+      "id": "v-28f817884501",
+      "label": "Wear the Range's two ridges as aurora and alpenglow (#347)",
+      "visualSha": "28f817884501a831e869edfd0605a53dfca16a15",
+      "sourceSha": "a18923ebabd106ee8c831c8e05581cd0dc977310",
+      "sourcePr": 347,
+      "date": "2026-10-01",
+      "revisions": [
+        "28f817884501a831e869edfd0605a53dfca16a15",
+        "a18923ebabd106ee8c831c8e05581cd0dc977310"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-28f817884501/"
+    },
+    {
+      "id": "v-925a3be10a23",
+      "label": "Send a gust front across the forest on every kick (#348)",
+      "visualSha": "925a3be10a23348f69a83be7a1813787bbdbfe02",
+      "sourceSha": "925a3be10a23348f69a83be7a1813787bbdbfe02",
+      "sourcePr": 348,
+      "date": "2026-10-01",
+      "revisions": [
+        "925a3be10a23348f69a83be7a1813787bbdbfe02"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-925a3be10a23/"
+    },
+    {
+      "id": "v-50389454db7c",
+      "label": "Echo the ridgeline in the aurora; keep gust fronts whole through fast kicks (#349)",
+      "visualSha": "50389454db7ceb6fcd882b381907590d3d37419b",
+      "sourceSha": "50389454db7ceb6fcd882b381907590d3d37419b",
+      "sourcePr": 349,
+      "date": "2026-10-01",
+      "revisions": [
+        "50389454db7ceb6fcd882b381907590d3d37419b"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-50389454db7c/"
+    },
+    {
+      "id": "v-acf933327f8f",
+      "label": "Drop the rock-stage strip from every Range view (#350)",
+      "visualSha": "acf933327f8f7b82e8bd0f5924bc92d9b9e5ed4a",
+      "sourceSha": "acf933327f8f7b82e8bd0f5924bc92d9b9e5ed4a",
+      "sourcePr": 350,
+      "date": "2026-10-01",
+      "revisions": [
+        "acf933327f8f7b82e8bd0f5924bc92d9b9e5ed4a"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-acf933327f8f/"
+    },
+    {
+      "id": "v-bb8b0ae3cff0",
+      "label": "Slow the Range's wind streaks to a drift (#351)",
+      "visualSha": "bb8b0ae3cff050b65e3d2620eabf343ffc6bf908",
+      "sourceSha": "bb8b0ae3cff050b65e3d2620eabf343ffc6bf908",
+      "sourcePr": 351,
+      "date": "2026-10-01",
+      "revisions": [
+        "bb8b0ae3cff050b65e3d2620eabf343ffc6bf908"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-bb8b0ae3cff0/"
+    },
+    {
+      "id": "v-cdc8e23533b3",
+      "label": "Let gusts roll through the Range forest instead of flicking across it (#352)",
+      "visualSha": "cdc8e23533b31565c15b344434f8bfa1b34d5f13",
+      "sourceSha": "cdc8e23533b31565c15b344434f8bfa1b34d5f13",
+      "sourcePr": 352,
+      "date": "2026-10-01",
+      "revisions": [
+        "cdc8e23533b31565c15b344434f8bfa1b34d5f13"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-cdc8e23533b3/"
+    },
+    {
+      "id": "v-9268cb417dd1",
+      "label": "Grow Tombstone's forest, halve the Range wind again, and clear its stray line and needle (#353)",
+      "visualSha": "9268cb417dd1bdda4fa2efdcdb27ba146c20424d",
+      "sourceSha": "9268cb417dd1bdda4fa2efdcdb27ba146c20424d",
+      "sourcePr": 353,
+      "date": "2026-10-01",
+      "revisions": [
+        "9268cb417dd1bdda4fa2efdcdb27ba146c20424d"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-9268cb417dd1/"
+    },
+    {
+      "id": "v-1cc4963f9d85",
+      "label": "Reveal a Forest Service topo map under the land in quiet passages (#354)",
+      "visualSha": "1cc4963f9d85c362d7eb3079dc7e241386274c1d",
+      "sourceSha": "1cc4963f9d85c362d7eb3079dc7e241386274c1d",
+      "sourcePr": 354,
+      "date": "2026-10-01",
+      "revisions": [
+        "1cc4963f9d85c362d7eb3079dc7e241386274c1d"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-1cc4963f9d85/"
+    },
+    {
+      "id": "v-5733272b9c20",
+      "label": "Mirror the land in Range lakes (#355)",
+      "visualSha": "5733272b9c2079c20b0270323fc252f0334024ae",
+      "sourceSha": "5733272b9c2079c20b0270323fc252f0334024ae",
+      "sourcePr": 355,
+      "date": "2026-10-01",
+      "revisions": [
+        "5733272b9c2079c20b0270323fc252f0334024ae"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-5733272b9c20/"
+    },
+    {
+      "id": "v-1f544f535402",
+      "label": "Bring the cast back to the Range as lights in the land (#356)",
+      "visualSha": "1f544f535402c536ec01015dbfd22c7752c5e0b4",
+      "sourceSha": "1f544f535402c536ec01015dbfd22c7752c5e0b4",
+      "sourcePr": 356,
+      "date": "2026-10-01",
+      "revisions": [
+        "1f544f535402c536ec01015dbfd22c7752c5e0b4"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-1f544f535402/"
+    },
+    {
+      "id": "v-91e0b4b01bbb",
+      "label": "Give each song one day: dark before dawn, a burning sunrise, sunset at the end (#358)",
+      "visualSha": "91e0b4b01bbb67c4d0fc6026acd8d53e8bceef9a",
+      "sourceSha": "91e0b4b01bbb67c4d0fc6026acd8d53e8bceef9a",
+      "sourcePr": 358,
+      "date": "2026-10-01",
+      "revisions": [
+        "91e0b4b01bbb67c4d0fc6026acd8d53e8bceef9a"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-91e0b4b01bbb/"
+    },
+    {
+      "id": "v-3fb672cd6206",
+      "label": "Move the Range camera with the song and let the listener zoom in (#357)",
+      "visualSha": "3fb672cd620606a95053deb4710193ab93c9dcbc",
+      "sourceSha": "3fb672cd620606a95053deb4710193ab93c9dcbc",
+      "sourcePr": 357,
+      "date": "2026-10-01",
+      "revisions": [
+        "3fb672cd620606a95053deb4710193ab93c9dcbc"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-3fb672cd6206/"
+    },
+    {
+      "id": "v-76e7581bbaff",
+      "label": "Let the sun rise slowly and the clouds drift on one wind (#360)",
+      "visualSha": "76e7581bbaff53df7b2d7a6a63482c424c0620b6",
+      "sourceSha": "76e7581bbaff53df7b2d7a6a63482c424c0620b6",
+      "sourcePr": 360,
+      "date": "2026-10-01",
+      "revisions": [
+        "76e7581bbaff53df7b2d7a6a63482c424c0620b6"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-76e7581bbaff/"
+    },
+    {
+      "id": "v-4f1e568e0cad",
+      "label": "Make the Range camera moves read as deliberate (#359)",
+      "visualSha": "4f1e568e0cad1824f39ae276ea3ef12c734138ed",
+      "sourceSha": "4f1e568e0cad1824f39ae276ea3ef12c734138ed",
+      "sourcePr": 359,
+      "date": "2026-10-01",
+      "revisions": [
+        "4f1e568e0cad1824f39ae276ea3ef12c734138ed"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-4f1e568e0cad/"
+    },
+    {
+      "id": "v-95c9c4fb95ca",
+      "label": "Hold the land still and let it swell only at the song's big moments (#361)",
+      "visualSha": "95c9c4fb95ca04f2dcabeedf141411c136f0a52f",
+      "sourceSha": "95c9c4fb95ca04f2dcabeedf141411c136f0a52f",
+      "sourcePr": 361,
+      "date": "2026-10-01",
+      "revisions": [
+        "95c9c4fb95ca04f2dcabeedf141411c136f0a52f"
+      ],
+      "live": false,
+      "updated": "2026-10-01",
+      "entryPath": "versions/run/v-95c9c4fb95ca/"
+    },
+    {
+      "id": "v-96908d065899",
+      "label": "Replace the topo map with a cloud sea in quiet passages (#362)",
+      "visualSha": "96908d065899b2b0279b5304aa53cf5389b367b0",
+      "sourceSha": "96908d065899b2b0279b5304aa53cf5389b367b0",
+      "sourcePr": 362,
+      "date": "2026-10-02",
+      "revisions": [
+        "96908d065899b2b0279b5304aa53cf5389b367b0"
+      ],
+      "live": false,
+      "updated": "2026-10-02",
+      "entryPath": "versions/run/v-96908d065899/"
+    },
+    {
+      "id": "v-9667a739dfb5",
+      "label": "feat: sharp pixel presentation, climax storms and landscape-scale cast (#363)",
+      "visualSha": "9667a739dfb51437b0c2ae24d1a3cce2155d5b7f",
+      "sourceSha": "9667a739dfb51437b0c2ae24d1a3cce2155d5b7f",
+      "sourcePr": 363,
+      "date": "2026-10-02",
+      "revisions": [
+        "9667a739dfb51437b0c2ae24d1a3cce2155d5b7f"
+      ],
+      "live": false,
+      "updated": "2026-10-02",
+      "entryPath": "versions/run/v-9667a739dfb5/"
+    },
+    {
+      "id": "v-72fbcf94f46e",
+      "label": "fix: prevent Range mirror feedback and follow registered worlds in smoke checks (#364)",
+      "visualSha": "72fbcf94f46e5f6af22e007ce91caf313bfad35e",
+      "sourceSha": "72fbcf94f46e5f6af22e007ce91caf313bfad35e",
+      "sourcePr": 364,
+      "date": "2026-10-03",
+      "revisions": [
+        "72fbcf94f46e5f6af22e007ce91caf313bfad35e"
+      ],
+      "live": false,
+      "updated": "2026-10-03",
+      "entryPath": "versions/run/v-72fbcf94f46e/"
+    },
+    {
+      "id": "v-47003d7ac0a6",
+      "label": "Make the climax storm read: dark deck, rain curtains, lightning in the cloud, sunlit clearing (#366)",
+      "visualSha": "47003d7ac0a60959f57ceb223542c3cdef13ffa5",
+      "sourceSha": "47003d7ac0a60959f57ceb223542c3cdef13ffa5",
+      "sourcePr": 366,
+      "date": "2026-10-03",
+      "revisions": [
+        "47003d7ac0a60959f57ceb223542c3cdef13ffa5"
+      ],
+      "live": false,
+      "updated": "2026-10-03",
+      "entryPath": "versions/run/v-47003d7ac0a6/"
+    },
+    {
+      "id": "v-16c90cdf0bef",
+      "label": "Make the cast's landscape-sized peaks read as figures (#367)",
+      "visualSha": "16c90cdf0befc47d624cdf3ac073d7c0b58de3cf",
+      "sourceSha": "16c90cdf0befc47d624cdf3ac073d7c0b58de3cf",
+      "sourcePr": 367,
+      "date": "2026-10-03",
+      "revisions": [
+        "16c90cdf0befc47d624cdf3ac073d7c0b58de3cf"
+      ],
+      "live": false,
+      "updated": "2026-10-03",
+      "entryPath": "versions/run/v-16c90cdf0bef/"
+    },
+    {
+      "id": "v-766276a96f68",
+      "label": "Add western subranges, especially northeast Washington (#365)",
+      "visualSha": "766276a96f68bcec84bd6b54aeeafd7cd2efbc92",
+      "sourceSha": "75641ba349b23b096a60ff848bd34c7990b2eb41",
+      "sourcePr": 365,
+      "date": "2026-10-03",
+      "revisions": [
+        "766276a96f68bcec84bd6b54aeeafd7cd2efbc92",
+        "6792dbe08547523a6c3d6b5f2ba6962666322518",
+        "5e7dd3a91e2ea82bd83dcf571c836eb4729817ae",
+        "5ebd89b2f3c607261fa5de332cc1f51034af2dac",
+        "75641ba349b23b096a60ff848bd34c7990b2eb41"
+      ],
+      "live": false,
+      "updated": "2026-10-04",
+      "entryPath": "versions/run/v-766276a96f68/"
+    },
+    {
+      "id": "v-03d9dbf57971",
+      "label": "fix: keep playback and metadata owned by the latest selection (#372)",
+      "visualSha": "03d9dbf579717f5c171fc09ea21e2ade65f2034e",
+      "sourceSha": "03d9dbf579717f5c171fc09ea21e2ade65f2034e",
+      "sourcePr": 372,
+      "date": "2026-10-04",
+      "revisions": [
+        "03d9dbf579717f5c171fc09ea21e2ade65f2034e"
+      ],
+      "live": false,
+      "updated": "2026-10-04",
+      "entryPath": "versions/run/v-03d9dbf57971/"
+    },
+    {
+      "id": "v-151b97655232",
+      "label": "fix: preserve pitch provenance in live tonal controls (#375)",
+      "visualSha": "151b976552328c404c3d2f5c3539cffdaba8a3bf",
+      "sourceSha": "151b976552328c404c3d2f5c3539cffdaba8a3bf",
+      "sourcePr": 375,
+      "date": "2026-10-04",
+      "revisions": [
+        "151b976552328c404c3d2f5c3539cffdaba8a3bf"
+      ],
+      "live": false,
+      "updated": "2026-10-04",
+      "entryPath": "versions/run/v-151b97655232/"
+    },
+    {
+      "id": "v-97e87e4429df",
+      "label": "fix: align visual musical state with audible playback (#376)",
+      "visualSha": "97e87e4429dfbceb45134184364c6808b1e0ed97",
+      "sourceSha": "97e87e4429dfbceb45134184364c6808b1e0ed97",
+      "sourcePr": 376,
+      "date": "2026-10-04",
+      "revisions": [
+        "97e87e4429dfbceb45134184364c6808b1e0ed97"
+      ],
+      "live": false,
+      "updated": "2026-10-04",
+      "entryPath": "versions/run/v-97e87e4429df/"
+    },
+    {
+      "id": "v-700813f01f0a",
+      "label": "fix: avoid inventing storms from missing energy evidence (#378)",
+      "visualSha": "700813f01f0a2523768432c5236e47ca9fee78b8",
+      "sourceSha": "700813f01f0a2523768432c5236e47ca9fee78b8",
+      "sourcePr": 378,
+      "date": "2026-10-04",
+      "revisions": [
+        "700813f01f0a2523768432c5236e47ca9fee78b8"
+      ],
+      "live": false,
+      "updated": "2026-10-04",
+      "entryPath": "versions/run/v-700813f01f0a/"
+    },
+    {
+      "id": "v-469a4c37a9b5",
+      "label": "fix: retain sky fallback when lake reflection is unavailable (#379)",
+      "visualSha": "469a4c37a9b511f64058df2190d42d2a21d28d82",
+      "sourceSha": "2ddd8a6baf1abacafaf8eee843cbb4f1fdc8985c",
+      "sourcePr": 379,
+      "date": "2026-10-04",
+      "revisions": [
+        "469a4c37a9b511f64058df2190d42d2a21d28d82",
+        "2ddd8a6baf1abacafaf8eee843cbb4f1fdc8985c"
+      ],
+      "live": false,
+      "updated": "2026-10-04",
+      "entryPath": "versions/run/v-469a4c37a9b5/"
+    },
+    {
+      "id": "v-c0d63a3438b4",
+      "label": "feat: export production evidence runs and a baseline review book (#382)",
+      "visualSha": "c0d63a3438b4f3febb15272388c40230304a6cab",
+      "sourceSha": "c0d63a3438b4f3febb15272388c40230304a6cab",
+      "sourcePr": 382,
+      "date": "2026-10-04",
+      "revisions": [
+        "c0d63a3438b4f3febb15272388c40230304a6cab"
+      ],
+      "live": false,
+      "updated": "2026-10-04",
+      "entryPath": "versions/run/v-c0d63a3438b4/"
+    },
+    {
+      "id": "v-8a929a6ba26c",
+      "label": "fix: bring Tasks 3, 4, 7 and 11 into main (#386)",
+      "visualSha": "8a929a6ba26c71021d40e64142ff32fb971987ee",
+      "sourceSha": "8a929a6ba26c71021d40e64142ff32fb971987ee",
+      "sourcePr": 386,
+      "date": "2026-10-05",
+      "revisions": [
+        "8a929a6ba26c71021d40e64142ff32fb971987ee"
+      ],
+      "live": false,
+      "updated": "2026-10-05",
+      "entryPath": "versions/run/v-8a929a6ba26c/"
+    },
+    {
+      "id": "v-dfb0a3ced552",
+      "label": "fix: redraw the Range sky's cloud banks as lit, steady cloud (#387)",
+      "visualSha": "dfb0a3ced552da04ad2ccf5052bdb5b7ce6e7ea6",
+      "sourceSha": "dfb0a3ced552da04ad2ccf5052bdb5b7ce6e7ea6",
+      "sourcePr": 387,
+      "date": "2026-10-05",
+      "revisions": [
+        "dfb0a3ced552da04ad2ccf5052bdb5b7ce6e7ea6"
+      ],
+      "live": false,
+      "updated": "2026-10-05",
+      "entryPath": "versions/run/v-dfb0a3ced552/"
+    },
+    {
+      "id": "v-99bd1f5fc87c",
+      "label": "Restore the Range’s musical response without bringing back terrain jitter (#388)",
+      "visualSha": "99bd1f5fc87cf36851c27ad8da38dcdabf2556cd",
+      "sourceSha": "99bd1f5fc87cf36851c27ad8da38dcdabf2556cd",
+      "sourcePr": 388,
+      "date": "2026-10-05",
+      "revisions": [
+        "99bd1f5fc87cf36851c27ad8da38dcdabf2556cd"
+      ],
+      "live": false,
+      "updated": "2026-10-05",
+      "entryPath": "versions/run/v-99bd1f5fc87c/"
+    },
+    {
+      "id": "v-7eb2392e2d1f",
+      "label": "Make the Range's day a moonrise-to-moonset cycle (#389)",
+      "visualSha": "7eb2392e2d1fe35e39c6dd464da072aeaa25ed27",
+      "sourceSha": "7eb2392e2d1fe35e39c6dd464da072aeaa25ed27",
+      "sourcePr": 389,
+      "date": "2026-10-05",
+      "revisions": [
+        "7eb2392e2d1fe35e39c6dd464da072aeaa25ed27"
+      ],
+      "live": false,
+      "updated": "2026-10-05",
+      "entryPath": "versions/run/v-7eb2392e2d1f/"
+    },
+    {
+      "id": "v-8f2860f82676",
+      "label": "Keep the Range starry from sunset through moonlight to sunrise (#390)",
+      "visualSha": "8f2860f8267620f4e018eda8aef00a219ec96f34",
+      "sourceSha": "8f2860f8267620f4e018eda8aef00a219ec96f34",
+      "sourcePr": 390,
+      "date": "2026-10-05",
+      "revisions": [
+        "8f2860f8267620f4e018eda8aef00a219ec96f34"
+      ],
+      "live": false,
+      "updated": "2026-10-05",
+      "entryPath": "versions/run/v-8f2860f82676/"
+    },
+    {
+      "id": "v-7383b3b34c4f",
+      "label": "Repo cleanup: obsolete gameplay, lint baseline, evidence media, docs (#391)",
+      "visualSha": "7383b3b34c4f5e1f3cf062fb6078178aaa24a0b6",
+      "sourceSha": "7383b3b34c4f5e1f3cf062fb6078178aaa24a0b6",
+      "sourcePr": 391,
+      "date": "2026-10-05",
+      "revisions": [
+        "7383b3b34c4f5e1f3cf062fb6078178aaa24a0b6"
+      ],
+      "live": false,
+      "updated": "2026-10-05",
+      "entryPath": "versions/run/v-7383b3b34c4f/"
+    },
+    {
+      "id": "v-aac6dfb9ce49",
+      "label": "feat: restore the trio on a moonlit Range lake stage (#393)",
+      "visualSha": "aac6dfb9ce49230793466f839fcad507712efbee",
+      "sourceSha": "aac6dfb9ce49230793466f839fcad507712efbee",
+      "sourcePr": 393,
+      "date": "2026-10-05",
+      "revisions": [
+        "aac6dfb9ce49230793466f839fcad507712efbee"
+      ],
+      "live": false,
+      "updated": "2026-10-05",
+      "entryPath": "versions/run/v-aac6dfb9ce49/"
+    },
+    {
+      "id": "v-d7f1b96de4a3",
+      "label": "Ground the Range trio in a moonlit cove (#394)",
+      "visualSha": "d7f1b96de4a36c75c00ac44fdcaad5039094a395",
+      "sourceSha": "d7f1b96de4a36c75c00ac44fdcaad5039094a395",
+      "sourcePr": 394,
+      "date": "2026-10-06",
+      "revisions": [
+        "d7f1b96de4a36c75c00ac44fdcaad5039094a395"
+      ],
+      "live": false,
+      "updated": "2026-10-06",
+      "entryPath": "versions/run/v-d7f1b96de4a3/"
+    },
+    {
+      "id": "v-7f06c28a218f",
+      "label": "Animate the cove and reflect a dense living night sky (#395)",
+      "visualSha": "7f06c28a218fafb28ae7ef66c78c06e8e7f9cf7d",
+      "sourceSha": "7f06c28a218fafb28ae7ef66c78c06e8e7f9cf7d",
+      "sourcePr": 395,
+      "date": "2026-10-06",
+      "revisions": [
+        "7f06c28a218fafb28ae7ef66c78c06e8e7f9cf7d"
+      ],
+      "live": false,
+      "updated": "2026-10-06",
+      "entryPath": "versions/run/v-7f06c28a218f/"
+    },
+    {
+      "id": "v-70c9cb8f8fa1",
+      "label": "Restore musical movement across the moonlit cove (#396)",
+      "visualSha": "70c9cb8f8fa1aae40a51060b1d2f132af9ee5ca4",
+      "sourceSha": "70c9cb8f8fa1aae40a51060b1d2f132af9ee5ca4",
+      "sourcePr": 396,
+      "date": "2026-10-06",
+      "revisions": [
+        "70c9cb8f8fa1aae40a51060b1d2f132af9ee5ca4"
+      ],
+      "live": false,
+      "updated": "2026-10-06",
+      "entryPath": "versions/run/v-70c9cb8f8fa1/"
+    },
+    {
+      "id": "v-316e50ea1db6",
+      "label": "Build a traveling moonlit valley with an active trio (#397)",
+      "visualSha": "316e50ea1db66c185d194f511a8a1cc62bb7a936",
+      "sourceSha": "316e50ea1db66c185d194f511a8a1cc62bb7a936",
+      "sourcePr": 397,
+      "date": "2026-10-06",
+      "revisions": [
+        "316e50ea1db66c185d194f511a8a1cc62bb7a936"
+      ],
+      "live": false,
+      "updated": "2026-10-06",
+      "entryPath": "versions/run/v-316e50ea1db6/"
+    },
+    {
+      "id": "v-be8d0c4c0bd3",
+      "label": "Restore alpine detail, a living lake and an energetic trio (#398)",
+      "visualSha": "be8d0c4c0bd33e3839ba2a8b6f154a9e38e0ebef",
+      "sourceSha": "be8d0c4c0bd33e3839ba2a8b6f154a9e38e0ebef",
+      "sourcePr": 398,
+      "date": "2026-10-06",
+      "revisions": [
+        "be8d0c4c0bd33e3839ba2a8b6f154a9e38e0ebef"
+      ],
+      "live": false,
+      "updated": "2026-10-06",
+      "entryPath": "versions/run/v-be8d0c4c0bd3/"
+    },
+    {
+      "id": "v-7557f85bae8e",
+      "label": "Naturalize Journey terrain, water and trio motion (#399)",
+      "visualSha": "7557f85bae8e4f7d61f5fd9d8d628d52c052565c",
+      "sourceSha": "7557f85bae8e4f7d61f5fd9d8d628d52c052565c",
+      "sourcePr": 399,
+      "date": "2026-10-06",
+      "revisions": [
+        "7557f85bae8e4f7d61f5fd9d8d628d52c052565c"
+      ],
+      "live": false,
+      "updated": "2026-10-06",
+      "entryPath": "versions/run/v-7557f85bae8e/"
+    },
+    {
+      "id": "v-4c61f72d4cb7",
+      "label": "Build a circular mountain world with radial automatic travel (#400)",
+      "visualSha": "4c61f72d4cb782822fcabf5d2b1c8e785cc13e16",
+      "sourceSha": "4c61f72d4cb782822fcabf5d2b1c8e785cc13e16",
+      "sourcePr": 400,
+      "date": "2026-10-06",
+      "revisions": [
+        "4c61f72d4cb782822fcabf5d2b1c8e785cc13e16"
+      ],
+      "live": false,
+      "updated": "2026-10-06",
+      "entryPath": "versions/run/v-4c61f72d4cb7/"
+    },
+    {
+      "id": "v-a90133267655",
+      "label": "Replace Journey’s blank disk with a continuous curved landscape (#402)",
+      "visualSha": "a901332676557d33536d2cbbd1e1a4da9de4a4ca",
+      "sourceSha": "a901332676557d33536d2cbbd1e1a4da9de4a4ca",
+      "sourcePr": 402,
+      "date": "2026-10-06",
+      "revisions": [
+        "a901332676557d33536d2cbbd1e1a4da9de4a4ca"
+      ],
+      "live": false,
+      "updated": "2026-10-06",
+      "entryPath": "versions/run/v-a90133267655/"
+    },
+    {
+      "id": "v-a47b5b32e63d",
+      "label": "Restore the mountain valley from before the circular experiments (#403)",
+      "visualSha": "a47b5b32e63da4fbfa5e2c003dcef26ed16cd453",
+      "sourceSha": "385e2d1f5073c364fc5afcdc684903e6e039e08a",
+      "sourcePr": 403,
+      "date": "2026-10-06",
+      "revisions": [
+        "a47b5b32e63da4fbfa5e2c003dcef26ed16cd453",
+        "88f3776477d21cf5795a20ab6c494656d62aea62",
+        "c0d64cd69260fd40eb0c7dd48b9bd33c0ffa44a2",
+        "f9eaabc529c1fb1574b2a0983d3f475c9f8276ba",
+        "0b2f9dbd6e97718f3429ae28a56d2772f895d4e2",
+        "385e2d1f5073c364fc5afcdc684903e6e039e08a"
+      ],
+      "live": false,
+      "updated": "2026-10-06",
+      "entryPath": "versions/run/v-a47b5b32e63d/"
+    },
+    {
+      "id": "v-81e1f18ea168",
+      "label": "Revert main to Friday afternoon (Oct 2, after #363) (#409)",
+      "visualSha": "81e1f18ea168dd85f34c3dab52635aca61984a47",
+      "sourceSha": "d75ea8304e5c192f6e48b63aa64551cf2816d2f0",
+      "sourcePr": 363,
+      "date": "2026-10-06",
+      "revisions": [
+        "81e1f18ea168dd85f34c3dab52635aca61984a47",
+        "3ade064d9e09700443c16c94c84d777bc954a31b",
+        "03c2eb48ff10a786a198628013d1302d50e70898",
+        "d75ea8304e5c192f6e48b63aa64551cf2816d2f0"
+      ],
+      "live": false,
+      "updated": "2026-10-07",
+      "entryPath": "versions/run/v-81e1f18ea168/"
+    },
+    {
+      "id": "v-5c640137b1b5",
+      "label": "Return the Range to #367 and make its fog rise slowly, drift unevenly and come less often (#414)",
+      "visualSha": "5c640137b1b573c6810bc11d5e95c98c55749496",
+      "sourceSha": "bb098a38b7851f55bbc01642865499f32c3cb517",
+      "sourcePr": 367,
+      "date": "2026-10-08",
+      "revisions": [
+        "5c640137b1b573c6810bc11d5e95c98c55749496",
+        "3d5a6ddf60dc774b1eeeb9476d19bd8618936f82",
+        "bb098a38b7851f55bbc01642865499f32c3cb517"
+      ],
+      "live": false,
+      "updated": "2026-10-08",
+      "entryPath": "versions/run/v-5c640137b1b5/"
+    },
+    {
+      "id": "v-ffa351825500",
+      "label": "Teton song highway resume (#418)",
+      "visualSha": "ffa351825500bcd6e6c15c153c12614c49c14a4e",
+      "sourceSha": "4259e4bb1be45d50eafc9045c7c360de9f5f5a63",
+      "sourcePr": 418,
+      "date": "2026-10-08",
+      "revisions": [
+        "ffa351825500bcd6e6c15c153c12614c49c14a4e",
+        "4259e4bb1be45d50eafc9045c7c360de9f5f5a63"
+      ],
+      "live": false,
+      "updated": "2026-10-08",
+      "entryPath": "versions/run/v-ffa351825500/"
+    },
+    {
+      "id": "v-6410489a1fb2",
+      "label": "Teton song highway resume (#419)",
+      "visualSha": "6410489a1fb2f0a02f2a52ae82b5611a053fa314",
+      "sourceSha": "6410489a1fb2f0a02f2a52ae82b5611a053fa314",
+      "sourcePr": 419,
+      "date": "2026-10-09",
+      "revisions": [
+        "6410489a1fb2f0a02f2a52ae82b5611a053fa314"
+      ],
+      "live": false,
+      "updated": "2026-10-09",
+      "entryPath": "versions/run/v-6410489a1fb2/"
+    },
+    {
+      "id": "v-463b55ea6210",
+      "label": "Fall back when Range terrain shaders fail to link (#420)",
+      "visualSha": "463b55ea6210ced18b59fec2eb6734bfa6fd93d1",
+      "sourceSha": "463b55ea6210ced18b59fec2eb6734bfa6fd93d1",
+      "sourcePr": 420,
+      "date": "2026-10-09",
+      "revisions": [
+        "463b55ea6210ced18b59fec2eb6734bfa6fd93d1"
+      ],
+      "live": false,
+      "updated": "2026-10-09",
+      "entryPath": "versions/run/v-463b55ea6210/"
+    },
+    {
+      "id": "v-6150572d1d68",
+      "label": "Remove Range foreground ground bars and stale Cathode reference (#421)",
+      "visualSha": "6150572d1d6814bd0d266c3bec9fa946b84d9801",
+      "sourceSha": "6150572d1d6814bd0d266c3bec9fa946b84d9801",
+      "sourcePr": 421,
+      "date": "2026-10-09",
+      "revisions": [
+        "6150572d1d6814bd0d266c3bec9fa946b84d9801"
+      ],
+      "live": false,
+      "updated": "2026-10-09",
+      "entryPath": "versions/run/v-6150572d1d68/"
+    },
+    {
+      "id": "v-7862d4e695da",
+      "label": "Repair Pixel/Palette presentation readiness, cadence and device alignment (#422)",
+      "visualSha": "7862d4e695daf1633ee3608b1047b19456b5e47c",
+      "sourceSha": "7862d4e695daf1633ee3608b1047b19456b5e47c",
+      "sourcePr": 422,
+      "date": "2026-10-10",
+      "revisions": [
+        "7862d4e695daf1633ee3608b1047b19456b5e47c"
+      ],
+      "live": false,
+      "updated": "2026-10-10",
+      "entryPath": "versions/run/v-7862d4e695da/"
+    },
+    {
+      "id": "v-d5972cc01283",
+      "label": "Expose local graphics diagnostics for persistent Range fallback (#424)",
+      "visualSha": "d5972cc01283a7b431e75cef635287e565f1d7aa",
+      "sourceSha": "356b6c6f60db3e22b66be9eb9724567c70092a34",
+      "sourcePr": 424,
+      "date": "2026-10-10",
+      "revisions": [
+        "d5972cc01283a7b431e75cef635287e565f1d7aa",
+        "1d3deed660ba96d80a3b13f2fad5774575fbb9e2",
+        "356b6c6f60db3e22b66be9eb9724567c70092a34"
+      ],
+      "live": false,
+      "updated": "2026-10-10",
+      "entryPath": "versions/run/v-d5972cc01283/"
+    },
+    {
+      "id": "v-7174e8e86c4f",
+      "label": "Fix Range shader overflow on 256-vector mobile GPUs (#426)",
+      "visualSha": "7174e8e86c4fc7c3f0fb7949239e53e17174607a",
+      "sourceSha": "7174e8e86c4fc7c3f0fb7949239e53e17174607a",
+      "sourcePr": 426,
+      "date": "2026-10-10",
+      "revisions": [
+        "7174e8e86c4fc7c3f0fb7949239e53e17174607a"
+      ],
+      "live": false,
+      "updated": "2026-10-10",
+      "entryPath": "versions/run/v-7174e8e86c4f/"
+    },
+    {
+      "id": "v-4952a459acfa",
+      "label": "Close audit gaps: shader fallback coverage, strict visual repeat, Ridgeview CI, evidence growth (#427)",
+      "visualSha": "4952a459acfa5c24b4b6b7e8013048a70eb01a14",
+      "sourceSha": "4952a459acfa5c24b4b6b7e8013048a70eb01a14",
+      "sourcePr": 427,
+      "date": "2026-10-10",
+      "revisions": [
+        "4952a459acfa5c24b4b6b7e8013048a70eb01a14"
+      ],
+      "live": false,
+      "updated": "2026-10-10",
+      "entryPath": "versions/run/v-4952a459acfa/"
+    },
+    {
+      "id": "v-145f7f51de88",
+      "label": "Remove orphaned Giant* modules and archived evidence from the tree (#428)",
+      "visualSha": "145f7f51de88bb5f5b129fe7a01d24c809ba3ebf",
+      "sourceSha": "9c03f757442918c5534c2021c5d5c59ca937a11f",
+      "sourcePr": 428,
+      "date": "2026-10-10",
+      "revisions": [
+        "145f7f51de88bb5f5b129fe7a01d24c809ba3ebf",
+        "4f1369994cb2d8a6712022d7d8f4289edac3fa82",
+        "8a6a837c14be650187d9c9e5b860e5ccef8598f7",
+        "cf9ebec2273bdbf654b1b6e68300820071376034",
+        "9c03f757442918c5534c2021c5d5c59ca937a11f"
+      ],
+      "live": false,
+      "updated": "2026-10-10",
+      "entryPath": "versions/run/v-145f7f51de88/"
+    },
+    {
+      "id": "v-94c534bb31d7",
+      "label": "Keep the next Teton tour window within budget so trees stop vanishing (#433)",
+      "visualSha": "94c534bb31d73be8326fdcb6d2343b1408f855c5",
+      "sourceSha": "94c534bb31d73be8326fdcb6d2343b1408f855c5",
+      "sourcePr": 433,
+      "date": "2026-10-10",
+      "revisions": [
+        "94c534bb31d73be8326fdcb6d2343b1408f855c5"
+      ],
+      "live": false,
+      "updated": "2026-10-10",
+      "entryPath": "versions/run/v-94c534bb31d7/"
+    },
+    {
+      "id": "v-ab0285bc524b",
+      "label": "Size Range budgets from device memory and never empty the tour forest (#434)",
+      "visualSha": "ab0285bc524bca63af7e49072d5f59bfe56faeb0",
+      "sourceSha": "aa52fe6027bdf839fe06fc64150d487dd87e01f8",
+      "sourcePr": 434,
+      "date": "2026-10-10",
+      "revisions": [
+        "ab0285bc524bca63af7e49072d5f59bfe56faeb0",
+        "aa52fe6027bdf839fe06fc64150d487dd87e01f8"
+      ],
+      "live": false,
+      "updated": "2026-10-10",
+      "entryPath": "versions/run/v-ab0285bc524b/"
+    },
+    {
+      "id": "v-a750ba1016d8",
+      "label": "Establish Phase 0 forest capture protocol and debug tints (#436)",
+      "visualSha": "a750ba1016d8a5050dbc92fb5c44cf000fe62516",
+      "sourceSha": "a750ba1016d8a5050dbc92fb5c44cf000fe62516",
+      "sourcePr": 436,
+      "date": "2026-10-10",
+      "revisions": [
+        "a750ba1016d8a5050dbc92fb5c44cf000fe62516"
+      ],
+      "live": false,
+      "updated": "2026-10-10",
+      "entryPath": "versions/run/v-a750ba1016d8/"
+    },
+    {
+      "id": "v-d53c6c95d65c",
+      "label": "Forest Phase 1: stable billboard coverage and dark understory (#437)",
+      "visualSha": "d53c6c95d65c44fc13e0fe7e77848a70456f4732",
+      "sourceSha": "d53c6c95d65c44fc13e0fe7e77848a70456f4732",
+      "sourcePr": 437,
+      "date": "2026-10-10",
+      "revisions": [
+        "d53c6c95d65c44fc13e0fe7e77848a70456f4732"
+      ],
+      "live": false,
+      "updated": "2026-10-10",
+      "entryPath": "versions/run/v-d53c6c95d65c/"
+    },
+    {
+      "id": "v-b6e45de62cdb",
+      "label": "Forest Phase 2: species, proportions and narrow-crown raster support (#439)",
+      "visualSha": "b6e45de62cdb5456f955ecf5518e1e4820c11b09",
+      "sourceSha": "b6e45de62cdb5456f955ecf5518e1e4820c11b09",
+      "sourcePr": 439,
+      "date": "2026-10-10",
+      "revisions": [
+        "b6e45de62cdb5456f955ecf5518e1e4820c11b09"
+      ],
+      "live": false,
+      "updated": "2026-10-10",
+      "entryPath": "versions/run/v-b6e45de62cdb/"
+    },
+    {
+      "id": "v-997a8c7e91f9",
+      "label": "Add Phase 3 indexed near conifers and retain explicit validation gates (#440)",
+      "visualSha": "997a8c7e91f9287635bea451cb31b03df64b2c5a",
+      "sourceSha": "997a8c7e91f9287635bea451cb31b03df64b2c5a",
+      "sourcePr": 440,
+      "date": "2026-10-11",
+      "revisions": [
+        "997a8c7e91f9287635bea451cb31b03df64b2c5a"
+      ],
+      "live": false,
+      "updated": "2026-10-11",
+      "entryPath": "versions/run/v-997a8c7e91f9/"
+    },
+    {
+      "id": "v-7bd649dffad1",
+      "label": "Add optional Plex library with private adapter and recording playback (#438)",
+      "visualSha": "7bd649dffad193c52fc7631815d06fb5556e5b4f",
+      "sourceSha": "7bd649dffad193c52fc7631815d06fb5556e5b4f",
+      "sourcePr": 438,
+      "date": "2026-10-11",
+      "revisions": [
+        "7bd649dffad193c52fc7631815d06fb5556e5b4f"
+      ],
+      "live": false,
+      "updated": "2026-10-11",
+      "entryPath": "versions/run/v-7bd649dffad1/"
+    },
+    {
+      "id": "v-85680326af69",
+      "label": "Integrate accepted Phase 4 forest cover and stable billboard edges into main (#442)",
+      "visualSha": "85680326af6956c9b1e73a8db5dafcff5ff207e1",
+      "sourceSha": "210b336335220a88ff6d9fcde9515c2128e3c565",
+      "sourcePr": 442,
+      "date": "2026-10-11",
+      "revisions": [
+        "85680326af6956c9b1e73a8db5dafcff5ff207e1",
+        "210b336335220a88ff6d9fcde9515c2128e3c565"
+      ],
+      "live": false,
+      "updated": "2026-10-12",
+      "entryPath": "versions/run/v-85680326af69/"
+    },
+    {
+      "id": "v-805a7863abc6",
+      "label": "Phase 5: visible far-forest crowns with stable projected-pixel filtering (#444)",
+      "visualSha": "805a7863abc636736d352eeedf0e0be48ab664e0",
+      "sourceSha": "805a7863abc636736d352eeedf0e0be48ab664e0",
+      "sourcePr": 444,
+      "date": "2026-10-13",
+      "revisions": [
+        "805a7863abc636736d352eeedf0e0be48ab664e0"
+      ],
+      "live": false,
+      "updated": "2026-10-13",
+      "entryPath": "versions/run/v-805a7863abc6/"
+    },
+    {
+      "id": "v-db68fe2daca0",
+      "label": "Range Natural rendering modernization (Tasks 0–5, first pass) (#446)",
+      "visualSha": "db68fe2daca06ecc0fc27b1f8db8ced57e5d9123",
+      "sourceSha": "db68fe2daca06ecc0fc27b1f8db8ced57e5d9123",
+      "sourcePr": 446,
+      "date": "2026-10-13",
+      "revisions": [
+        "db68fe2daca06ecc0fc27b1f8db8ced57e5d9123"
+      ],
+      "live": false,
+      "updated": "2026-10-13",
+      "entryPath": "versions/run/v-db68fe2daca0/"
+    },
+    {
+      "id": "v-952007751589",
+      "label": "Range fog: remove straight seams and sudden jumps (#447)",
+      "visualSha": "952007751589cf093ad01d4e535b673e25c3c4db",
+      "sourceSha": "952007751589cf093ad01d4e535b673e25c3c4db",
+      "sourcePr": 447,
+      "date": "2026-10-13",
+      "revisions": [
+        "952007751589cf093ad01d4e535b673e25c3c4db"
+      ],
+      "live": false,
+      "updated": "2026-10-13",
+      "entryPath": "versions/run/v-952007751589/"
+    },
+    {
+      "id": "v-f2346182f1a2",
+      "label": "Range v2: retry a failed renderer download instead of giving up for the session (#448)",
+      "visualSha": "f2346182f1a2918022f7553f3f58e43020701014",
+      "sourceSha": "d91190e3f3491bfb199c10c86daaa6c6f1a5b62f",
+      "sourcePr": 448,
+      "date": "2026-10-13",
+      "revisions": [
+        "f2346182f1a2918022f7553f3f58e43020701014",
+        "d91190e3f3491bfb199c10c86daaa6c6f1a5b62f"
+      ],
+      "live": false,
+      "updated": "2026-10-13",
+      "entryPath": "versions/run/v-f2346182f1a2/"
+    },
+    {
+      "id": "v-d7b2a2da68dc",
+      "label": "VFX audit fixes: residency, accessibility, tour replanning, evidence (#450)",
+      "visualSha": "d7b2a2da68dca12aceb79223ca50f95b60fa4373",
+      "sourceSha": "d7b2a2da68dca12aceb79223ca50f95b60fa4373",
+      "sourcePr": 450,
+      "date": "2026-10-13",
+      "revisions": [
+        "d7b2a2da68dca12aceb79223ca50f95b60fa4373"
+      ],
+      "live": false,
+      "updated": "2026-10-13",
+      "entryPath": "versions/run/v-d7b2a2da68dc/"
+    },
+    {
+      "id": "v-85016b3b2157",
+      "label": "fix(vfx): resolve residency, accessibility, retry and cadence audit gaps (#451)",
+      "visualSha": "85016b3b2157889ec6c4f8b29446c1c7bbdc0624",
+      "sourceSha": "85016b3b2157889ec6c4f8b29446c1c7bbdc0624",
+      "sourcePr": 451,
+      "date": "2026-10-13",
+      "revisions": [
+        "85016b3b2157889ec6c4f8b29446c1c7bbdc0624"
+      ],
+      "live": false,
+      "updated": "2026-10-13",
+      "entryPath": "versions/run/v-85016b3b2157/"
+    },
+    {
+      "id": "v-6c1a3d76a9f1",
+      "label": "fix(range): rebuild promptly after WebGL context restoration (#452)",
+      "visualSha": "6c1a3d76a9f1ba7b3c444063a65fe03060fe8b89",
+      "sourceSha": "6a84c04162ef6826dd87e82f51d67d7ca48c24ae",
+      "sourcePr": 452,
+      "date": "2026-10-13",
+      "revisions": [
+        "6c1a3d76a9f1ba7b3c444063a65fe03060fe8b89",
+        "6a84c04162ef6826dd87e82f51d67d7ca48c24ae"
+      ],
+      "live": false,
+      "updated": "2026-10-13",
+      "entryPath": "versions/run/v-6c1a3d76a9f1/"
+    },
+    {
+      "id": "v-8832fd651dd0",
+      "label": "Implement verified Midio-5 master audit corrections (#454)",
+      "visualSha": "8832fd651dd0fc56208455c3496bcbef631bd38e",
+      "sourceSha": "8832fd651dd0fc56208455c3496bcbef631bd38e",
+      "sourcePr": 454,
+      "date": "2026-10-14",
+      "revisions": [
+        "8832fd651dd0fc56208455c3496bcbef631bd38e"
+      ],
+      "live": false,
+      "updated": "2026-10-14",
+      "entryPath": "versions/run/v-8832fd651dd0/"
+    },
+    {
+      "id": "v-339c0f9f5e7f",
+      "label": "Update LandscapePresentation.js",
+      "visualSha": "339c0f9f5e7f3b7e5aadf41f6ec047d52830ec00",
+      "sourceSha": "339c0f9f5e7f3b7e5aadf41f6ec047d52830ec00",
+      "sourcePr": null,
+      "date": "2026-10-14",
+      "revisions": [
+        "339c0f9f5e7f3b7e5aadf41f6ec047d52830ec00"
+      ],
+      "live": false,
+      "updated": "2026-10-14",
+      "entryPath": "versions/run/v-339c0f9f5e7f/"
+    },
+    {
+      "id": "v-0fab5edb0c4e",
+      "label": "Improve pixel captions, palettes, effects, and detail controls (#455)",
+      "visualSha": "0fab5edb0c4e69b6638f52acaeb5cc21624ba4b1",
+      "sourceSha": "0fab5edb0c4e69b6638f52acaeb5cc21624ba4b1",
+      "sourcePr": 455,
+      "date": "2026-10-14",
+      "revisions": [
+        "0fab5edb0c4e69b6638f52acaeb5cc21624ba4b1"
+      ],
+      "live": false,
+      "updated": "2026-10-14",
+      "entryPath": "versions/run/v-0fab5edb0c4e/"
+    },
+    {
+      "id": "v-7510500d3083",
+      "label": "Fix Range zoom terrain gaps and repeated surface detail (#456)",
+      "visualSha": "7510500d3083f86b52ff31b67f204e4f55ef9488",
+      "sourceSha": "7510500d3083f86b52ff31b67f204e4f55ef9488",
+      "sourcePr": 456,
+      "date": "2026-10-14",
+      "revisions": [
+        "7510500d3083f86b52ff31b67f204e4f55ef9488"
+      ],
+      "live": false,
+      "updated": "2026-10-14",
+      "entryPath": "versions/run/v-7510500d3083/"
+    },
+    {
+      "id": "v-f5c09b39dfaf",
+      "label": "fix: restore Midio, Broshi and Midasus without crashing every frame (#457)",
+      "visualSha": "f5c09b39dfaf0c1f07775db9955af66ef7d5621a",
+      "sourceSha": "d4f7d28263f76191a27c0b7664b01c32b087283b",
+      "sourcePr": 457,
+      "date": "2026-10-14",
+      "revisions": [
+        "f5c09b39dfaf0c1f07775db9955af66ef7d5621a",
+        "db43a6a0f365b6039731fd4cb84eee02626dfb75",
+        "b8297a24cefefc1d7efaf59681fd15dfd1f5d085",
+        "d4f7d28263f76191a27c0b7664b01c32b087283b"
+      ],
+      "live": false,
+      "updated": "2026-10-14",
+      "entryPath": "versions/run/v-f5c09b39dfaf/"
+    },
+    {
+      "id": "v-a3b0ad66d130",
+      "label": "Fix long songs ending ~15s in (opening-only finale) (#461)",
+      "visualSha": "a3b0ad66d13074e90f1205dd51b4d026105d510d",
+      "sourceSha": "859820b803b286a594ea80804d8c3870d1e40496",
+      "sourcePr": 461,
+      "date": "2026-10-14",
+      "revisions": [
+        "a3b0ad66d13074e90f1205dd51b4d026105d510d",
+        "e53db1e0663ce0f8db6d9d89d168dc6d6dbdb308",
+        "cd1f2ae3c115517419939f65701dcba70af8229a",
+        "f63365491fc1adcd25e611b164c533faa509b9e6",
+        "80ca37e479410db0e60b8c553c0ca432120d68ff",
+        "9ee777fd56cd0a5f7ca34c53b285055e0521b95d",
+        "897c921890b25bd165c5ed49599901879efd5a57",
+        "ff5d58051cdbcf4fa114f6469b333eae3af19435",
+        "859820b803b286a594ea80804d8c3870d1e40496"
+      ],
+      "live": true,
+      "updated": "2026-11-10",
+      "entryPath": "engine/index.html"
+    }
+  ]
+}

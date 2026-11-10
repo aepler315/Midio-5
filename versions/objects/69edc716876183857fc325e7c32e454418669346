@@ -1,0 +1,175 @@
+// Song identity resolution: embedded tags first, filename heuristics second,
+// the user prompted only for whatever's still missing. Pure/DOM-free so it's
+// fully unit-testable -- byte-level ID3 parsing needs no browser API at all.
+
+/** Drop trailing NUL padding (ID3 fields are fixed-width and NUL-filled). */
+function stripTrailingNul(text) {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 0) end--;
+  return text.slice(0, end);
+}
+
+const TEXT_FRAME_IDS = { TIT2: 'title', TPE1: 'artist', TALB: 'album' };
+
+/** Decode an ID3v2 text-frame payload per its leading encoding byte:
+ *  0=ISO-8859-1, 1=UTF-16 with BOM, 2=UTF-16BE (v2.4 only), 3=UTF-8 (v2.4). */
+function decodeId3Text(bytes) {
+  if (bytes.length === 0) return '';
+  const enc = bytes[0];
+  const body = bytes.subarray(1);
+  let text;
+  if (enc === 1 || enc === 2) {
+    // UTF-16: enc===1 carries a BOM (LE or BE); enc===2 is BE with no BOM.
+    let littleEndian = enc === 1 ? true : false;
+    let start = 0;
+    if (enc === 1 && body.length >= 2) {
+      if (body[0] === 0xff && body[1] === 0xfe) { littleEndian = true; start = 2; }
+      else if (body[0] === 0xfe && body[1] === 0xff) { littleEndian = false; start = 2; }
+    }
+    const units = [];
+    for (let i = start; i + 1 < body.length; i += 2) {
+      units.push(littleEndian ? body[i] | (body[i + 1] << 8) : (body[i] << 8) | body[i + 1]);
+    }
+    // Trim a trailing null code unit some taggers leave in.
+    while (units.length && units[units.length - 1] === 0) units.pop();
+    text = String.fromCharCode(...units);
+  } else {
+    // ISO-8859-1 (enc 0) or UTF-8 (enc 3) -- both decode cleanly via
+    // TextDecoder; latin1 is a safe superset for the 0 case in practice.
+    const decoder = new TextDecoder(enc === 3 ? 'utf-8' : 'latin1');
+    text = decoder.decode(body);
+  }
+  // Strip any trailing NUL terminator(s) and surrounding whitespace.
+  return stripTrailingNul(text).trim();
+}
+
+function readSyncsafeOrPlain(view, offset, syncsafe) {
+  const b0 = view.getUint8(offset), b1 = view.getUint8(offset + 1);
+  const b2 = view.getUint8(offset + 2), b3 = view.getUint8(offset + 3);
+  return syncsafe
+    ? (b0 << 21) | (b1 << 14) | (b2 << 7) | b3
+    : (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
+}
+
+/** Reads TIT2/TPE1/TALB out of an ID3v2.3/2.4 header at the start of the
+ *  buffer, falling back to an ID3v1 128-byte tail. Returns
+ *  {title,artist,album} with any/all fields possibly null -- never throws
+ *  on a buffer that isn't tagged at all. */
+export function parseId3(arrayBuffer) {
+  const out = { title: null, artist: null, album: null };
+  if (!arrayBuffer || arrayBuffer.byteLength < 10) return parseId3v1(arrayBuffer, out);
+
+  const bytes = new Uint8Array(arrayBuffer);
+  if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) { // "ID3"
+    const view = new DataView(arrayBuffer);
+    const majorVersion = bytes[3];
+    const tagSize = readSyncsafeOrPlain(view, 6, true); // header size field is always syncsafe
+    const tagEnd = Math.min(arrayBuffer.byteLength, 10 + tagSize);
+    let offset = 10;
+    // Frame IDs are 4 ASCII chars for v2.3/v2.4 (v2.2's 3-char frames aren't
+    // handled here -- rare in the wild and gracefully falls through to
+    // filename/prompt).
+    while (offset + 10 <= tagEnd) {
+      const id = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+      if (id === '\0\0\0\0') break; // padding reached
+      const sizeSyncsafe = majorVersion >= 4;
+      const frameSize = readSyncsafeOrPlain(view, offset + 4, sizeSyncsafe);
+      const dataStart = offset + 10;
+      if (frameSize <= 0 || dataStart + frameSize > tagEnd) break;
+      const field = TEXT_FRAME_IDS[id];
+      if (field && !out[field]) {
+        out[field] = decodeId3Text(bytes.subarray(dataStart, dataStart + frameSize)) || null;
+      }
+      offset = dataStart + frameSize;
+    }
+  }
+  if (!out.title && !out.artist && !out.album) return parseId3v1(arrayBuffer, out);
+  return out;
+}
+
+function parseId3v1(arrayBuffer, out) {
+  if (!arrayBuffer || arrayBuffer.byteLength < 128) return out;
+  const bytes = new Uint8Array(arrayBuffer, arrayBuffer.byteLength - 128, 128);
+  if (!(bytes[0] === 0x54 && bytes[1] === 0x41 && bytes[2] === 0x47)) return out; // "TAG"
+  const decoder = new TextDecoder('latin1');
+  const field = (start, len) => stripTrailingNul(decoder.decode(bytes.subarray(start, start + len))).trim() || null;
+  return {
+    title: out.title || field(3, 30),
+    artist: out.artist || field(33, 30),
+    album: out.album || field(63, 30),
+  };
+}
+
+// Junk tokens commonly wedged into ripped filenames -- stripped before
+// attempting an "Artist - Title" split.
+const FILENAME_JUNK_RE = /\s*[([]\s*(feat\.?|ft\.?|remaster(ed)?|live|official.*?video|lyrics?|hd|hq|explicit)\b[^)\]]*[)\]]\s*/gi;
+const TRACK_NUMBER_RE = /^\s*\d{1,3}[\s._-]+/;
+
+// Qualifiers a tagger or a rip wedges into a TITLE that a lyrics provider
+// will never have indexed: "Song (Instrumental)", "Song (Guitar)", "Song -
+// Radio Edit". The provider has "Song". Broader than FILENAME_JUNK_RE above
+// -- that one only has to survive an "Artist - Title" split, this one is a
+// retry key for a lookup that already came back empty, so it can afford to
+// strip more aggressively. It is only ever used as a SECOND attempt: the
+// original tag is always tried first and wins if it resolves.
+const SEARCH_NOISE_WORDS = [
+  'instrumental', 'inst\\.?', 'guitar', 'bass', 'drums?', 'piano', 'vocals?', 'a ?cappella',
+  'karaoke', 'backing ?track', 'cover', 'demo', 'reprise', 'interlude',
+  'remaster(ed)?', 'remix', 'edit', 'radio ?edit', 'single ?version', 'album ?version',
+  'extended', 'mono', 'stereo', 'live', 'bonus( ?track)?', 'deluxe', 'explicit', 'clean',
+  'official.*?(video|audio)', 'lyrics?', 'visuali[sz]er', 'hd', 'hq', '\\d{4} ?remaster(ed)?',
+  'feat\\.?', 'ft\\.?',
+];
+// Bracketed: "(Instrumental)", "[2011 Remaster]", "{Live}".
+const SEARCH_NOISE_BRACKETED = new RegExp(
+  `\\s*[([{]\\s*(?:${SEARCH_NOISE_WORDS.join('|')})\\b[^)\\]}]*[)\\]}]\\s*`, 'gi');
+// ...and the same words hung off a trailing dash: "Song - Instrumental".
+const SEARCH_NOISE_TRAILING = new RegExp(
+  `\\s*[-–—]\\s*(?:${SEARCH_NOISE_WORDS.join('|')})\\b.*$`, 'i');
+
+/**
+ * A second search key for a title whose first lookup found nothing.
+ *
+ * Returns the cleaned string, or null when there was nothing to strip --
+ * the caller uses null to mean "no point retrying, it would be the same
+ * query". Never returns an empty string: a title that is ENTIRELY a
+ * qualifier (a file literally called "Instrumental") has nothing better to
+ * offer than itself, and searching "" would be worse than not retrying.
+ */
+export function stripSearchNoise(raw) {
+  const original = String(raw || '').trim();
+  if (!original) return null;
+  let out = original.replace(SEARCH_NOISE_BRACKETED, ' ');
+  out = out.replace(SEARCH_NOISE_TRAILING, '');
+  out = out.replace(/\s{2,}/g, ' ').replace(/[\s\-–—_]+$/, '').trim();
+  if (!out || out.toLowerCase() === original.toLowerCase()) return null;
+  return out;
+}
+
+/** Best-effort {artist?, title, confidence} guess from a bare filename --
+ *  no extension, no track-number prefix, "Artist - Title" split when
+ *  present. Pure string heuristics, never throws. */
+export function identityFromFilename(name) {
+  let base = String(name || '').replace(/\.[a-z0-9]{2,4}$/i, '');
+  base = base.replace(TRACK_NUMBER_RE, '');
+  base = base.replace(FILENAME_JUNK_RE, ' ').replace(/[_]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  const parts = base.split(/\s+-\s+/);
+  if (parts.length >= 2 && parts[0].trim() && parts[1].trim()) {
+    return { artist: parts[0].trim(), title: parts.slice(1).join(' - ').trim(), confidence: 0.5 };
+  }
+  return { artist: null, title: base || null, confidence: base ? 0.2 : 0 };
+}
+
+/** Fuses tag + filename guesses into one identity, tags always winning
+ *  where present. `durationSec` comes straight from the decoded
+ *  AudioBuffer, not guessed. */
+export function resolveIdentity(fileName, arrayBuffer, durationSec) {
+  const tags = parseId3(arrayBuffer);
+  const guess = identityFromFilename(fileName);
+  const title = tags.title || guess.title || null;
+  const artist = tags.artist || guess.artist || null;
+  const album = tags.album || null;
+  const source = tags.title || tags.artist ? 'tags' : (guess.title || guess.artist ? 'filename' : 'none');
+  const confidence = source === 'tags' ? 0.95 : source === 'filename' ? guess.confidence : 0;
+  return { title, artist, album, durationSec: durationSec ?? null, source, confidence };
+}
