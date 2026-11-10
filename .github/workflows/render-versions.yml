@@ -49,7 +49,7 @@ jobs:
           set -euo pipefail
           auth_header="$(git config --get http.https://github.com/.extraheader)"
           repo_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          expected="$(git -c http.https://github.com/.extraheader="$auth_header" ls-remote "$repo_url" "refs/heads/$SITE_BRANCH" | cut -f1)"
+          expected="$(git ls-remote "$repo_url" "refs/heads/$SITE_BRANCH" | cut -f1)"
           git -C _site init -b "$SITE_BRANCH"
           git -C _site config user.name "github-actions[bot]"
           git -C _site config user.email "41898282+github-actions[bot]@users.noreply.github.com"
