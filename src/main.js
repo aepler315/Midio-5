@@ -1424,6 +1424,17 @@ function startChooserPreviews() {
   stopWorldPreview();
   const pending = pendingWorldStart;
   if (!pending) return;
+  // The previews show the world Play will start, and Play takes its palette
+  // hue from the song's world Songprint: hold the stills (not the cards) for
+  // the print, with the same cap Play uses (PRINT_WAIT_MS).
+  if (pending.data?.songprintReady && !pending.printSettled && !isWorldPrint(pending.data.songprint)) {
+    Promise.race([pending.data.songprintReady, new Promise((r) => setTimeout(r, PRINT_WAIT_MS))]).then(() => {
+      if (pendingWorldStart !== pending) return;
+      pending.printSettled = true;
+      startChooserPreviews();
+    });
+    return;
+  }
   const audio = previewAudioHandlers();
   previewSession = new PreviewSession({
     data: { ...pending.data, profile: pending.profile },
