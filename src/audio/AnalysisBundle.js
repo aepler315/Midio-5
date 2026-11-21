@@ -34,12 +34,17 @@ import { BANDS } from './bands.js';
 import { Role } from '../core/NoteEvent.js';
 import { Lane } from '../core/Casting.js';
 import { buildSongProfile, snapshotSongProfile, PROFILE_VERSION, validSongProfileSnapshot } from './SongProfile.js';
+import { snapshotWorldPrint } from './songprint/worldPrint.js';
 
 /** Bump when the shape changes incompatibly. `unpackBundle` refuses a
  *  version it does not know rather than misreading it, because a bundle
  *  silently decoded under the wrong layout produces a show that is subtly,
- *  inexplicably wrong instead of an error anyone can act on. */
-export const BUNDLE_VERSION = 4;
+ *  inexplicably wrong instead of an error anyone can act on.
+ *
+ *  5: a bundle carries the song's world Songprint (songprint/worldPrint.js),
+ *  so a song restored from the cache adapts its world without re-measuring.
+ *  Version 4 bundles are refused once, so every cached song gets one. */
+export const BUNDLE_VERSION = 5;
 
 const ROLES = [Role.MELODY, Role.RHYTHM, Role.BASS, Role.PAD];
 const LANES = [null, Lane.MIDASUS, Lane.MIDIO, Lane.BROSHI];
@@ -235,6 +240,8 @@ export function packBundle(data, { fingerprint, name = '', identity = null } = {
     // tailored and its ranges matched from, its custom biome -- as first
     // made, from the song's opening when it started on one
     // (OpeningAnalysis.js), so every later play looks the same.
+    // Optional. The song's world Songprint: two Float32-exact numbers.
+    songprint: snapshotWorldPrint(data.songprint),
     songIdentity: (() => {
       const id = data.songIdentity;
       if (!id) return null;
@@ -415,6 +422,9 @@ export function unpackBundle(bundle) {
           customBiome: bundle.songIdentity.customBiome || null,
         }
         : null,
+      // Present only when valid, so restoring onto a song (adoptFullAnalysis)
+      // never blanks a print that song already measured.
+      ...(snapshotWorldPrint(bundle.songprint) ? { songprint: snapshotWorldPrint(bundle.songprint) } : {}),
       /** Set so the rest of the app can tell a restored analysis from a fresh
        *  one -- for the progress copy, and so a bug here is attributable. */
       fromBundle: true,

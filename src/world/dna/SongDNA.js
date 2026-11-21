@@ -1,9 +1,11 @@
 // Song DNA — a continuous feature vector fingerprinting a song, extracted
 // from real signal (MIDI note timeline + the energy-curve features already
 // used for world scoring). No enums: every field is a number in [0,1] (or
-// a pitch class 0..11), and the whole vector hashes into a seed that makes
-// downstream generation deterministic for the same song.
-import { clamp01, hashSeed } from '../../utils/math.js';
+// a pitch class 0..11). Nothing here is hashed: downstream generation is a
+// continuous function of these fields, so a near-identical recording gets a
+// near-identical world (the Songprint rule).
+import { clamp01 } from '../../utils/math.js';
+import { isWorldPrint } from '../../audio/songprint/worldPrint.js';
 import { buildSongProfile, PROFILE_VERSION } from '../../audio/SongProfile.js';
 import { Role } from '../../core/NoteEvent.js';
 
@@ -109,6 +111,20 @@ function bucketByBar(timeline, barGrid, durationMs) {
  * when the source was MIDI. Audio-only songs (no timeline) still get a
  * full DNA — tonal fields fall back to neutral/energy-derived proxies.
  */
+// Songprint's key angle is the circular mean of the pitch-class profile on
+// the circle of fifths. A major scale's seven notes sit on a contiguous arc
+// of that circle whose centre is two fifths above the tonic (C major centres
+// on D), so the angle is turned back by that much: a major song keeps the
+// hue its tonic gave it before, and the hue stays continuous.
+export const PRINT_KEY_HUE_OFFSET_DEG = -60;
+
+/** The palette hue (degrees) of a world print's tonal centre, or null. */
+export function keyHueFromPrint(print) {
+  if (!isWorldPrint(print)) return null;
+  const deg = (print.keyAngle * 180) / Math.PI + PRINT_KEY_HUE_OFFSET_DEG;
+  return ((deg % 360) + 360) % 360;
+}
+
 export function buildSongDNA(data = {}) {
   const { durationMs = 0, bpm = 0, structure = null } = data;
   const timeline = Array.isArray(data.timeline) ? data.timeline : [];
@@ -245,17 +261,11 @@ export function buildSongDNA(data = {}) {
     // spectral fallback -- the two are not equally trustworthy, and only this
     // says which one you got.
     hasTonalTimeline: hasTonal,
+    // The palette's base hue (PaletteSynth.baseHueFor): the song's continuous
+    // tonal centre from its Songprint, or null to fall back to the detected
+    // tonic. No hash of any of this is taken -- see PaletteSynth.CANDIDATE_SEED.
+    keyHueDeg: keyHueFromPrint(data.songprint),
   };
-
-  const seedKey = [
-    tonicPc, isMajor ? 1 : 0, Math.round(keyConfidence * 100),
-    Math.round(meanPitch01 * 100), Math.round(registerSpread * 100),
-    Math.round(noteDensity * 100), Math.round(velocityRange * 100),
-    Math.round(harmonicComplexity * 100), Math.round(percussionDensity * 100),
-    Math.round(dna.tempo), Math.round(dna.dyn * 100), Math.round(dna.centroid * 100),
-    Math.round(registerTrend * 100), Math.round(dur),
-  ].join(':');
-  dna.seed = hashSeed(seedKey);
 
   return dna;
 }

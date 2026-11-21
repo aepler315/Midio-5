@@ -278,7 +278,7 @@ export function adaptWorld(baseWorld, songProfile, data = null) {
           temperature = synth.temperature;
           cast = (energies, seed) => castBiomes(energies, seed, temperature);
           proof.dna = {
-            seed: dna.seed, tonicPc: dna.tonicPc, isMajor: dna.isMajor,
+            keyHueDeg: dna.keyHueDeg, tonicPc: dna.tonicPc, isMajor: dna.isMajor,
             sections: synth.palettes.length,
           };
         }
@@ -332,6 +332,9 @@ export function adaptWorld(baseWorld, songProfile, data = null) {
     capabilities: caps,
     identity,
     degraded,
+    // Which tonal centre coloured this world: the Songprint hue (keyHueDeg)
+    // or, when the print was not measured in time, the detected tonic.
+    dnaProof: proof.dna,
   };
 
   return { world, proof, baseId: base.id, degraded };
