@@ -24,7 +24,10 @@ import { salienceBudgetFor } from './SalienceBudget.js';
 import { styleDials } from './VisualStyle.js';
 import { GroundResponse, recentConductorHits } from '../world/alpine/GroundResponse.js';
 import { viewportState } from '../world/alpine/RangeFrame.js';
-import { composedNarrativeEdge } from './NarrativeDraw.js';
+import { withNarrativeAlpha, composedNarrativeEdge } from './NarrativeDraw.js';
+import { RainbowBrush } from './RainbowBrush.js';
+import { contactShadow } from '../world/ContactShadow.js';
+import { groundGlowLights, characterGlowLight } from './LightField.js';
 import { narrativePressure } from '../world/alpine/RangeNarrative.js';
 import { highlightCandidatesFor } from './HighlightReel.js';
 
@@ -202,6 +205,8 @@ export class Renderer {
     this.composer = null; // lazy: needs the conductor's timeline at first draw
     // The picture opens clean; F3 can reveal the timeline for section debug.
     this.hudInFrame = false;
+    // Midio's jump-arc brush: made on the first frame a cast performs.
+    this.brush = undefined;
     // Drop motion blur: a 3-slot ring of backing-store-sized canvases holding
     // the last three composed frames, captured every frame so the ring is
     // already warm when a drop lands. Lazy: allocated on first draw, resized
@@ -294,7 +299,8 @@ export class Renderer {
     const biomeManager = sim.biomes || null;
     const narrative = sim.rangeNarrativeAt?.() || null;
     this.rangeListeningActive = !!narrative;
-    const presentation = resolveLandscapePresentation(biomeManager?.world);
+    // The simulation knows whether it owns a cast; the world alone does not.
+    const presentation = sim.presentation ?? resolveLandscapePresentation(biomeManager?.world);
     if (!presentation.performers) {
       this._postBuffers.release('motion'); this._motionHistory = null;
     }
@@ -411,14 +417,171 @@ export class Renderer {
       // The scenic transform the celestial bodies are painted with, so the
       // shore's glitter path can sit under the sun or moon on screen.
       scenicMatrix = ctx.getTransform();
-      biomeManager.draw(ctx, stage, pose.worldX, pose.midioX, null, worldParticleMul, perf, groundView);
+      // Midasus's deep-sky voyage draws inside the sky stack, where the trio performs.
+      const voyage = presentation.performers && sim.midasus?.voyage ? sim.midasus.voyage : null;
+      biomeManager.draw(ctx, stage, pose.worldX, pose.midioX, voyage, worldParticleMul, perf, groundView);
     } else {
       this._drawFallbackSky(ctx, stage);
       groundView.apply();
       this._drawGround(ctx, groundView.stage, pose, groundY);
     }
-    // Shared performers, personal lights, brush, shadows and reflections
-    // have no listening ownership. Water/sky/terrain still draw in biomes.
+    // The performing trio (PerformerSimulation): every world but The Range,
+    // whose trio lives on the inhabited shore below. This is the cast pass as
+    // it stood before #341, drawn at full presence: no listening narrative
+    // runs in these worlds.
+    if (presentation.performers && sim.performer) {
+      const presence = { midio: 1, broshi: 1, midasus: 1 };
+      // Movement VII: the celestial body as a light, resolved once per frame
+      // and shared by every contact shadow / rim light call below.
+      const light = biomeManager ? biomeManager.currentLight() : null;
+      const contactShadowsEnabled = perf ? perf.contactShadowsEnabled : true;
+      const rimLightEnabled = perf ? perf.rimLightEnabled : true;
+      // Secondary lights: a kick-synced ground pulse or Midasus's own core
+      // now actually casts light on whoever's nearby, not just looks bright
+      // itself (see LightField.js). Empty whenever nothing's active, and
+      // skipped outright under perf pressure like the celestial light itself.
+      const groundField = biomeManager ? biomeManager.groundField : null;
+      const groundLights = (rimLightEnabled && groundField)
+        ? groundGlowLights(groundField.activeGlowScreenLights(pose.worldX, pose.midioX), biomeManager.currentHaloColor())
+        : [];
+      // What she sees: the celestial and the ground pulses, not her own light.
+      const worldLights = rimLightEnabled ? [light, ...groundLights].filter(Boolean) : (light ? [light] : []);
+      // What everyone ELSE sees: the above, plus her own glow if she's out
+      // and visible (not off mid-voyage in deep space, drawn as a tiny dot).
+      const midasusGlowLight = (rimLightEnabled && presence.midasus > 0 && sim.midasus && sim.midasus.voyage.depth <= 0)
+        ? characterGlowLight(sim.midasus.p.x, sim.midasus.p.y, sim.midasus.hue, (0.25 + 0.35 * clamp01(sim.midasus.pulse - 1)) * presence.midasus)
+        : null;
+      const companionLights = midasusGlowLight ? [...worldLights, midasusGlowLight] : worldLights;
+
+      // Broshi's underground excursion: drawn beneath the world -- literally
+      // inside the earth, under everything that walks on it -- rather than
+      // inside BiomeManager's sky/parallax stack.
+      if (sim.broshi) withNarrativeAlpha(ctx, presence.broshi, c => sim.broshi.burrow.draw(c, pose.worldX, pose.midioX));
+
+      // The Unraveling: a global desaturation overlay, drawn right here so it
+      // only touches the world painted so far (sky/phenomena/silhouettes/
+      // burrow) -- telegraph, obstacles, and every character draw afterward,
+      // fully saturated, exactly per the hard rule.
+      if (sim.coda && !narrative) this._drawDesaturationOverlay(ctx, stage, sim.coda);
+
+      if (sim.telegraph && !narrative) sim.telegraph.draw(ctx, sim.midio.groundY);
+      if (contactShadowsEnabled && sim.obstacles && !narrative) {
+        const groundYAt = groundField
+          ? (sx) => groundField.heightAt(pose.worldX + (sx - pose.midioX))
+          : () => sim.midio.groundY;
+        for (const o of sim.obstacles.groundedShadows(pose.worldX, pose.midioX, groundYAt)) {
+          const s = contactShadow(o.x, o.groundY, 0, o.width, light);
+          this._drawContactShadow(ctx, { ...s, alpha: s.alpha * o.presence });
+        }
+      }
+      if (sim.obstacles && !narrative) {
+        sim.obstacles.draw(ctx, pose.worldX, pose.midioX, sim.midio.groundY, {
+          nowMs: sim.timeMs, energyCurves: sim.energyCurves,
+          wind: sim.biomes ? sim.biomes.wind : { x: 0, y: 0 },
+          particleMul, reducedFlash: !!sim.reducedFlash,
+        });
+      }
+      if (sim.impactFX && !narrative) sim.impactFX.draw(ctx, pose.worldX, pose.midioX, !!sim.reducedFlash, stage.width);
+      if (sim.rippleFX) sim.rippleFX.draw(ctx, pose.worldX, pose.midioX, sim.reducedFlash, stage.width);
+      if (sim.battle && !narrative) this._drawBattleEnemies(ctx, sim);
+
+      // Rainbow brush: paint Midio's jump arcs, world-locked behind him.
+      // Purely cosmetic trail decoration -- sheds outright under sustained
+      // perf pressure (see PerfGovernor.brushEnabled) rather than just
+      // thinning, since up to 320 additive dabs redrawn every frame is real
+      // cost for zero gameplay content.
+      (this.brush ??= new RainbowBrush()).update(sim.timeMs, pose.airborne, pose.worldX, pose.midioY, particleMul);
+      if (!narrative && (!sim.perf || sim.perf.brushEnabled)) {
+        this.brush.draw(ctx, pose.worldX, pose.midioX, sim.timeMs, sim.apotheosis && sim.apotheosis.active ? 2 : 1, !!sim.reducedFlash, stage.width);
+      }
+
+      // Fever adds its own glow on top of the vibe's epic-ness -- a hot streak
+      // makes Midio himself burn brighter, not just the world around him.
+      const feverGlow = sim.fever ? 3.0 * sim.fever.level : 0;
+      // The old 2.5 floor melted him well past meltMesh's 0.02 no-op threshold
+      // even at epic=0, so he was always visibly liquid regardless of what the
+      // music was doing -- a quiet verse and an epic passage looked like the
+      // same character. Trading most of that floor for range (epic still
+      // reaches its old ~7.0 ceiling at 1) lets a genuinely quiet section
+      // bring him close to rest, so the swell into an epic passage is
+      // something that actually happens rather than something that was
+      // always half-happening.
+      const vibeMelt = sim.vibe ? 0.3 + 6.7 * sim.vibe.epic : 0;
+      const drawMidioBody = (c) => withNarrativeAlpha(c, presence.midio, d => this._drawMidio(d, pose, sim.performer, sim.timeMs / 1000, vibeMelt + feverGlow, sim.apotheosis, sim.reducedFlash, MIDIO_IDENTITY_HUE, sim.ensemble, companionLights, sim.focus ? sim.focus.mul('midio') : 1, sim.gaze,
+        sim.beatAnchor && sim.beatAnchor.periodMs > 0
+          ? sim.beatAnchor.phaseRad(sim.timeMs) / (Math.PI * 2)
+          : null));
+      const drawBroshiBody = (c) => withNarrativeAlpha(c, presence.broshi, d => sim.broshi.draw(d, pose, companionLights, sim.focus ? sim.focus.mul('burrow') : 1));
+      const drawMidasusBody = (c) => withNarrativeAlpha(c, presence.midasus, d => sim.midasus.draw(d, particleMul, worldLights));
+      const voyageMul = sim.focus ? sim.focus.mul('voyage') : 1;
+      // Range v2 wet reflections (Task 12): a performer over a pool draws its
+      // body once, into a capture layer that both its reflection (here, under
+      // the cast) and its composite (at its usual slot below) reuse.
+      const cast = this._captureCastForReflections(ctx, sim, pose, biomeManager, perf, { drawMidioBody, drawBroshiBody, drawMidasusBody, voyageMul });
+
+      // Contact shadows: grounds the trio to the terrain instead of letting
+      // them read as floating. Drawn just before each character so the
+      // shadow always sits directly underneath its owner in paint order.
+      if (contactShadowsEnabled && sim.broshi && sim.broshi.burrow.depth <= 0.02) {
+        withNarrativeAlpha(ctx, presence.broshi, c => this._drawContactShadow(c, contactShadow(sim.broshi.renderX, sim.broshi.groundY, sim.broshi.hopY, sim.broshi.shadowWidthPx, light)));
+      }
+      if (cast.broshi) this._capture.composite(ctx, cast.broshi);
+      else if (sim.broshi) drawBroshiBody(ctx);
+
+      if (sim.performer && !narrative) {
+        this._drawMidioAfterimages(ctx, sim.performer, pose.midioDrawX, MIDIO_IDENTITY_HUE);
+        this._drawGoldAfterimages(ctx, sim.performer, pose.midioDrawX, sim.timeMs);
+      }
+      const midioWidthPx = sim.midio.halfWidth * 2 * MIDIO_DRAW_SCALE * pose.scaleX;
+      const midioHeightAbove = sim.midio.groundY - pose.midioY;
+      if (contactShadowsEnabled) {
+        withNarrativeAlpha(ctx, presence.midio, c => this._drawContactShadow(c, contactShadow(pose.midioDrawX, sim.midio.groundY, midioHeightAbove, midioWidthPx, light)));
+      }
+      if (cast.midio) this._capture.composite(ctx, cast.midio);
+      else drawMidioBody(ctx);
+
+      // Combo milestones (streaks of 5/10/20) no longer draw their number
+      // above Midio. Under autoplay every song reaches all three in its first
+      // twenty or so jumps, so the "5", "10", "20" arrived back to back at the
+      // start of nearly every song and read as random digits in the sky. The
+      // milestone still earns the gold flash, the victory dance and the meteor
+      // volley.
+
+      // Everything from here down draws under the fixed ground transform
+      // biomeManager.draw() switched to before painting the ground -- see
+      // groundView's own comment above. Sized to groundView.stage (also
+      // fixed), not the zoomed `stage`, so full-bleed effects match the
+      // transform actually in effect.
+      if (!narrative) this._drawDropShockwave(ctx, groundView.stage, sim, pose);
+
+      if (contactShadowsEnabled && sim.midasus && sim.midasus.voyage.depth <= 0) {
+        const heightAbove = sim.midasus.yFloor - sim.midasus.p.y;
+        withNarrativeAlpha(ctx, presence.midasus, c => this._drawContactShadow(c, contactShadow(sim.midasus.p.x, sim.midasus.yFloor, heightAbove, sim.midasus.shadowWidthPx, light)));
+      }
+      if (cast.midasus) {
+        // Captured with the voyage fade already applied (see below).
+        this._capture.composite(ctx, cast.midasus);
+      } else if (sim.midasus) {
+        // Midasus.draw never sets ctx.globalAlpha to an absolute value
+        // internally (verified directly), so an outer multiply here is safe
+        // and cheaper than threading a new param through her whole draw path.
+        if (voyageMul < 1) { ctx.save(); ctx.globalAlpha *= voyageMul; }
+        drawMidasusBody(ctx);
+        if (voyageMul < 1) ctx.restore();
+      }
+      // Faint reflections in the Mirror lake: has to wait until here, after the
+      // trio's live screen positions/hues are known -- the water itself draws
+      // (and reflects the sky/terrain) long before any of them do.
+      if (biomeManager && biomeManager.drawCharacterReflections) {
+        biomeManager.drawCharacterReflections(ctx, groundView.stage, [
+          { x: pose.midioDrawX, hue: MIDIO_IDENTITY_HUE, active: presence.midio > 0, presence: presence.midio },
+          { x: sim.broshi ? sim.broshi.renderX : NaN, hue: sim.broshi ? sim.broshi.hue : 0, active: presence.broshi > 0 && !!sim.broshi && sim.broshi.burrow.depth <= 0.02, presence: presence.broshi },
+          { x: sim.midasus ? sim.midasus.p.x : NaN, hue: sim.midasus ? sim.midasus.hue : 0, active: presence.midasus > 0 && !!sim.midasus && sim.midasus.voyage.depth <= 0, presence: presence.midasus },
+        ]);
+      }
+    }
+    // In The Range, shared performers, personal lights, brush, shadows and
+    // reflections have no listening ownership. Water/sky/terrain still draw in biomes.
     if (biomeManager?.world?.kind === 'alpine' && biomeManager._pass?.('ground-response') !== false) {
       const lights = [];
       this._groundResponse.draw(ctx, { receivers: biomeManager._groundReceivers,

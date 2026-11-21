@@ -87,7 +87,9 @@ export class Simulation {
       counts: lanes,
     };
     this.rangeListening = !!rangeListening;
-    this.presentation = resolveLandscapePresentation(getWorld(this.worldId));
+    // This listening engine owns no cast, whatever the world: worlds with
+    // performers run PerformerSimulation instead (createSimulation.js).
+    this.presentation = Object.freeze({ ...resolveLandscapePresentation(getWorld(this.worldId)), performers: false });
     this.stageAnchor = { x: 220, groundY: 625 };
 
     // Deprecated inert pose alias; stageAnchor owns the world origin.
