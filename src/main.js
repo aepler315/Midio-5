@@ -173,11 +173,14 @@ const urlLoadCrumbEl = document.getElementById('urlLoadCrumb');
 const urlLoadOpenBtnEl = document.getElementById('urlLoadOpenBtn');
 const worldSelectEl = document.getElementById('worldSelect');
 const titleWorldEl = document.getElementById('titleWorld');
-// One-world mode: The Range is the game, so a song starts in it without a
-// picker. The other worlds are still registered, and `?worlds=all` brings
-// the picker and the title-screen world menu back (the smoke tools that
-// exercise them use it).
-const ALL_WORLDS = typeof location !== 'undefined' && new URLSearchParams(location.search).get('worlds') === 'all';
+// Every registered world is a choice: once a song is ready the picker opens
+// (or the title-screen World menu has already chosen). `?worlds=range` is
+// one-world mode instead -- every song starts straight in The Range with no
+// picker -- and so is a diagnostic or export request that already names a
+// Range view (`?rangeView=`). `?worlds=all` forces the picker either way.
+const WORLD_PARAMS = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const ALL_WORLDS = WORLD_PARAMS.get('worlds') === 'all'
+  || (WORLD_PARAMS.get('worlds') !== 'range' && !WORLD_PARAMS.has('rangeView'));
 const ONE_WORLD_ID = 'alpine';
 // How long a one-world start waits for the song's biomes to load before
 // starting on the bundled Tetons instead.

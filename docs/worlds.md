@@ -3,7 +3,7 @@
 **Status:** all eight worlds now have registered render paths. The sections
 below retain the original art direction; they are not a feature checklist.
 The chooser presents equal choices and tailors each selected painterly world
-to the song. Cathode is retired; old playback IDs resolve to The Range.
+to the song. A saved or linked ID for a removed world resolves to The Range.
 
 ### Musical behavior: The Range, After Hours, Fathom, Redline, Foundry, Far Side, Understory, Nave
 
@@ -91,7 +91,9 @@ selected world's configuration. Preview
 plays one passage at a time and cannot leak its audio or clock into
 playback. Reduced motion keeps the still and skips the animated clip.
 `node --test test/worldPreview.test.js test/worldChooser.test.js` pins the
-passage picker, copy, cache, and one-at-a-time session.
+passage picker, copy, cache, and one-at-a-time session. `tools/smoke-world-chooser.mjs`
+and `tools/chooser-keyboard-smoke.mjs` cover the live picker (`npm run test:chooser`,
+`npm run test:chooser-keyboard`).
 
 It also runs a **per-pass paint audit**: it wraps individual draw passes,
 renders one frame at a pinned full-quality perf rung, and records how many

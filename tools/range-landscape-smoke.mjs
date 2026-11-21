@@ -139,6 +139,8 @@ async function main() {
         // This suite measures the legacy ridge painters (the L2-L5 masks);
         // Range v2 is the default renderer, so pin legacy explicitly.
         entry.searchParams.set('rangeRenderer', 'legacy');
+        // The Range directly, no world picker (one-world mode).
+        entry.searchParams.set('worlds', 'range');
         entry.searchParams.set('exportW', String(job.width * job.dpr));
         entry.searchParams.set('exportH', String(job.height * job.dpr));
         await page.goto(entry.href);

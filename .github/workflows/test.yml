@@ -81,6 +81,34 @@ jobs:
           retention-days: 7
 
 
+  world-chooser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up the game
+        uses: ./.github/actions/setup
+        with:
+          browser: true
+      - name: Exercise pointer and keyboard world selection
+        run: |
+          mkdir -p .smoke
+          HOST=127.0.0.1 node tools/serve.js > .smoke/chooser-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          npm run test:chooser -- http://127.0.0.1:8080
+          npm run test:chooser-keyboard -- http://127.0.0.1:8080
+      - name: Upload chooser diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: world-chooser
+          path: .smoke/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
   plex-smoke:
     runs-on: ubuntu-latest
     # Range-scene playback steps take about 2 minutes each on SwiftShader
