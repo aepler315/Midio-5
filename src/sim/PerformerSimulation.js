@@ -48,6 +48,7 @@ import { getWorld, resolveWorldId } from '../world/Worlds.js';
 import { FractureEngine } from '../world/FractureEngine.js';
 import { WorldAssembly } from '../world/WorldAssembly.js';
 import { GroundField } from '../world/GroundField.js';
+import { PerfGovernor } from '../render/PerfGovernor.js';
 import { HighlightReel, highlightCandidatesFor } from '../render/HighlightReel.js';
 import { clamp01, hashSeed } from '../utils/math.js';
 import { resolveSongSeed } from '../utils/seed.js';
@@ -712,6 +713,8 @@ export class PerformerSimulation {
   }
 
   step(dtMs, nowMs) {
+    // main.js hands in the page's governor; tests and tools may not.
+    if (!this.perf) this.perf = new PerfGovernor();
     this.prev = this.curr;
     this.timeMs = nowMs;
     const dtSec = dtMs / 1000;
