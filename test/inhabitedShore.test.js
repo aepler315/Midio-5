@@ -66,12 +66,14 @@ test('a kick lifts Broshi briefly and lands him again', () => {
   assert.equal(kickHop01([], 1000), 0);
 });
 
-test('listening shows the shore residents but not the retired performer effects', () => {
-  // Midio, Broshi and Midasus live on the inhabited shore; the performer
-  // effects anchor to the retired standalone Midio, which is not drawn.
+test('the Range shows the shore residents; the other worlds have the performing trio', () => {
+  // In the Range, Midio, Broshi and Midasus live on the inhabited shore; the
+  // performer effects anchor to the standalone Midio, which is not drawn there.
   assert.equal(resolveLandscapePresentation('alpine').inhabitants, true);
   assert.equal(resolveLandscapePresentation('alpine').performers, false);
-  assert.equal(resolveLandscapePresentation('fathom').performers, false);
+  // Elsewhere the trio performs in front of the scenery (PerformerSimulation).
+  assert.equal(resolveLandscapePresentation('fathom').performers, true);
+  assert.equal(resolveLandscapePresentation('fathom').inhabitants, false);
   // Their owners were removed; enabling these dereferences null.
   assert.equal(resolveLandscapePresentation('alpine').decorativeActors, false);
   assert.equal(resolveLandscapePresentation('alpine').artificialNearProps, false);

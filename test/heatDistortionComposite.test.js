@@ -60,8 +60,10 @@ test('heat distortion actually blits the frame back through its warp grid', () =
 });
 
 for (const kind of ['city', 'foundry', 'strip']) {
-  test(`WP12 ${kind} landscape drop heat has no invisible performer origin, ambient fire remains`, () => {
-    const sim = { ...makeSim(), presentation: resolveLandscapePresentation({ kind }),
+  test(`WP12 ${kind} drop heat follows the cast: none without performers, ambient fire remains`, () => {
+    // A simulation without a cast (the listening engine reports performers
+    // off in every world) leaves drop heat no origin to radiate from.
+    const sim = { ...makeSim(), presentation: { ...resolveLandscapePresentation({ kind }), performers: false },
       biomes: { world: { kind }, currentFxAlpha: () => 0 } };
     const blits = [], ctx = makeCtx(blits), self = { _heatCanvas: makeHeatCanvas() };
     const canvas = { width: 1280, height: 720 };
@@ -70,6 +72,16 @@ for (const kind of ['city', 'foundry', 'strip']) {
     sim.fire = { active: true, intensity01: 1 };
     Renderer.prototype._drawHeatDistortion.call(self, ctx, canvas, sim, { midioDrawX: 300 }, canvas);
     assert.ok(blits.length > 10, 'physical ambient heat stays visible');
+  });
+
+  test(`${kind} drop heat radiates from the performing trio`, () => {
+    assert.equal(resolveLandscapePresentation({ kind }).performers, true);
+    const sim = { ...makeSim(), presentation: resolveLandscapePresentation({ kind }),
+      biomes: { world: { kind }, currentFxAlpha: () => 0 } };
+    const blits = [], ctx = makeCtx(blits), self = { _heatCanvas: makeHeatCanvas() };
+    const canvas = { width: 1280, height: 720 };
+    Renderer.prototype._drawHeatDistortion.call(self, ctx, canvas, sim, { midioDrawX: 300 }, canvas);
+    assert.ok(blits.length > 10, 'Midio performs here, so the drop warps around him');
   });
 }
 

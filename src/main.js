@@ -15,7 +15,7 @@ import {
   accumulateEncodedAudioBytes, audioAbortError, throwIfAborted, validateAudioFiles,
   validateDecodedAudioBuffer, validateDecodedByteLength,
 } from './audio/loadLimits.js';
-import { Simulation } from './sim/Simulation.js';
+import { createSimulation } from './sim/createSimulation.js';
 import { resolveRendererMode } from './render/WebGLRenderer.js';
 import { graphicsReport } from './render/GraphicsDiagnostics.js';
 import { hitTestComposerStrip } from './render/Renderer.js';
@@ -1825,7 +1825,7 @@ function startTimeline(timelineData, extra = {}) {
       timelineData.terrain._rangeTourOriginalBiomes ||= [...timelineData.terrain.biomes];
       timelineData.terrain.biomes = ['CONIFER'];
     }
-    sim = new Simulation(conductor, paramBus, {
+    sim = createSimulation(conductor, paramBus, {
       bpm: timelineData.bpm || 120,
       rangeListening,
       rangeNarrative: timelineData.rangeNarrative || null,

@@ -45,7 +45,8 @@ try {
         seedPreserved: fresh.sim.songSeed === initial.sim.songSeed,
         listenersStable: count(fresh.conductor) === listeners,
         dropCooldown: fresh.sim.hype._cooldownUntilMs,
-        actorsAbsent: !fresh.sim.broshi && !fresh.sim.midasus && !fresh.sim.ensemble && !fresh.sim.excursions && !fresh.sim.focus && !fresh.sim.apotheosis && !fresh.sim.noteChart,
+        // Redline's trio performs (PerformerSimulation): a seek rebuilds it with its cast.
+        castPresent: !!fresh.sim.midio?.halfWidth && !!fresh.sim.broshi && !!fresh.sim.midasus && !!fresh.sim.ensemble && !!fresh.sim.noteChart,
         ridgeStatePreserved: JSON.stringify(fresh.ridgeStateKey) === JSON.stringify(initial.ridgeStateKey),
         shutter: Number.isFinite(fresh.sim.biomes._shutterStartMs), cutFlash: fresh.sim.biomes._cutFlash,
         fire: fresh.sim.fire.active, quake: fresh.sim.quake.active, flood: fresh.sim.flood.active,
@@ -66,7 +67,7 @@ try {
   });
   console.log(JSON.stringify(results, null, 2));
   for (const r of results) {
-    for (const k of ['freshSimulation', 'seedPreserved', 'listenersStable', 'actorsAbsent', 'ridgeStatePreserved', 'snapshotsAgree', 'nextNoteIsFuture', 'hypeCanDrop']) assert.equal(r[k], true, k);
+    for (const k of ['freshSimulation', 'seedPreserved', 'listenersStable', 'castPresent', 'ridgeStatePreserved', 'snapshotsAgree', 'nextNoteIsFuture', 'hypeCanDrop']) assert.equal(r[k], true, k);
     for (const k of ['shutter', 'fire', 'quake', 'flood', 'pendingTsunami', 'futureDabs', 'futureAuthoredDrop', 'oldHistory']) assert.equal(r[k], false, k);
     assert.equal(r.cutFlash, 0);
     assert.ok(r.dropCooldown <= r.destination);
