@@ -288,7 +288,8 @@ tools/       Local server, fixture generators, browser smoke checks, legacy tool
 ```
 
 The root GitHub Pages workflow publishes `index.html`, `src/`,
-`soundfonts/`, and `CNAME`. It does not run the Node bridge.
+`soundfonts/`, and `CNAME` when the repository has one. It does not run the
+Node bridge.
 
 ## Testing
 

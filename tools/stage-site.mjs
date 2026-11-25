@@ -4,7 +4,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { writePlexPublicConfig } from './write-plex-public-config.mjs';
 
-const REQUIRED = ['index.html', 'CNAME', 'src/main.js', 'soundfonts'];
+const REQUIRED = ['index.html', 'src/main.js', 'soundfonts'];
+// Published when the repository has one (a custom Pages domain), never
+// required: main dropped its CNAME on 15 Oct, and a missing domain file must
+// not stop the site from staging.
+const OPTIONAL = ['CNAME'];
 
 function overlaps(a, b) {
   const rel = path.relative(a, b);
@@ -206,9 +210,11 @@ export async function stageSite(sourceDir, outputDir) {
 
   await fs.rm(output, { recursive: true, force: true });
   await fs.mkdir(output, { recursive: true });
+  const optional = [];
+  for (const name of OPTIONAL) if (await exists(path.join(source, name))) optional.push(name);
   await Promise.all([
     fs.copyFile(path.join(source, 'index.html'), path.join(output, 'index.html')),
-    fs.copyFile(path.join(source, 'CNAME'), path.join(output, 'CNAME')),
+    ...optional.map((name) => fs.copyFile(path.join(source, name), path.join(output, name))),
     fs.cp(path.join(source, 'src'), path.join(output, 'src'), { recursive: true }),
     fs.cp(path.join(source, 'soundfonts'), path.join(output, 'soundfonts'), { recursive: true }),
     fs.writeFile(path.join(output, '.nojekyll'), ''),
