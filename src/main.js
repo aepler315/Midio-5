@@ -34,6 +34,16 @@ import {
 // How long a title-screen world choice waits for the song's range to load
 // before starting anyway on the bundled Tetons.
 const RANGE_WAIT_MS = 1500;
+// How long starting a world waits for the song's world Songprint, whose
+// tonal centre and composition traits set its palette (PaletteSynth). The
+// print takes about 0.3-0.4 s per minute of audio in the browser (measured on
+// 4- to 15-minute songs), so the wait scales with the song: 4 s for a typical
+// four minutes, up to 12 s. Past it the world starts on the analysis's own
+// fields; an export waits for the print however long.
+function printWaitMs(durationMs) {
+  const minutes = Math.max(0, Number(durationMs) || 0) / 60000;
+  return Math.min(12000, Math.max(4000, 2000 + 500 * minutes));
+}
 import {
   openAudioUrl, UrlAudioError, fetchAudioAsFile, classifyUrl,
 } from './net/UrlAudioSource.js';
@@ -97,6 +107,8 @@ import {
   PreviewSession, loadPreviewRenderer,
 } from './ui/WorldPreview.js';
 import { fingerprintBufferOffThread } from './audio/FingerprintWorkerClient.js';
+import { songprintOffThread, attachSongprint } from './audio/SongprintWorkerClient.js';
+import { isWorldPrint } from './audio/songprint/worldPrint.js';
 import { readVisionConfig, persistVisionConfig } from './vision/config.js';
 import { packBundle, unpackBundle } from './audio/AnalysisBundle.js';
 import { analysisCacheKey, getBundle, putBundle } from './audio/AnalysisCache.js';
@@ -1416,6 +1428,17 @@ function startChooserPreviews() {
   stopWorldPreview();
   const pending = pendingWorldStart;
   if (!pending) return;
+  // The previews show the world Play will start, and Play takes its palette
+  // hue from the song's world Songprint: hold the stills (not the cards) for
+  // the print, with the same cap Play uses (printWaitMs).
+  if (pending.data?.songprintReady && !pending.printSettled && !isWorldPrint(pending.data.songprint)) {
+    Promise.race([pending.data.songprintReady, new Promise((r) => setTimeout(r, printWaitMs(pending.data.durationMs)))]).then(() => {
+      if (pendingWorldStart !== pending) return;
+      pending.printSettled = true;
+      startChooserPreviews();
+    });
+    return;
+  }
   const audio = previewAudioHandlers();
   previewSession = new PreviewSession({
     data: { ...pending.data, profile: pending.profile },
@@ -1440,6 +1463,23 @@ function playSelectedWorld(baseWorldId) {
   baseWorldId = resolveWorldId(baseWorldId);
   const baseWorld = listWorlds().find((world) => world.id === baseWorldId);
   if (!baseWorld) return;
+
+  // A synthesized palette takes its hue from the song's world Songprint; if
+  // that is still being measured, give it a moment (printWaitMs) rather
+  // than colour the world from a key estimate the print would overrule.
+  // Real-biome worlds (The Range) keep real colours and never wait.
+  const waiting = pendingWorldStart;
+  if (!baseWorld.realBiomes && waiting?.data?.songprintReady && !waiting.printSettled
+    && !isWorldPrint(waiting.data.songprint)) {
+    const exporting = !!(waiting.extra?.exportMode || readBulkExportFromUrl());
+    const timeout = exporting ? [] : [new Promise((r) => setTimeout(r, printWaitMs(waiting.data.durationMs)))];
+    Promise.race([waiting.data.songprintReady, ...timeout]).then(() => {
+      if (pendingWorldStart !== waiting) return;
+      waiting.printSettled = true;
+      playSelectedWorld(baseWorldId);
+    });
+    return;
+  }
 
   // Preview audio/timing must not leak into the performance.
   if (previewSession) previewSession.stopPreview();
@@ -2068,6 +2108,9 @@ function startTimeline(timelineData, extra = {}) {
     muteTimelineSynth,
     get sourceTrack() { return lastTimelineData?.sourceTrack || null; },
     get trackIdentity() { return lastTimelineData?.lyricIdentity || null; },
+    // The song's data as it is playing (opening or whole analysis), for tools
+    // that measure what a world was built from.
+    get songData() { return lastTimelineData; },
     get audioBuffer() { return lastAudioBuffer; },
     songSeed: sim.songSeed,
     worldId: sim.worldId,
@@ -2564,6 +2607,11 @@ async function loadAudioFiles(files, { selection = null, sourceMetadata = null, 
     });
     // Settled either way; a cancelled analysis is not an error.
     analysis.catch(() => {});
+    // The song's Songprint, measured over the whole decoded recording in a
+    // worker while the analysis runs: its continuous tonal centre sets the
+    // world palette's base hue (SongDNA.keyHueDeg), so another recording of
+    // the song lands on the same hue. About 0.2 s per minute of audio.
+    const songprintReady = songprintOffThread(audioBuffer, { signal });
     // Fingerprint the song and look it up in the analysis cache. A hit is the
     // whole-song analysis, ready-made.
     const lookUp = async () => {
@@ -2632,6 +2680,7 @@ async function loadAudioFiles(files, { selection = null, sourceMetadata = null, 
     data.lyricSections = null;
     data.syncedLyrics = null;
     data.audioOverview = buildAudioOverview(audioBuffer);
+    attachSongprint(data, songprintReady);
     const opened = data;
     preparedData = data;
     const wholeSong = fullAnalysis

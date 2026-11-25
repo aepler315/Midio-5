@@ -14,6 +14,14 @@ import {
 
 const N_CANDIDATES = 400;
 
+// No hash and no song-specific random number (the Songprint rule): every song
+// draws the SAME candidate jitter set from this fixed seed, and its own
+// continuous DNA places those candidates. A near-identical recording lands
+// on a near-identical palette instead of an unrelated one. Before, the set
+// was seeded by a hash of the DNA -- including the duration in milliseconds
+// -- so a live take or a re-encode got a different palette outright.
+const CANDIDATE_SEED = 0x9e3779b9;
+
 // Midio renders at HSL lightness ~65-78% (src/sim/Midasus.js:469,480,507)
 // across a hue that cycles with every note's pitch class — full hue
 // coverage, so hue-only separation can't work. What holds for every hue is
@@ -26,6 +34,51 @@ const SILHOUETTE_SKY_MIN_DELTA = 0.11;
 function hueFromTonic(tonicPc) {
   const idx = FIFTHS_ORDER.indexOf(((tonicPc % 12) + 12) % 12);
   return (idx >= 0 ? idx : 0) * 30;
+}
+
+// Standardised trait -> 0..1, smooth and monotone; the library spans most of it.
+const unit = (z) => 0.5 + 0.5 * Math.tanh((Number.isFinite(z) ? z : 0) / 1.2);
+
+/**
+ * The DNA the palette is synthesized from. With a world print, the fields
+ * that set the palette's spread, chroma and lightness come from Songprint's
+ * composition traits instead of the opening analysis, because those traits
+ * belong to the song, not the recording (93-96% of their library variance
+ * lies between songs), while the analysis fields barely tell two recordings
+ * of one song from two songs:
+ *
+ *   harmonicComplexity (hue rotation)   <- motion, harmonic movement
+ *   energyMean         (chroma)         <- focus, how firmly it sits on its centre
+ *   tempoHeat          (lightness)      <- even, the outline's three-fold balance
+ *   keyConfidence      (mode -> chroma) <- 0: a whole song's key confidence sits
+ *                                          at its 0.15 fallback almost everywhere,
+ *                                          and mode tells songs apart barely
+ *                                          better than chance.
+ *
+ * Only the palette sees this: particles, shape grammar and terrain keep the
+ * DNA's own fields, which mean what they say. Idempotent, so a section's
+ * own shift (synthesizeSectionPalettes) survives synthesizePalette.
+ */
+export function paletteDnaFor(dna) {
+  const t = dna?.paletteTraits;
+  if (!t || dna.paletteDna) return dna;
+  return {
+    ...dna,
+    harmonicComplexity: unit(t.motion),
+    energyMean: unit(t.focus),
+    tempoHeat: unit(t.even),
+    keyConfidence: 0,
+    paletteDna: true,
+  };
+}
+
+/** The palette's base hue: the song's continuous tonal centre on the circle
+ *  of fifths when Songprint measured one (SongDNA.keyHueDeg), else the
+ *  detected tonic. Keys a fifth apart sit 30 degrees apart either way; the
+ *  continuous one does not jump 30 degrees or more when a key estimate flips
+ *  between two recordings. */
+export function baseHueFor(dna) {
+  return Number.isFinite(dna.keyHueDeg) ? ((dna.keyHueDeg % 360) + 360) % 360 : hueFromTonic(dna.tonicPc);
 }
 
 function roleLch(role, anchor) {
@@ -59,7 +112,7 @@ const ROLES = {
 };
 
 function synthesizeCandidate(dna, grammar, temp, rand) {
-  const baseHue = hueFromTonic(dna.tonicPc);
+  const baseHue = baseHueFor(dna);
   const majorSignal = dna.isMajor ? dna.keyConfidence : -dna.keyConfidence;
   const anchor = {
     baseHue,
@@ -193,67 +246,13 @@ function softScore(dna, anchor, lch) {
   return 0.55 * vibeAlignment + 0.45 * internalHarmony;
 }
 
-/** Read the recent-palette-hue history once (not per candidate -- see the
- *  call site in synthesizePalette, which used to hit localStorage.getItem +
- *  JSON.parse 400 times per palette, once per candidate, for a value that
- *  never changes within a single synthesizePalette call). Best-effort: any
- *  storage/parse failure just means no novelty signal this run. */
-function readDnaHistory() {
-  if (typeof localStorage === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem('midio.worldDnaHistory');
-    const history = raw ? JSON.parse(raw) : [];
-    return Array.isArray(history) ? history : [];
-  } catch {
-    return [];
-  }
-}
-
-/** How close `hue` sits to the nearest recently-used hue in `history`, 0
- *  (far from anything recent) to 0.15 (sitting right on top of one) --
- *  "penalty" names what a HIGH return means (this candidate repeats recent
- *  history), so callers must SUBTRACT it from a score, not add it.
- *
- *  `hue` must vary per candidate for this to do anything: it used to be
- *  keyed on anchor.baseHue, which is derived from dna.tonicPc alone and is
- *  therefore IDENTICAL across all N_CANDIDATES candidates for one song --
- *  a constant added the same amount to every candidate's score can never
- *  change which one wins. Each role's post-jitter hue (e.g. skyMid.H) does
- *  vary candidate-to-candidate (rotationDeg and hueJitter are both
- *  re-rolled per candidate) while still tracking the song's own tonic
- *  closely enough to compare meaningfully against past songs' stored
- *  baseHue -- both are "roughly what hue is this world," just measured at
- *  the anchor vs. at one jittered role. */
-function noveltyPenalty(history, hue) {
-  if (!history.length) return 0;
-  let minDist = Infinity;
-  for (const h of history) {
-    const d = Math.abs((h.baseHue ?? 0) - hue);
-    const wrapped = Math.min(d, 360 - d);
-    minDist = Math.min(minDist, wrapped);
-  }
-  return clamp01(1 - minDist / 40) * 0.15; // small nudge, never overrides song identity
-}
-
-function rememberDna(seedKey) {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    const raw = localStorage.getItem('midio.worldDnaHistory');
-    const history = raw ? JSON.parse(raw) : [];
-    const next = [seedKey, ...(Array.isArray(history) ? history : [])].slice(0, 24);
-    localStorage.setItem('midio.worldDnaHistory', JSON.stringify(next));
-  } catch {
-    // best-effort only
-  }
-}
-
 /** Generate N candidates, reject/penalize hard-constraint violations, score
  *  the rest, return the best — plus a proof object showing why it won. */
-export function synthesizePalette(dna, temperatureOverride = null) {
+export function synthesizePalette(songDna, temperatureOverride = null) {
+  const dna = paletteDnaFor(songDna);
   const grammar = buildShapeGrammar(dna);
   const temp = temperatureOverride ?? computeTemperature(dna);
-  const rand = mulberry32((dna.seed ^ 0x9e3779b9) >>> 0);
-  const dnaHistory = readDnaHistory(); // once per palette, not once per candidate
+  const rand = mulberry32(CANDIDATE_SEED);
 
   let best = null, bestScore = -Infinity, bestValid = false;
   for (let i = 0; i < N_CANDIDATES; i++) {
@@ -261,19 +260,12 @@ export function synthesizePalette(dna, temperatureOverride = null) {
     const violation = hardConstraintViolation(c.hex, c.lch);
     const valid = violation === 0;
     const soft = softScore(dna, c.anchor, c.lch);
-    // c.lch.skyMid.H, not c.anchor.baseHue: baseHue is fixed by dna.tonicPc
-    // alone and is identical for every candidate this song generates, so a
-    // penalty keyed on it can never affect which candidate wins. skyMid.H
-    // varies per candidate (rotationDeg/hueJitter are re-rolled each time)
-    // while still tracking the song's own tonic closely enough to compare
-    // against history meaningfully.
-    const novelty = valid ? noveltyPenalty(dnaHistory, c.lch.skyMid.H) : 0;
-    const score = soft - novelty - 1000 * violation;
+    // No play-history novelty term: it made a replay of the same song pick a
+    // different palette from the first play (its own hue was then history).
+    const score = soft - 1000 * violation;
     const better = best === null || (valid && !bestValid) || (valid === bestValid && score > bestScore);
     if (better) { best = c; bestScore = score; bestValid = valid; }
   }
-
-  rememberDna({ baseHue: best.anchor.baseHue });
 
   const fx = pickFx(temp);
   const particleKind = pickParticleKind(grammar, temp);
@@ -344,10 +336,12 @@ export function synthesizePalette(dna, temperatureOverride = null) {
 }
 
 /** One palette entry per distinct section label, sharing the base hue
- *  family but shifted in lightness/chroma/temperature — deterministic per
- *  (song seed, label) so the same section always reads the same way on
- *  replay. Falls back to a single entry when there's no section data. */
-export function synthesizeSectionPalettes(dna, name) {
+ *  family but shifted in lightness/chroma/temperature. The shift belongs to
+ *  the label (its name and order), never to a hash of the song, so the same
+ *  section reads the same way on replay and in another recording. Falls back
+ *  to three movements when there's no section data. */
+export function synthesizeSectionPalettes(songDna, name) {
+  const dna = paletteDnaFor(songDna);
   // `name` is the world kind (alpine, city, …). It is only a palette-id
   // prefix and physical admission key; WorldAdaptation then tints toward its
   // stock materials so After Hours does not inherit a mountain sky.
@@ -363,7 +357,7 @@ export function synthesizeSectionPalettes(dna, name) {
   const temperature = {};
 
   labels.forEach((label, i) => {
-    const rand = mulberry32(dna.seed ^ (0x1000193 * (i + 1)) ^ hashOfLabel(label));
+    const rand = mulberry32((0x1000193 * (i + 1)) ^ hashOfLabel(label));
     const sectionTemp = clamp01(baseTemp + (rand() - 0.5) * 0.30);
     const sectionDna = { ...dna, tempoHeat: clamp01(dna.tempoHeat + (rand() - 0.5) * 0.2) };
     const { profile } = synthesizePalette(sectionDna, sectionTemp);
