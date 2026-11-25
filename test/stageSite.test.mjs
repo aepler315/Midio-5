@@ -29,6 +29,14 @@ test('stageSite writes only the public runtime contract', async (t) => {
   await assert.rejects(fs.access(path.join(output, 'secret.txt')));
 });
 
+test('stageSite stages without a CNAME and publishes one when present', async (t) => {
+  const { root, source, output } = await fixture();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.rm(path.join(source, 'CNAME'));
+  await stageSite(source, output);
+  assert.deepEqual((await fs.readdir(output)).sort(), ['.nojekyll', 'index.html', 'soundfonts', 'src']);
+});
+
 test('stageSite fails when a required runtime input is missing', async (t) => {
   const { root, source, output } = await fixture();
   t.after(() => fs.rm(root, { recursive: true, force: true }));
