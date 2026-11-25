@@ -57,7 +57,7 @@ the `audio-smoke` job.
 GitHub Pages deploy stages one artifact with `stage:site`, runs bootstrap and
 audio playback against that exact directory, uploads it, and deploys only
 after the reusable validation workflow succeeds. It publishes `index.html`,
-`src/`, `soundfonts/`, `CNAME`, and `.nojekyll`; it does not publish tools,
+`src/`, `soundfonts/`, `.nojekyll`, and `CNAME` when there is one; it does not publish tools,
 tests, raw terrain inputs, or the Soulseek bridge.
 
 ## Thresholds that are measured today
