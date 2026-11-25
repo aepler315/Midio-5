@@ -118,6 +118,12 @@ function bucketByBar(timeline, barGrid, durationMs) {
 // hue its tonic gave it before, and the hue stays continuous.
 export const PRINT_KEY_HUE_OFFSET_DEG = -60;
 
+/** A world print's composition traits for the palette, or null. */
+export function paletteTraitsFromPrint(print) {
+  if (!isWorldPrint(print)) return null;
+  return { focus: print.focus, even: print.even, odd: print.odd, motion: print.motion };
+}
+
 /** The palette hue (degrees) of a world print's tonal centre, or null. */
 export function keyHueFromPrint(print) {
   if (!isWorldPrint(print)) return null;
@@ -265,6 +271,9 @@ export function buildSongDNA(data = {}) {
     // tonal centre from its Songprint, or null to fall back to the detected
     // tonic. No hash of any of this is taken -- see PaletteSynth.CANDIDATE_SEED.
     keyHueDeg: keyHueFromPrint(data.songprint),
+    // The composition traits the palette reads (PaletteSynth.paletteDnaFor),
+    // or null when there is no print. Not used for anything else here.
+    paletteTraits: paletteTraitsFromPrint(data.songprint),
   };
 
   return dna;

@@ -2104,6 +2104,9 @@ function startTimeline(timelineData, extra = {}) {
     muteTimelineSynth,
     get sourceTrack() { return lastTimelineData?.sourceTrack || null; },
     get trackIdentity() { return lastTimelineData?.lyricIdentity || null; },
+    // The song's data as it is playing (opening or whole analysis), for tools
+    // that measure what a world was built from.
+    get songData() { return lastTimelineData; },
     get audioBuffer() { return lastAudioBuffer; },
     songSeed: sim.songSeed,
     worldId: sim.worldId,

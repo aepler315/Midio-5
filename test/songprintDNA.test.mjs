@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { worldPrint, worldPrintFromDescriptor, isWorldPrint, snapshotWorldPrint, WORLD_PRINT_VERSION } from '../src/audio/songprint/worldPrint.js';
 import { buildSongDNA, keyHueFromPrint } from '../src/world/dna/SongDNA.js';
-import { synthesizePalette, baseHueFor } from '../src/world/dna/PaletteSynth.js';
+import { synthesizePalette, synthesizeSectionPalettes, baseHueFor, paletteDnaFor } from '../src/world/dna/PaletteSynth.js';
 import { hexToOklab, oklabDelta } from '../src/world/dna/OklchColor.js';
 import { CHARTS, TAKES, synthSong } from './helpers/songprintSynth.js';
 
@@ -23,7 +23,7 @@ function rnd(seed) {
   return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
 }
 
-test('a world print is two Float32-exact numbers that survive the analysis cache exactly', () => {
+test('a world print is Float32-exact and survives the analysis cache exactly', () => {
   const print = printOf('lantern');
   assert.ok(isWorldPrint(print));
   assert.equal(print.version, WORLD_PRINT_VERSION);
@@ -70,4 +70,35 @@ test('a small change to the song moves the palette a little; another song moves 
   const median = (xs) => [...xs].sort((x, y) => x - y)[xs.length >> 1];
   assert.ok(median(nudged) < .02, `nudged median ${median(nudged)}`);
   assert.ok(median(nudged) < median(other) / 5, `nudged ${median(nudged)} vs another song ${median(other)}`);
+});
+
+test('the composition traits belong to the song: a transposed, re-toned live take keeps them', () => {
+  const traits = (p) => [p.focus, p.even, p.odd, p.motion];
+  const studio = traits(printOf('lantern')), live = traits(printOf('lantern', TAKES.live));
+  const other = traits(printOf('ember'));
+  const gap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+  assert.ok(gap(studio, live) < gap(studio, other) / 3,
+    `same song ${gap(studio, live).toFixed(3)} vs another song ${gap(studio, other).toFixed(3)}`);
+});
+
+test('only the palette reads the traits; the DNA keeps its own fields', () => {
+  const songprint = printOf('harbour');
+  const dna = buildSongDNA({ durationMs: 120000, bpm: 132, songprint });
+  assert.deepEqual(dna.paletteTraits, { focus: songprint.focus, even: songprint.even, odd: songprint.odd, motion: songprint.motion });
+  const pal = paletteDnaFor(dna);
+  assert.notEqual(pal, dna);
+  assert.equal(pal.keyConfidence, 0);
+  assert.ok(pal.harmonicComplexity > 0 && pal.harmonicComplexity < 1);
+  assert.notEqual(dna.keyConfidence, 0, 'the song DNA itself is untouched');
+  assert.equal(paletteDnaFor(pal), pal, 'idempotent');
+  const plain = buildSongDNA({ durationMs: 120000, bpm: 132 });
+  assert.equal(paletteDnaFor(plain), plain, 'no print, no substitution');
+});
+
+test("a section's own shift survives the trait substitution", () => {
+  const dna = buildSongDNA({ durationMs: 200000, bpm: 96, songprint: printOf('lantern'), structure: { labels: ['A', 'B', 'A', 'C'] } });
+  const { palettes } = synthesizeSectionPalettes(dna, 'strip');
+  assert.equal(palettes.length, 3);
+  const skies = new Set(palettes.map((p) => p.sky.join()));
+  assert.equal(skies.size, 3, 'each section label keeps its own palette');
 });

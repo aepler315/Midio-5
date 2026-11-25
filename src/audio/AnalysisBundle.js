@@ -240,7 +240,7 @@ export function packBundle(data, { fingerprint, name = '', identity = null } = {
     // tailored and its ranges matched from, its custom biome -- as first
     // made, from the song's opening when it started on one
     // (OpeningAnalysis.js), so every later play looks the same.
-    // Optional. The song's world Songprint: two Float32-exact numbers.
+    // Optional. The song's world Songprint: six Float32-exact numbers.
     songprint: snapshotWorldPrint(data.songprint),
     songIdentity: (() => {
       const id = data.songIdentity;

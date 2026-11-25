@@ -36,6 +36,42 @@ function hueFromTonic(tonicPc) {
   return (idx >= 0 ? idx : 0) * 30;
 }
 
+// Standardised trait -> 0..1, smooth and monotone; the library spans most of it.
+const unit = (z) => 0.5 + 0.5 * Math.tanh((Number.isFinite(z) ? z : 0) / 1.2);
+
+/**
+ * The DNA the palette is synthesized from. With a world print, the fields
+ * that set the palette's spread, chroma and lightness come from Songprint's
+ * composition traits instead of the opening analysis, because those traits
+ * belong to the song, not the recording (93-96% of their library variance
+ * lies between songs), while the analysis fields barely tell two recordings
+ * of one song from two songs:
+ *
+ *   harmonicComplexity (hue rotation)   <- motion, harmonic movement
+ *   energyMean         (chroma)         <- focus, how firmly it sits on its centre
+ *   tempoHeat          (lightness)      <- even, the outline's three-fold balance
+ *   keyConfidence      (mode -> chroma) <- 0: a whole song's key confidence sits
+ *                                          at its 0.15 fallback almost everywhere,
+ *                                          and mode tells songs apart barely
+ *                                          better than chance.
+ *
+ * Only the palette sees this: particles, shape grammar and terrain keep the
+ * DNA's own fields, which mean what they say. Idempotent, so a section's
+ * own shift (synthesizeSectionPalettes) survives synthesizePalette.
+ */
+export function paletteDnaFor(dna) {
+  const t = dna?.paletteTraits;
+  if (!t || dna.paletteDna) return dna;
+  return {
+    ...dna,
+    harmonicComplexity: unit(t.motion),
+    energyMean: unit(t.focus),
+    tempoHeat: unit(t.even),
+    keyConfidence: 0,
+    paletteDna: true,
+  };
+}
+
 /** The palette's base hue: the song's continuous tonal centre on the circle
  *  of fifths when Songprint measured one (SongDNA.keyHueDeg), else the
  *  detected tonic. Keys a fifth apart sit 30 degrees apart either way; the
@@ -212,7 +248,8 @@ function softScore(dna, anchor, lch) {
 
 /** Generate N candidates, reject/penalize hard-constraint violations, score
  *  the rest, return the best — plus a proof object showing why it won. */
-export function synthesizePalette(dna, temperatureOverride = null) {
+export function synthesizePalette(songDna, temperatureOverride = null) {
+  const dna = paletteDnaFor(songDna);
   const grammar = buildShapeGrammar(dna);
   const temp = temperatureOverride ?? computeTemperature(dna);
   const rand = mulberry32(CANDIDATE_SEED);
@@ -303,7 +340,8 @@ export function synthesizePalette(dna, temperatureOverride = null) {
  *  the label (its name and order), never to a hash of the song, so the same
  *  section reads the same way on replay and in another recording. Falls back
  *  to three movements when there's no section data. */
-export function synthesizeSectionPalettes(dna, name) {
+export function synthesizeSectionPalettes(songDna, name) {
+  const dna = paletteDnaFor(songDna);
   // `name` is the world kind (alpine, city, …). It is only a palette-id
   // prefix and physical admission key; WorldAdaptation then tints toward its
   // stock materials so After Hours does not inherit a mountain sky.
