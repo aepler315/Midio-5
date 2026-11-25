@@ -13,7 +13,7 @@ Revision tagged against the 20432ab audit unless a later row says otherwise.
 | --- | --- | --- |
 | Root unit tests | Node 24 on `ubuntu-latest` | `.github/workflows/test.yml` job `test` (`npm test`) |
 | Root lint + high-severity audit | Node 24 on `ubuntu-latest` | same job (`npm run lint`, `npm audit --audit-level=high`) |
-| Browser smoke | Playwright Chromium on `ubuntu-latest` | job `audio-smoke` |
+| Browser smoke | Playwright Chromium on `ubuntu-latest` | jobs `audio-smoke` and `world-chooser` |
 | Local audio-only app | Chromium-family browsers | README + `npm start` on loopback |
 
 Since 2026-10-14 the repository is private, and GitHub-hosted runners for
@@ -52,11 +52,12 @@ the `audio-smoke` job.
 | `pixel-presentation` | `npm run test:retro` (24-minute harness bound; 30-minute job) | real DPR raster grid/boundaries, completed-capture palette membership, meaningful/changing Range content, scene bars, explicit export rejection | Chromium default v2 versus explicit legacy, eight representative export profiles/sizes, persisted settings, context recovery where available | Device performance, non-Chromium engines, every profile combination; failed driver runs remain failed evidence |
 | `plex-smoke` | `npm run test:plex` against its synthetic PMS, dedicated adapter, and generated staged artifact | zero failed catalog, ownership, cancellation, PCM, playback, or export assertions; no uncaught browser errors | Anonymous Chromium catalog, paging, actual loader races/cancellation, no token-bearing browser calls, blocked-storage recovery, offline playback, source/cache identity | Live PMS, external HTTPS ingress, real library format compatibility, non-Chromium or head-unit hardware; see [deployment guide](./plex-integration.md) |
 | `audio-smoke` | Playback/lighting/shading/seek/world/export/car/URL-loader smokes against source, then `stage:site` + `test:bootstrap` against that artifact | each script exits 0; staged Browse opens a real chooser; artifacts under `.smoke/` | Chromium can boot the actual public file set, upload a short synthetic fixture, pick a world, draw, seek, and start an export | Watchability, identity, other engines, songs longer than the fixture |
+| `world-chooser` | `npm run test:chooser`, `test:chooser-keyboard` | exit 0 | Pointer and keyboard world selection in Chromium | Visual distinctness of the eight worlds |
 
 GitHub Pages deploy stages one artifact with `stage:site`, runs bootstrap and
 audio playback against that exact directory, uploads it, and deploys only
 after the reusable validation workflow succeeds. It publishes `index.html`,
-`src/`, `soundfonts/`, `CNAME`, and `.nojekyll`; it does not publish tools,
+`src/`, `soundfonts/`, `.nojekyll`, and `CNAME` when there is one; it does not publish tools,
 tests, raw terrain inputs, or the Soulseek bridge.
 
 ## Thresholds that are measured today

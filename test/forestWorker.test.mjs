@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import vm from 'node:vm';
 
 test('tour worker transfers all three forest lanes exactly once and count includes detail', async () => {
-  const source = await fs.readFile(new URL('../src/world/alpine/terrainWindowWorker.js', import.meta.url), 'utf8');
+  const source = await fs.readFile(new URL('../src/world/alpine/terrainWindowThread.js', import.meta.url), 'utf8');
   const placed = { meshDetail: new Float32Array(8), mesh: new Float32Array(16), billboard: new Float32Array(24), stride: 8, count: 6 };
   const built = { bands: { near: { positions: new Float32Array(9), indices: new Uint16Array(3), fringe: new Float32Array(9) } } };
   let result;

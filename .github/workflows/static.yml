@@ -1,5 +1,5 @@
 # Deploy the static game to GitHub Pages. Only what the page actually
-# needs (index.html, src/, soundfonts/) plus CNAME/.nojekyll get staged
+# needs (index.html, src/, soundfonts/) plus .nojekyll (and CNAME, if any) get staged
 # and uploaded -- not the whole repo. Previously `path: '.'` published the
 # entire checkout, including test/ (a third of the tracked payload),
 # tools/ (readable Node source for the local dev bridge), docs/,

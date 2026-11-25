@@ -1,15 +1,16 @@
 # Super Maudio World
 
-Drop a song and watch The Range carry the music. Super Maudio World is a
-browser music visualizer with moving landscapes and musical effects. Your
+Drop a song, pick a world, watch it play itself. Super Maudio World is a
+browser music visualizer with eight worlds, moving scenery and musical effects. Your
 original recording supplies the sound; its analysed rhythm, pitch, energy,
 and structure drive the scenery. **Play a sample** starts the authored song
 *Proof*, performed live by the built-in synth.
 
-The default experience is **The Range**, with no world chooser. Add
-`?worlds=all` to explore the eight registered landscape styles
-and their shared quiet/peak previews. The current landscapes have no
-performer cast.
+Once a song is ready, a chooser offers all eight worlds as equal cards,
+each previewing the same quiet and peak passage. The title screen's
+**World** menu can choose ahead of time instead. Add `?worlds=range` for
+one-world mode, where every song starts straight in **The Range** with no
+chooser. The current worlds have no performer cast.
 
 The root app uses plain JavaScript modules and Web Audio, with Canvas 2D
 composition and **Range v2** WebGL2 scenery. If that scenery cannot load or
@@ -40,9 +41,10 @@ LAN access, or set `PORT` to change the port.
    your browser can decode.
 2. Wait while the recording is pulled apart: frequency bands, onsets,
    tempo, pitch, and section structure become one song profile.
-3. The song starts in **The Range**. With `?worlds=all`, you can choose a
-   world before loading, or preview the same quiet and peak passages in
-   the chooser. **Choose for me** is optional.
+3. Choose a world. Every card is equal: preview the **same** quiet stretch
+   and the **same** peak in each world, then **Play**. **Choose for me** is
+   optional, and so is choosing ahead of time from the title screen's
+   **World** menu. `?worlds=range` skips the chooser and starts in The Range.
 4. Watch the landscape. There is no movement control or failure condition.
    Optional taps help calibrate the groove.
 
@@ -192,7 +194,7 @@ color. With uploaded stems, filenames and each stem's activity help assign
 these musical roles. Legacy performer modules remain in the repository;
 the current presentation disables performers and decorative actors.
 
-The world registry contains eight landscape styles. Cathode has been retired; old playback IDs resolve to The Range.
+The world registry contains eight worlds. A saved or linked ID for a world that no longer exists resolves to The Range.
 
 - **The Range** — mountains that breathe with the mix. The Display preference **Range: Tetons only** (or `?rangeTour=tetons`) enables a song-timed flight through real Teton terrain. Use `?rangeTour=off` to override the saved preference. The tour remains a candidate; [validation and review evidence](docs/teton-tour-validation.md) record its limits.
 - **After Hours** — a city that glows with the groove.
@@ -203,7 +205,7 @@ The world registry contains eight landscape styles. Cathode has been retired; ol
 - **Understory** — a forest. Nothing is built. Everything grows.
 - **The Nave** — a cathedral whose glass rebuilds with returning sections.
 
-With `?worlds=all`, the chooser shows one equal card per world, in authored
+The chooser shows one equal card per world, in authored
 order. A **Preview** plays the same quiet or peak passage through that
 world's treatment of the song. **Play** adapts palette, terrain, and
 musical response for the selected world — alpine never grows a city, and
@@ -269,7 +271,7 @@ checkout is behind), or to use another port:
 ## Repository layout
 
 ```text
-index.html   Recording/sample entry, opt-in world chooser, playback controls
+index.html   Recording/sample entry, world chooser, playback controls
 src/
   main.js    Loading, chooser, playback lifecycle, and app coordination
   core/      NoteEvent timeline, Conductor, ParamBus, MIDI utilities
@@ -286,7 +288,8 @@ tools/       Local server, fixture generators, browser smoke checks, legacy tool
 ```
 
 The root GitHub Pages workflow publishes `index.html`, `src/`,
-`soundfonts/`, and `CNAME`. It does not run the Node bridge.
+`soundfonts/`, and `CNAME` when the repository has one. It does not run the
+Node bridge.
 
 ## Testing
 
@@ -340,9 +343,8 @@ The check generates a deterministic 24-second PCM WAV and opens a fresh
 browser context. It turns off optional lyric lookup, selects 720p, and
 uploads through **Browse files**, preserving the browser gesture needed to
 unlock audio. It exercises the real decoder, OfflineAudioContext filtering,
-analysis, the opt-in world chooser (eight equal cards), and playback after
-a world is picked. The smoke tool enables `?worlds=all`; ordinary entry
-starts in The Range directly.
+analysis, the world chooser (eight equal cards), and playback after a world
+is picked.
 
 Assertions require a populated timeline, an active recording with the
 timeline synth muted, advancing audio and simulation clocks, a populated
