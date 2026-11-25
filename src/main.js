@@ -35,11 +35,15 @@ import {
 // before starting anyway on the bundled Tetons.
 const RANGE_WAIT_MS = 1500;
 // How long starting a world waits for the song's world Songprint, whose
-// continuous tonal centre sets its palette hue (SongDNA.keyHueDeg). Measured
-// at about 0.27 s per minute of audio, so a long song can still be in the
-// worker when its opening analysis is ready. Past this the world starts on
-// the detected tonic's hue; an export waits for the print however long.
-const PRINT_WAIT_MS = 4000;
+// tonal centre and composition traits set its palette (PaletteSynth). The
+// print takes about 0.3-0.4 s per minute of audio in the browser (measured on
+// 4- to 15-minute songs), so the wait scales with the song: 4 s for a typical
+// four minutes, up to 12 s. Past it the world starts on the analysis's own
+// fields; an export waits for the print however long.
+function printWaitMs(durationMs) {
+  const minutes = Math.max(0, Number(durationMs) || 0) / 60000;
+  return Math.min(12000, Math.max(4000, 2000 + 500 * minutes));
+}
 import {
   openAudioUrl, UrlAudioError, fetchAudioAsFile, classifyUrl,
 } from './net/UrlAudioSource.js';
@@ -1426,9 +1430,9 @@ function startChooserPreviews() {
   if (!pending) return;
   // The previews show the world Play will start, and Play takes its palette
   // hue from the song's world Songprint: hold the stills (not the cards) for
-  // the print, with the same cap Play uses (PRINT_WAIT_MS).
+  // the print, with the same cap Play uses (printWaitMs).
   if (pending.data?.songprintReady && !pending.printSettled && !isWorldPrint(pending.data.songprint)) {
-    Promise.race([pending.data.songprintReady, new Promise((r) => setTimeout(r, PRINT_WAIT_MS))]).then(() => {
+    Promise.race([pending.data.songprintReady, new Promise((r) => setTimeout(r, printWaitMs(pending.data.durationMs)))]).then(() => {
       if (pendingWorldStart !== pending) return;
       pending.printSettled = true;
       startChooserPreviews();
@@ -1461,14 +1465,14 @@ function playSelectedWorld(baseWorldId) {
   if (!baseWorld) return;
 
   // A synthesized palette takes its hue from the song's world Songprint; if
-  // that is still being measured, give it a moment (PRINT_WAIT_MS) rather
+  // that is still being measured, give it a moment (printWaitMs) rather
   // than colour the world from a key estimate the print would overrule.
   // Real-biome worlds (The Range) keep real colours and never wait.
   const waiting = pendingWorldStart;
   if (!baseWorld.realBiomes && waiting?.data?.songprintReady && !waiting.printSettled
     && !isWorldPrint(waiting.data.songprint)) {
     const exporting = !!(waiting.extra?.exportMode || readBulkExportFromUrl());
-    const timeout = exporting ? [] : [new Promise((r) => setTimeout(r, PRINT_WAIT_MS))];
+    const timeout = exporting ? [] : [new Promise((r) => setTimeout(r, printWaitMs(waiting.data.durationMs)))];
     Promise.race([waiting.data.songprintReady, ...timeout]).then(() => {
       if (pendingWorldStart !== waiting) return;
       waiting.printSettled = true;
