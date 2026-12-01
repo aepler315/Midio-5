@@ -42,6 +42,29 @@ to hero brightness would put two bright horizons in the same band and cost the
 dancing ridge its silhouette. This is the version that complements the screen
 instead of crowding it.
 
+## Other recurring elements
+
+The named elements are not the whole reel. These also appear across the
+timeline and were considered:
+
+- **Ocean and far shore** (v62–v65, then the Range v2 coast): kept as the
+  supporting floor for the fata morgana; the v65 far-shore version is the one
+  the mirage is anchored to.
+- **Starfield and constellations** (v63): kept. The v63 fade/occlusion pass is
+  the cleanest sky in the reel; figures behind the moon stay behind it.
+- **Sun and moon** (v63): kept with the opaque moon backing. The moon is the
+  anchor the space ridge and Midasus are composed around.
+- **Cast orbiters and particles** (v62): kept. They are the visual bridge
+  between the characters and the ridge.
+- **Monolith** (later stylized versions): not kept. It adds a second vertical
+  hero and competes with Midio for the center of the frame.
+- **Sailboat and shore residents** (v236/v248, Range v2 coast): not kept. They
+  belong to the realistic era and pull the composition away from the ridge
+  stack and the trio.
+- **Weather** (rain, snow, embers): kept only through the existing ambient
+  particle system, at the v62 level. A heavier weather pass would veil the
+  dancing ridge's crest.
+
 ## Build
 
 - Base: `2e19efba` (v62, the frame where the trio and dancing ridge peak).
