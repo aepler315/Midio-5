@@ -18,6 +18,10 @@ export const DEFORM_GLSL = /* glsl */`
   uniform vec2 uGridExtent;
   uniform vec2 uTexel;
   uniform sampler2D uReceiver;
+  uniform float uSkylineLift[16];
+  uniform float uSkylineEnabled;
+  uniform mat4 uSkylineView;
+  uniform mat4 uSkylineProjection;
   uniform float uDeformAmp;
   uniform float uDeformKick;
   uniform float uDeformGesture;
@@ -38,6 +42,16 @@ export const DEFORM_GLSL = /* glsl */`
     vec2 uv = (p.xz - uGridOrigin) / uGridExtent;
     float receiver = texture(uReceiver, uv * (1.0 - uTexel) + 0.5 * uTexel).r;
     float h = clamp((p.y - uHeightRange.x) / max(1.0, uHeightRange.y - uHeightRange.x), 0.0, 1.0);
+    if (uSkylineEnabled > 0.5) {
+      vec4 view = uSkylineView * vec4(p, 1.0);
+      vec4 clip = uSkylineProjection * view;
+      if (clip.w <= 0.0) return 0.0;
+      float station = clamp((clip.x / clip.w * 0.5 + 0.5) * 15.0, 0.0, 15.0);
+      int i = int(floor(station));
+      float lift = mix(uSkylineLift[i], uSkylineLift[min(i + 1, 15)], fract(station));
+      float metres = lift * 2.0 * -view.z / uSkylineProjection[1][1];
+      return receiver * h * h * clamp(metres, -180.0, 180.0);
+    }
     return receiver * deformField(h, dot(p.xz, uDeformDir), dot(p.xz, uMelodyDir));
   }
   // Full field derivatives include the receiver shoulder and height lift.
@@ -357,6 +371,8 @@ export function sceneUniforms(THREE, base) {
     ...base,
     uGlacierEnabled: { value: 0 }, uGlacierStart: { value: new THREE.Vector2() }, uGlacierEnd: { value: new THREE.Vector2(0, -100) },
     uGlacierWidth: { value: 1 }, uGlacierSurface: { value: new THREE.Vector2() }, uGlacierMaxThickness: { value: 0 }, uGlacierRetreat: { value: 0 },
+    uSkylineLift: { value: new Float32Array(16) }, uSkylineEnabled: { value: 0 },
+    uSkylineView: { value: new THREE.Matrix4() }, uSkylineProjection: { value: new THREE.Matrix4() },
     uDeformAmp: { value: 0 }, uDeformKick: { value: 0 }, uDeformK: { value: 0 },
     uDeformGesture: { value: 0 }, uDeformMelodic: { value: 0 }, uDeformStructural: { value: 0 },
     uMelodyK: { value: 0 }, uMelodyDir: { value: new THREE.Vector2(1, 0) }, uMelodyPhase: { value: 0 },
@@ -466,3 +482,4 @@ export function createDepthMaterial(THREE, uniforms) {
   m.colorWrite = false;
   return m;
 }
+

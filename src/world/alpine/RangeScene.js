@@ -1,3 +1,4 @@
+import { ridgeSkylineSamples } from './RidgeSkylineMotion.js';
 import { resolveRangeComposition, compositionBars } from './RangeComposition.js';
 // Range v2 GPU scene (plan §6, §7.2). One reusable WebGL2 context, owned
 // here, renders transparent terrain partitions that RangePresentation copies
@@ -525,6 +526,13 @@ export class RangeScene {
     u.uNarrative.value.set(n?.relief ?? 1, n?.atmosphere ?? 1, n?.materials ?? 1, n?.features ?? 1);
     u.uNarrativeInk.value = n ? (1 - n.materials) * (1 - n.skyDark) : 0;
     applyGlacierUniforms(u, p.view.glacier, frame.glacier);
+    const dance = frame.ridges?.dance;
+    const ridgeWidth = frame.scenicViewport?.nominalWidth || frame.scenicViewport?.logicalWidth || 1280;
+    const ridgeHeight = frame.scenicViewport?.nominalHeight || frame.scenicViewport?.logicalHeight || 720;
+    u.uSkylineEnabled.value = dance?.points?.length ? 1 : 0;
+    u.uSkylineLift.value.set(ridgeSkylineSamples(dance, ridgeWidth, ridgeHeight, 16, frame.reducedMotion));
+    u.uSkylineView.value.copy(this.camera.matrixWorldInverse);
+    u.uSkylineProjection.value.copy(this.camera.projectionMatrix);
     const m = calibrateRangeMusic(frame.music, { view: p.view, progress01: frame.progress01,
       heightRange: [u.uHeightRange.value.x, u.uHeightRange.value.y], nominalHeight: frame.scenicViewport?.nominalHeight || 720 });
     u.uDeformAmp.value = m.amplitudeM;
