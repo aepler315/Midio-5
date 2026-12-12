@@ -9,6 +9,7 @@
 //   - the switcher popup lists every auto-loaded font by name
 //
 // Usage: node tools/serve.js & node tools/smoke-multitrack.mjs [url]
+import { openRangeLab } from './lib/range-lab.mjs';
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -71,7 +72,7 @@ page.on('pageerror', (err) => errors.push('[pageerror] ' + err.message));
 
 try {
   // Step 1: load the multi-track MIDI through the real file-input UI.
-  await page.goto(url, { waitUntil: 'load' });
+  await openRangeLab(page, url, { waitUntil: 'load' });
   const input = await page.$('#fileInput');
   await input.setInputFiles(midiPath);
   await page.waitForSelector('#hud:not(.hidden)', { timeout: 15000 });

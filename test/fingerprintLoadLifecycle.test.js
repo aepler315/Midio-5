@@ -49,7 +49,9 @@ for (const fault of ['silent', 'error', 'messageerror', 'post throws']) {
       for (const files of [['short.wav'], ['drums.wav', 'bass.wav']]) {
         const { context, load, keys } = harness();
         let offered = null, published = 0;
-        context.fingerprintBufferOffThread = (buffer, options) => fingerprintBufferOffThread(buffer, { ...options, deadlineMs: 25 });
+        // The deadline starts before async PCM preparation. Leave time for
+        // both workers to start on loaded runners so each fault is exercised.
+        context.fingerprintBufferOffThread = (buffer, options) => fingerprintBufferOffThread(buffer, { ...options, deadlineMs: 500 });
         context.offerWorldsThenStart = data => { offered = data; };
         context.putBundle = async () => { published++; };
         await load(files);

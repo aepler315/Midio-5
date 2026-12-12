@@ -1,4 +1,5 @@
 // Real transport seek lifecycle, with future state deliberately injected.
+import { openRangeLab } from './lib/range-lab.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { withAllWorlds } from './lib/allWorlds.mjs';
@@ -10,7 +11,7 @@ try {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/soundfonts/', route => route.fulfill({ json: [] }));
-  await page.goto(withAllWorlds(process.argv[2] || 'http://127.0.0.1:8080'));
+  await openRangeLab(page, withAllWorlds(process.argv[2] || 'http://127.0.0.1:8080'));
   for (const worldId of ['redline']) {
   await page.locator('#demoBtn').click();
   await page.locator('#worldSelect:not(.hidden)').waitFor({ timeout: 90000 });

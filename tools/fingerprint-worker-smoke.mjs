@@ -1,5 +1,6 @@
 // Real file-loading flow with controlled fingerprint-worker faults. Run a
 // local server first; optionally set PLAYWRIGHT_CHROMIUM_PATH=/usr/bin/chromium.
+import { openRangeLab } from './lib/range-lab.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
@@ -58,7 +59,7 @@ try {
     }, mode);
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(url);
+    await openRangeLab(page, url);
     await page.locator('#fileInput').waitFor({ state: 'attached' });
     await page.locator('#titleWorld').selectOption('ask');
     const files = mode === 'stems' ? [wav('drums.wav'), wav('bass.wav', 110)] : wav('first.wav');

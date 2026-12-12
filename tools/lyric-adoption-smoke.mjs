@@ -1,5 +1,6 @@
 // Real Chromium upload/analysis/session/UI regression. Routes only provider
 // fixtures and read-only observations/private UI entrypoints in served modules.
+import { openRangeLab } from './lib/range-lab.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 const url = process.argv[2] || 'http://127.0.0.1:8096';
@@ -48,7 +49,7 @@ try {
     });
     await page.route('**/pending.wav', async route => { await downloadGate; await route.fulfill({ status: 500, body: 'failed download' }).catch(() => {}); });
     try {
-      await page.goto(url + '/?renderer=canvas&rangeRenderer=legacy', { waitUntil: 'domcontentloaded', timeout: 90000 });
+      await openRangeLab(page, url + '/?renderer=canvas&rangeRenderer=legacy', { waitUntil: 'domcontentloaded', timeout: 90000 });
       // DOM readiness precedes module evaluation; uploads must wait for the
       // actual loader listeners and the instrumented ownership entrypoints.
       await page.waitForFunction(() => typeof window.__lyricProbe?.handleFiles === 'function', null, { timeout: 45000 });

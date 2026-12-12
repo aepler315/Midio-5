@@ -1,4 +1,5 @@
 // Reproducible, real-terrain frames on the app's heard-time export clock.
+import { openRangeLab } from './lib/range-lab.mjs';
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
@@ -38,7 +39,7 @@ try {
     await page.addInitScript(installSeedReceiver);
     await page.route(/^https:\/\//, route => route.abort());
     await page.addInitScript(() => { localStorage.setItem('smw:stageRes', '360'); localStorage.setItem('smw:lyricGrounding', 'off'); });
-    await page.goto(`${url}/?bulkExport=1&exportW=960&exportH=540&rangeView=${view}&seed=24681357`);
+    await openRangeLab(page, `${url}/?bulkExport=1&exportW=960&exportH=540&rangeView=${view}&seed=24681357`);
     await page.locator('#fileInput').setInputFiles('/tmp/midio-peak-fixture.wav');
     console.log('loaded fixture', view);
     await page.waitForFunction(() => window.__SMW?.exportReady, null, { timeout: 180000 }).catch(async err => { throw Error(`${err.message}: ${JSON.stringify(errors)} ${await page.locator('#errorBannerText').textContent()}`); });

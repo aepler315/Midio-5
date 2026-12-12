@@ -47,6 +47,21 @@ test('visual comparison rejects differing actual song seeds', () => {
   b.songs[0].frames[0].seed = 315;
   assert.throws(() => compareReports(a, b), /incompatible.*song seed/i);
 });
+test('cross-renderer review records fingerprint and timing differences with matched audio', () => {
+  const a = report(), b = report();
+  Object.assign(a.songs[0].frames[0], { seed: 8, range: { mode: 'v2', active: true }, actualTimeMs: 992 });
+  Object.assign(b.songs[0].frames[0], { seed: 9, range: { mode: 'landscape', active: true } });
+  b.songs[0].durationMs += 11;
+  const review = () => compareReports(a, b, { compareRenderers: true });
+  assert.deepEqual(review().migration, [{ id: 'a', beforeSeed: 8, afterSeed: 9, durationDeltaMs: 11, maxOffsetMs: 8 }]);
+  assert.throws(() => compareReports(a, b));
+  assert.throws(() => compareReports(b, b, { compareRenderers: true }), /renderer/);
+  a.songs[0].frames[0].actualTimeMs = 990;
+  assert.throws(review, /time/);
+  a.songs[0].frames[0].actualTimeMs = 992;
+  b.songs[0].audioSha256 = 'd'.repeat(64);
+  assert.throws(review, /audio/);
+});
 test('comparison rejects missing evidence and mismatched inputs, settings and browser', () => {
   for (const change of [r => { r.status = 'failed'; }, r => { r.browser = 'other'; },
     r => { r.settings.seed = 9; }, r => { r.songs[0].audioSha256 = 'c'.repeat(64); },

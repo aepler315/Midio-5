@@ -44,13 +44,49 @@ Suggested task prompt:
 
 > Read AGENTS.md and docs/visual-evaluation-loop.md. Capture the specified manifest as a baseline. Inspect actual screenshots and listen to the corresponding clips. Choose the most consequential visible musical mismatch, explain its cause, and make one scoped improvement. Capture the identical manifest again, compare the results, and retain the change only if the target visibly improves without regressions in quiet passages, transitions, or framing. Report the evidence paths and exact song/time references. Do not infer visual success from unit tests or numeric controls alone.
 
+## Production smoke check
+
+```sh
+npm run stage:site
+SITE_ROOT=_site node tools/landscape-check.mjs
+```
+
+In PowerShell, set `$env:SITE_ROOT = '_site'` before running the script.
+Omit the variable to exercise the workspace instead. The check serves an
+immutable copy of the entry document and its source tree over loopback.
+It uploads the 24-second contrast fixture through the production file
+input, then samples the quiet opening at 5 seconds, loud passage at
+12.5 seconds and return at 21 seconds. A reverse seek checks the pose,
+score and image. Two more samples exercise the lower-cost profile,
+reduced motion and reduced flashes. Inspect the PNGs and report in the
+fresh `.smoke/landscape-*` directory. The test audio stays in that directory.
+
+## Comparing the old Range with Landscape
+
+```sh
+npm run visual:eval -- --compare .smoke/range .smoke/landscape --compare-renderers --out .smoke/migration
+```
+
+Use this option only for an old Range v2 capture followed by a production
+Landscape capture of the same audio. The review records both acoustic
+seeds, the duration difference and the largest frame time difference.
+Range stops at the last full analysis hop and advances the export in
+120 Hz steps. Landscape reads the decoded duration and samples the
+requested time directly. The review rejects durations differing by more
+than 1/60 second or frame times differing by more than a Range step,
+allowing 0.01 ms for rounding. The audio hash, browser, GL environment,
+requested settings, and complete capture schedule must still match.
+For two Landscape runs use ordinary `--compare`. The migration option
+cannot be combined with `--require-identical`.
+
 ## Quality rungs, accessibility preferences and the VFX matrix
 
-`settings.quality` accepts every governor rung, 0–6. `settings.reducedFlash`
-and `settings.reducedMotion` are explicit booleans (default `false`). They
-are stored before the app starts (with the OS preference pinned off), and
-every drawn frame verifies the effective state and records it as
-`frame.accessibility`; a mismatch fails the capture.
+`settings.quality` accepts historical governor rungs 0–6. Landscape maps
+0–1 to profile 2, 2–3 to profile 1 and 4–6 to profile 0. The report
+records the effective profile on each frame. The renderer checks
+`settings.reducedFlash` and `settings.reducedMotion` on every draw and
+reports their effective state as `frame.accessibility`. Both default
+to false. A mismatch fails the capture.
 
 Older reports that predate these fields still validate: missing requested
 values read as the historical `false`, but their effective state is
@@ -60,12 +96,11 @@ unmatched` and `freshBaselineRequired: true`: capture a fresh baseline
 before relying on matched flash/motion state. Differing requested or
 verified preferences are rejected as incompatible.
 
-`test/fixtures/visual-evaluation-vfx.json` is a matrix of short cases that
-together cover q0 and every shedding boundary (q2–q6), all four
-flash/motion combinations, Natural/Pixel/Palette, and a lake
-(`teton-jackson-lake`) and an inland (`panamint-dantes-view`) view, plus two
-continuous history cases. It spreads those values across cases rather than
-running the Cartesian product. Run one case at a time:
+`test/fixtures/visual-evaluation-vfx.json` covers quality profiles, all
+four flash/motion combinations and two continuous history cases. Its
+historical look, view and biome fields apply only to Range. Landscape
+always uses its smooth renderer and the recording's geography. Run one
+case at a time.
 
 ```sh
 npm run visual:eval -- --manifest test/fixtures/visual-evaluation-vfx.json --case q4-palette-inland-both --out .smoke/q4-base
@@ -91,8 +126,8 @@ Create a manifest in an ignored directory, for example `.smoke/music-corpus.json
     "height": 720,
     "seed": 315,
     "quality": 0,
-    "view": "teton-jackson-lake",
-    "biome": "CONIFER",
+    "view": null,
+    "biome": null,
     "fps": 24,
     "mode": "sparse",
     "intervalMs": 10000
@@ -126,15 +161,15 @@ Choose at least a quiet/sparse recording, a rhythmically clear recording, and a 
 - An immutable in-memory snapshot of `index.html` and the entire public `src/` tree, including terrain assets and runtime code. Its hashes and git commit/dirty state are recorded. A source edit during the capture makes the run fail and preserves its evidence.
 - External page requests are blocked; lyrics lookup is disabled; service workers are blocked. Real upload, decode, analysis and rendering still run.
 
-`view: null` and `biome: null` exercise natural song casting. Use a separate manifest for this check; it is intentionally incompatible with a forced-view A/B run. Current assertions require Range v2 to stay active. A natural-casting case with legitimate legacy fallback is reported as a failed v2 case, not mislabeled high-fidelity evidence. Existing `test:worlds` remains the suite for the other seven worlds.
+Use `view: null` and `biome: null` for new Landscape recordings. The runner checks the active WebGL2 context, submitted geometry, effective quality and preferences, and rejects blank frames. The historical Range lab separately checks its renderer and pinned views.
 
 ## Timing and interpretation
 
-**Sparse** mode advances fixed simulation steps over gaps, draws an early opening frame, then draws every selected checkpoint and clip frame plus one second of clip pre-roll. Skipped draws can matter to render history. This is useful for fast composition and localized response comparisons, but does not prove uninterrupted playback behavior.
+**Sparse** mode draws an early opening frame, then every selected checkpoint and clip frame plus one second of clip pre-roll. Use this for composition and localized response comparisons. Continuous runs also capture the effects of intervening draws.
 
 **Continuous** mode draws every frame from zero through the last requested checkpoint/clip at the chosen FPS. Use it when changing temporal accumulation, opening transitions, camera continuity, weather history, or any render-dependent state. It is slower, particularly in software WebGL. Choose short focused recordings to keep it practical. The existing live playback/seek/export tests remain relevant; fixed export evidence does not certify live audio latency, seeking equivalence, context recovery, or hardware performance.
 
-The export clock can be up to one fixed simulation step behind a requested time. Every frame records its actual time; playback of the captured sequence uses that time. The report's audio energy and camera/weather diagnostics help trace causes but are not proof that their visible effect is strong enough.
+Every frame records its actual time and playback of the captured sequence uses that time. Inspect the corresponding audio and image to judge how strongly the camera, light and weather respond.
 
 The default 640×360 capture is fast triage. Use 1280×720 or higher and your intended quality level for final fine-detail review. Pin the same settings in both runs. Software WebGL timings are not desktop/phone FPS measurements.
 
@@ -153,7 +188,14 @@ Comparison checks identical input hashes, settings, browser/environment, duratio
 
 The `Visual evaluation` CI workflow captures the committed default fixtures and uploads the report even when the command fails. It also repeats one identical capture to expose nondeterminism. Any drift is recorded as a finding, not automatically accepted or hidden by a loose screenshot tolerance.
 
-## Pixel presentation evidence
+## Historical Range lab only
+
+The remaining presentation and debug options describe the archived
+Range renderer. To reproduce these particular captures, run the tools in
+the matching pre-Landscape checkout. The public entry never activates
+pixel rendering.
+
+### Pixel presentation evidence
 
 A focused manifest may set `settings.presentation` to a complete version-1
 display profile (`look`, `quality`, `palette`, `dither`, `scaling`) or a complete
@@ -217,7 +259,7 @@ weakly lit pixels away from the boundary (<=35% at the adjacent boundary).
 These codec tolerances do not establish exact palette membership after loss.
 The browser CI jobs have time bounds and retain failed diagnostics.
 
-## Diagnostic renders and render provenance
+### Diagnostic renders and render provenance
 
 A focused manifest may set `settings.debug` to render one of the existing
 developer views instead of the normal image: `rangeDebug` (`masks`, `slope`,

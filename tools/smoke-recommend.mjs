@@ -7,6 +7,7 @@
 // until the next song.
 //
 // Usage: node tools/smoke-recommend.mjs [url]
+import { openRangeLab } from './lib/range-lab.mjs';
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -52,7 +53,7 @@ function checkpoint(label, cond) {
 // hold anything) — same rationale as smoke-soundfont.mjs.
 await page.route('**/soundfonts/', (route) => route.fulfill({ contentType: 'application/json', body: '[]' }));
 
-await page.goto(url, { waitUntil: 'load' });
+await openRangeLab(page, url, { waitUntil: 'load' });
 
 // Boot audio + library WITHOUT starting a song yet: the demo button boots
 // everything, and we need fontLibrary to exist to inject fixtures.

@@ -198,7 +198,7 @@ export function accessibilityProvenance(report) {
   return verified ? 'verified' : 'unknown';
 }
 
-export function compareReports(before, after) {
+export function compareReports(before, after, { compareRenderers = false } = {}) {
   validateReport(before); validateReport(after);
   const same = (a, b, label) => assert.deepEqual(a, b, `incompatible ${label}`);
   same(before.version, 1, 'report version'); same(after.version, 1, 'report version');
@@ -215,22 +215,44 @@ export function compareReports(before, after) {
   const sides = [accessibilityProvenance(before), accessibilityProvenance(after)];
   const provenance = sides[0] === sides[1] ? sides[0] : 'unmatched';
   const frames = [];
+  const migration = [];
   for (let i = 0; i < before.songs.length; i++) {
     const a = before.songs[i], b = after.songs[i];
-    same(a.audioSha256, b.audioSha256, `${a.id} audio`); same(a.durationMs, b.durationMs, `${a.id} duration`);
+    same(a.audioSha256, b.audioSha256, `${a.id} audio`);
     same(a.schedule, b.schedule, `${a.id} schedule`);
     same(a.clips, b.clips, `${a.id} clips`);
     const expected = a.schedule.filter(f => f.save).map(f => f.timeMs);
     assert.ok(expected.length, 'missing captures');
     same(a.frames.map(f => f.timeMs), expected, 'missing baseline captures');
     same(b.frames.map(f => f.timeMs), expected, 'missing candidate captures');
-    same(a.frames.map(f => f.actualTimeMs), b.frames.map(f => f.actualTimeMs), `${a.id} actual time`);
-    same(a.frames.map(f => f.seed), b.frames.map(f => f.seed), `${a.id} actual song seed`);
+    if (compareRenderers) {
+      // Explicitly separate a visual cross-check from a repeatability gate.
+      // The old analysis stops on its last complete hop, its export runs at
+      // 120 Hz and it uses a different recording fingerprint.
+      for (const [song, mode] of [[a, 'v2'], [b, 'landscape']]) {
+        integer(song.frames[0].seed, 0, 0xffffffff, 'song seed');
+        for (const f of song.frames) {
+          same(f.range?.mode, mode, 'renderer');
+          same(f.range?.active, true, 'renderer state');
+          same(f.seed, song.frames[0].seed, 'unstable song seed');
+        }
+      }
+      const durationDeltaMs = b.durationMs - a.durationMs;
+      assert.ok(Math.abs(durationDeltaMs) <= 1000 / 60, 'incompatible decoded duration');
+      const maxOffsetMs = a.frames.reduce((max, f, j) => Math.max(max, Math.abs(f.actualTimeMs-b.frames[j].actualTimeMs)), 0);
+      assert.ok(maxOffsetMs <= 1000 / 120 + .01, 'incompatible musical time');
+      migration.push({ id: a.id, beforeSeed: a.frames[0].seed, afterSeed: b.frames[0].seed, durationDeltaMs, maxOffsetMs });
+    } else {
+      same(a.durationMs, b.durationMs, `${a.id} duration`);
+      same(a.frames.map(f => f.actualTimeMs), b.frames.map(f => f.actualTimeMs), `${a.id} actual time`);
+      same(a.frames.map(f => f.seed), b.frames.map(f => f.seed), `${a.id} actual song seed`);
+    }
     if (provenance === 'verified') same(a.frames.map(f => f.accessibility), b.frames.map(f => f.accessibility), `${a.id} effective accessibility`);
     a.frames.forEach((f, n) => frames.push({ songId: a.id, timeMs: f.timeMs, before: f.png, after: b.frames[n].png,
       identical: f.sha256 === b.frames[n].sha256, difference: imageDifference(f.thumbnail, b.frames[n].thumbnail) }));
   }
-  return { version: 1, verdict: 'unreviewed', accessibility: { provenance, freshBaselineRequired: provenance === 'unmatched' }, frames };
+  return { version: 1, verdict: 'unreviewed', accessibility: { provenance, freshBaselineRequired: provenance === 'unmatched' },
+    ...(compareRenderers ? { migration } : {}), frames };
 }
 
 /** `song@timeMs` for every compared frame whose PNG bytes differ. */

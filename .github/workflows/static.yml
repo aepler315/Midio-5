@@ -1,23 +1,11 @@
-# Deploy the static game to GitHub Pages. Only what the page actually
-# needs (index.html, src/, soundfonts/) plus CNAME/.nojekyll get staged
-# and uploaded -- not the whole repo. Previously `path: '.'` published the
-# entire checkout, including test/ (a third of the tracked payload),
-# tools/ (readable Node source for the local dev bridge), docs/,
-# docker-compose.yml, and slskd/slskd.yml (a local-dev API key/credentials
-# file, not a real secret but not something that belongs on the public
-# site either). This also used to run without a .nojekyll marker, so
-# GitHub's Jekyll processor silently touched the upload (confirmed:
-# /soundfonts/ rendered as a Jekyll-templated page of its README) -- a
-# latent trap for any future `_`-prefixed file. Both are fixed by staging
-# explicitly rather than uploading the raw checkout.
+# Publish the verified Landscape dependency graph and its textures.
+# The historical lab, soundfonts and test fixtures stay in the checkout.
 name: Deploy static content to Pages
 
 on:
   # Runs on pushes targeting the default branch
   push:
     branches: ["main"]
-    # The site is index.html, src/ and soundfonts/; a docs-only merge
-    # changes nothing deployed, so it skips validation and deployment.
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
@@ -54,23 +42,16 @@ jobs:
       # docs/version-picker.md says how to publish it again.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Set up the game
+      - name: Set up MIDIO LANDSCAPE
         uses: ./.github/actions/setup
         with:
           browser: true
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - name: Stage public site
-        env:
-          MIDIO_PLEX_PUBLIC_API_BASE: ${{ vars.MIDIO_PLEX_PUBLIC_API_BASE }}
         run: npm run stage:site
       - name: Validate staged artifact
-        run: |
-          SITE_ROOT=_site HOST=127.0.0.1 node tools/serve.js > .stage-server.log 2>&1 &
-          server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          npm run test:bootstrap -- http://127.0.0.1:8080
-          npm run test:smoke -- http://127.0.0.1:8080
+        run: SITE_ROOT=_site node tools/landscape-check.mjs
       - name: Upload artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:

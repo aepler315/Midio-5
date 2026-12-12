@@ -1,4 +1,26 @@
-# Midio-5 coding workflow
+# MIDIO LANDSCAPE coding workflow
+
+Keep the public player in `src/landscape/` and `index.html`. Build #235 is
+the inland reference. Preserve the view through the valley, the shaded
+forest on each slope, the snow channels and the changing light. Ground,
+forest roots, fog and water use one metric coordinate system. Keep cameras
+clear of the finest visible surface. Do not introduce an unconditional
+shoreline, cast, boats, waveform overlays, global colour flashes, pixel
+presentation or a generated soundtrack. Keep startup silent.
+
+Preserve local file and folder playback, seek, fullscreen, keyboard access
+and independent motion and flash controls. Derive geography and the
+camera from the recording. Seeks and lost frames must reproduce the same
+score and pose. Bound the lifetime of decoded audio, workers, terrain,
+textures and stands. Test the full-resolution desktop path first and
+the reduced-cost profile separately.
+
+Review `docs/landscape-history.md` for the old visual paths. The Range lab
+is historical test infrastructure. Keep it out of production staging.
+`npm run build:offline` must yield a local file that works with network
+access disabled. Check the staged site with `SITE_ROOT=_site node
+tools/landscape-check.mjs`. Include new worker entry points and texture
+URLs in both delivery paths.
 
 For work that changes rendered appearance or its relationship to music, use
 `docs/visual-evaluation-loop.md` before editing. Capture a baseline with
@@ -27,3 +49,9 @@ appearance.
 Run relevant behavior tests and `npm test`/`npm run lint` before completion.
 Document unavailable browser/device checks accurately. For nonvisual changes,
 use the tests relevant to the change; a visual capture is unnecessary.
+
+Use the desktop GPU for performance claims. Record the renderer, resolution,
+actual playback duration and frame-time distribution. Distinguish animation
+callback intervals from GPU timings. Run the same-renderer repeat with
+`--require-identical`. Only use `--compare-renderers` for the one-way
+historical v2 to Landscape comparison. Never use it to relax repeat checks.

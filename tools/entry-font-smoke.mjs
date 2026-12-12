@@ -1,5 +1,6 @@
 // Browser entry/font lifecycle checks, sequential to avoid competing renderers.
 // Synthetic PCM uses the real file/URL decoder; no device/listening claim.
+import { openRangeLab } from './lib/range-lab.mjs';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -57,7 +58,7 @@ try {
     // renderer or visual/performance acceptance is attempted here.
     entry.searchParams.set('rangeRenderer', 'legacy');
     if (mode === 'all') entry.searchParams.set('worlds', 'all');
-    await page.goto(entry.href);
+    await openRangeLab(page, entry.href);
     await page.locator('#browseBtn').waitFor();
     if (!report.graphicsProbe) report.graphicsProbe = await page.evaluate(async () => {
       const { resolveRangeMode } = await import('/src/world/alpine/RangePresentation.js');

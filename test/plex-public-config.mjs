@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { writePlexPublicConfig } from '../tools/write-plex-public-config.mjs';
-import { stageSite } from '../tools/stage-site.mjs';
+import { stageRangeLab } from '../tools/lib/range-lab.mjs';
 
 test('public-config-is-disabled-by-default-and-never-reads-secrets', async t => {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'plex-config-'));
@@ -39,7 +39,7 @@ test('staging-publishes-only-explicit-public-config',async t=>{
   const prior=process.env.MIDIO_PLEX_PUBLIC_API_BASE;
   process.env.MIDIO_PLEX_PUBLIC_API_BASE='https://music.example/api/plex/v1';
   t.after(()=>{if(prior===undefined)delete process.env.MIDIO_PLEX_PUBLIC_API_BASE;else process.env.MIDIO_PLEX_PUBLIC_API_BASE=prior;});
-  await stageSite(source,out);
+  await stageRangeLab(source,out);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(out,'src/config/plex.json'),'utf8')),{version:1,apiBase:'https://music.example/api/plex/v1'});
   await assert.rejects(fs.access(path.join(out,'.env.plex')));
   await assert.rejects(fs.access(path.join(out,'tools/plex')));

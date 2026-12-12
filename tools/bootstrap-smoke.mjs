@@ -48,7 +48,7 @@ try {
     }
   });
   await page.goto(url, { waitUntil: 'load' });
-  const browse = page.getByText('Browse files', { exact: true });
+  const browse = page.getByRole('button', { name: 'Choose music', exact: true });
   await browse.waitFor({ state: 'visible' });
   try {
     await Promise.all([
@@ -59,7 +59,7 @@ try {
     errors.push(`[browse] ${error.message}`);
   }
   assert.deepEqual(errors, []);
-  console.log('Bootstrap smoke passed: app loaded and Browse files opened the chooser.');
+  console.log('Bootstrap smoke passed: Landscape loaded and Choose music opened the chooser.');
 } finally {
   await browser?.close();
   if (server) {

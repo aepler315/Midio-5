@@ -45,7 +45,7 @@ export async function shareTerrainLanes(data, { residency = null, protect = [], 
 }
 export class TerrainWindowWorker{
  constructor({data,tour,view,rules,seed=0}){
-  this.worker=new Worker(new URL('./terrainWindowWorker.js',import.meta.url),{type:'module'});this.jobs=new Map();this.serial=0;this.closed=false;
+  this.worker=new Worker(new URL('./buildWindow.worker.js',import.meta.url),{type:'module'});this.jobs=new Map();this.serial=0;this.closed=false;
   this.worker.onmessage=e=>{const job=this.jobs.get(e.data.id);if(!job)return;this.jobs.delete(e.data.id);if(e.data.error)job.reject(new Error(e.data.error));else job.resolve(e.data);};
   this.worker.onerror=e=>{this.dispose(new Error(e.message));};
   const frames={durationMs:tour.durationMs,eye:tour.eye,target:tour.target,fov:tour.fov,meta:tour.meta,previewPose:tour.durationMs?null:tour.poseAt(0)};

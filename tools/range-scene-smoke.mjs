@@ -12,6 +12,7 @@
 // a required check fails.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -20,6 +21,11 @@ import { chromium } from 'playwright';
 import { installSeedReceiver, seedBrowserConstruction } from './lib/landscape-browser.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Forest comparison copies this script into the pre-Landscape checkout too.
+// That checkout has the Range shell at its root and no separate lab helper.
+const { openRangeLab } = existsSync(path.join(root, 'test/fixtures/range-lab.html'))
+  ? await import('./lib/range-lab.mjs')
+  : { openRangeLab: (page, url) => page.goto(url) };
 const SUITES = ['pilot', 'selection', 'motion', 'lifecycle', 'export', 'short-motion', 'complete'];
 const NAMED = new Set(['cycles', 'url', 'source-root', 'expect-sha', 'suite', 'output', 'view', 'width', 'height', 'fps', 'seconds']);
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
@@ -118,7 +124,7 @@ async function launch() {
 }
 
 /** Open the app in export mode with a song and the requested Range mode. */
-export async function openSong(browser, { url, wav, width, height, params = {}, dpr = 1 }) {
+export async function openSong(browser, { url, wav, width, height, params = {}, dpr = 1, noIsolation = false }) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, serviceWorkers: 'block' });
   if (params.seed != null) await context.addInitScript(installSeedReceiver);
   const page = await context.newPage();
@@ -138,7 +144,7 @@ export async function openSong(browser, { url, wav, width, height, params = {}, 
   entry.searchParams.set('exportW', String(width * dpr));
   entry.searchParams.set('exportH', String(height * dpr));
   for (const [k, v] of Object.entries(params)) if (v != null) entry.searchParams.set(k, v);
-  await page.goto(entry.href);
+  await openRangeLab(page, entry.href, { noIsolation });
   await page.locator('#titleSettings').evaluate((node) => { node.open = true; });
   const lyrics = page.locator('#lyricGroundingBtn');
   if (await lyrics.getAttribute('aria-pressed') === 'true') await lyrics.click();
@@ -475,7 +481,7 @@ async function suiteExport(ctx) {
   const live = new URL(args.url);
   for (const [k, v] of Object.entries(params)) live.searchParams.set(k, v);
   live.searchParams.set('seed', '315');
-  await page.goto(live.href);
+  await openRangeLab(page, live.href);
   await page.locator('#titleSettings').evaluate((node) => { node.open = true; });
   const lyrics = page.locator('#lyricGroundingBtn');
   if (await lyrics.getAttribute('aria-pressed') === 'true') await lyrics.click();

@@ -3,6 +3,7 @@
 // auto-hiding fontBar), and verifies the SF2 engine is active with zero page errors.
 //
 // Usage: node tools/smoke-soundfont.mjs [url]
+import { openRangeLab } from './lib/range-lab.mjs';
 import { chromium } from 'playwright';
 import { buildMinimalSf2 } from '../test/helpers/sf2Fixture.js';
 
@@ -43,7 +44,7 @@ function checkpoint(label, cond) {
 await page.route('**/soundfonts/', (route) => route.fulfill({ contentType: 'application/json', body: '[]' }));
 
 // Step 1: Load page and start demo
-await page.goto(url, { waitUntil: 'load' });
+await openRangeLab(page, url, { waitUntil: 'load' });
 await page.click('#demoBtn');
 await page.waitForTimeout(1500);
 checkpoint('Demo started', await page.evaluate(() => !!window.__SMW));

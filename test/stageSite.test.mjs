@@ -4,7 +4,51 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { stageSite, verifyRangeRuntime } from '../tools/stage-site.mjs';
+import { stageRangeLab } from '../tools/lib/range-lab.mjs';
+
+const repo = fileURLToPath(new URL('../', import.meta.url));
+
+test('public Landscape output has the complete module graph and no historical app', async t => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'midio-landscape-stage-'));
+  t.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const site = await stageSite(repo, path.join(temp, 'site'));
+  const html = await fs.readFile(path.join(site, 'index.html'), 'utf8');
+  assert.equal(html, await fs.readFile(path.join(repo, 'index.html'), 'utf8'));
+  assert.match(html, /src\/landscape\//);
+  assert.doesNotMatch(html, /demoBtn|worldSelect|src\/main\.js|soundfonts/i);
+  const modules = (await fs.readdir(path.join(repo, 'src/landscape'))).filter(name => /\.(js|css)$/.test(name));
+  for (const name of modules) {
+    const rel = 'src/landscape/' + name;
+    assert.deepEqual(await fs.readFile(path.join(site, rel)), await fs.readFile(path.join(repo, rel)), rel);
+  }
+  for (const rel of ['.nojekyll', 'src/vendor/range/three-range.module.js', 'src/vendor/range/LICENSE-three.txt',
+    'src/audio/SongFingerprint.js', 'src/utils/math.js', 'src/landscape/score.worker.js', 'src/landscape/region.worker.js',
+    'src/world/alpine/WaterMirror.js', 'src/landscape/layout.css', 'src/assets/range/v2/textures/proc-snow.webp']) {
+    await fs.access(path.join(site, rel));
+  }
+  for (const rel of ['test', 'tools', 'soundfonts', 'src/main.js', 'src/sim', 'src/ui', 'src/config',
+    'src/world/InhabitedShore.js', 'src/world/alpine/ActorsGL.js', 'src/assets/range/v2/terrain']) {
+    await assert.rejects(fs.access(path.join(site, rel)), { code: 'ENOENT' });
+  }
+  assert.ok(!(await fs.readdir(path.join(site, 'src/audio'))).some(f => /synth|soundfont|demo/i.test(f)));
+
+  // Exercise the no-CNAME and custom-domain cases with exactly what a
+  // published checkout would contain, independent of local credentials.
+  const copy = path.join(temp, 'copy');
+  await fs.rm(path.join(site, 'CNAME'), { force: true });
+  await stageSite(site, copy);
+  await assert.rejects(fs.access(path.join(copy, 'CNAME')), { code: 'ENOENT' });
+  await fs.writeFile(path.join(site, 'CNAME'), 'landscape.example\n');
+  await stageSite(site, copy);
+  assert.equal(await fs.readFile(path.join(copy, 'CNAME'), 'utf8'), 'landscape.example\n');
+  const map = path.join(site, 'src/assets/range/v2/textures/proc-snow.webp');
+  await fs.writeFile(map, 'damaged');
+  await assert.rejects(stageSite(site, copy), /does not match its metadata/);
+  await fs.rm(map);
+  await assert.rejects(stageSite(site, copy), /material maps are missing/);
+});
 
 async function fixture() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'midio-stage-'));
@@ -20,20 +64,20 @@ async function fixture() {
   return { root, source, output };
 }
 
-test('stageSite writes only the public runtime contract', async (t) => {
+test('the historical lab stages only the archive runtime contract', async (t) => {
   const { root, source, output } = await fixture();
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  await stageSite(source, output);
+  await stageRangeLab(source, output);
   assert.deepEqual((await fs.readdir(output)).sort(), ['.nojekyll', 'CNAME', 'index.html', 'soundfonts', 'src']);
   assert.equal(await fs.readFile(path.join(output, 'src/main.js'), 'utf8'), 'export const boot = true;\n');
   await assert.rejects(fs.access(path.join(output, 'secret.txt')));
 });
 
-test('stageSite fails when a required runtime input is missing', async (t) => {
+test('the historical lab fails when a required runtime input is missing', async (t) => {
   const { root, source, output } = await fixture();
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   await fs.rm(path.join(source, 'src/main.js'));
-  await assert.rejects(stageSite(source, output), /required runtime input.*src\/main\.js/i);
+  await assert.rejects(stageRangeLab(source, output), /required runtime input.*src\/main\.js/i);
 });
 
 test('stageSite refuses to clean a source directory or one of its ancestors', async (t) => {
@@ -63,7 +107,7 @@ test('stageSite follows symlinked ancestors when checking destructive overlap', 
 test('staging verifies the Range v2 runtime bundle and shipped terrain assets', async t => {
   const { verifyRangeRuntime } = await import('../tools/stage-site.mjs');
   const fsp = fs, p = path;
-  const root = p.resolve(p.dirname(new URL(import.meta.url).pathname), '..');
+  const root = repo;
   const out = await fsp.mkdtemp(p.join(os.tmpdir(), 'midio-stage-range-'));
   t.after(() => fsp.rm(out, { recursive: true, force: true }));
   await fsp.cp(p.join(root, 'src'), p.join(out, 'src'), { recursive: true });
@@ -85,7 +129,7 @@ test('staging verifies the Range v2 runtime bundle and shipped terrain assets', 
 test('only a positively identified no-Range tree may skip runtime verification', async t => {
   const legacy = await fixture();
   t.after(() => fs.rm(legacy.root, { recursive: true, force: true }));
-  await stageSite(legacy.source, legacy.output);
+  await stageRangeLab(legacy.source, legacy.output);
   assert.deepEqual(await verifyRangeRuntime(legacy.source, legacy.output), { checked: false });
   for (const [side, relative] of [
     ['source', 'src/world/alpine/RangePresentation.js'],
@@ -97,7 +141,7 @@ test('only a positively identified no-Range tree may skip runtime verification',
     await t.test(`${side}: ${relative}`, async sub => {
       const f = await fixture();
       sub.after(() => fs.rm(f.root, { recursive: true, force: true }));
-      await stageSite(f.source, f.output);
+      await stageRangeLab(f.source, f.output);
       const target = path.join(f[side], relative);
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(target, "import './world/alpine/RangePresentation.js';");
@@ -109,7 +153,6 @@ test('only a positively identified no-Range tree may skip runtime verification',
 async function rangeFixture(t) {
   const { root, source, output } = await fixture();
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
   const vendor = path.join(output, 'src/vendor/range');
   await fs.mkdir(vendor, { recursive: true });
   await fs.cp(path.join(repo, 'src/vendor/range'), vendor, { recursive: true });

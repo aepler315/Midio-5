@@ -18,6 +18,8 @@ npm run visual:eval -- --compare .smoke/baseline .smoke/candidate --out .smoke/c
 
 --require-identical fails the comparison (after writing it) unless every PNG
 matches. Use it only for repeat runs of identical inputs, as CI does.
+--compare-renderers compares a legacy Range v2 baseline to Landscape. It
+reports the fingerprint change and measured timing differences for review.
 Creates a NEW output directory (never overwrites a run). See docs/visual-evaluation-loop.md.
 Set PLAYWRIGHT_CHROMIUM_PATH to use an installed Chromium. Outputs contain copies of source audio.
 `;
@@ -27,6 +29,7 @@ function parseArgs(argv) {
     const key = argv[i];
     if (key === '--help' || key === '-h') return { help: true };
     if (key === '--require-identical') { args.requireIdentical = true; continue; }
+    if (key === '--compare-renderers') { args.compareRenderers = true; continue; }
     if (key === '--compare') {
       args.compare = [argv[++i], argv[++i]];
       if (args.compare.some(v => !v || v.startsWith('--'))) throw new Error('--compare needs BEFORE AFTER');
@@ -36,6 +39,7 @@ function parseArgs(argv) {
   }
   if (!args.out) throw new Error('--out is required');
   if (args.requireIdentical && !args.compare) throw new Error('--require-identical only applies to --compare');
+  if (args.compareRenderers && (!args.compare || args.requireIdentical)) throw new Error('--compare-renderers requires a review comparison');
   if (args.case && args.compare) throw new Error('--case applies to a capture, not --compare');
   return args;
 }
@@ -149,7 +153,7 @@ async function runComparison(args) {
   const [beforePath, afterPath] = args.compare.map(p => path.resolve(p));
   const before = JSON.parse(await fs.readFile(path.join(beforePath, 'report.json'), 'utf8'));
   const after = JSON.parse(await fs.readFile(path.join(afterPath, 'report.json'), 'utf8'));
-  const diff = compareReports(before, after), out = path.resolve(args.out);
+  const diff = compareReports(before, after, { compareRenderers: args.compareRenderers }), out = path.resolve(args.out);
   await newOutput(out);
   try {
     await copyRun(beforePath, path.join(out, 'baseline'), before);

@@ -1,6 +1,7 @@
 // Climax-storm review frames on the heard-time export clock: one real-terrain
 // view, the same moment rendered calm, mid-squall, on a lightning flash, and
 // as the storm breaks. Usage: node tools/storm-frames.mjs [outDir] [views...]
+import { openRangeLab } from './lib/range-lab.mjs';
 import fs from 'node:fs/promises';
 import { spawn, execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
@@ -35,7 +36,7 @@ try {
     await page.addInitScript(installSeedReceiver);
     await page.route(/^https:\/\//, route => route.abort());
     await page.addInitScript(() => { localStorage.setItem('smw:stageRes', '360'); localStorage.setItem('smw:lyricGrounding', 'off'); });
-    await page.goto(`${url}/?bulkExport=1&exportW=960&exportH=540&rangeView=${view}&seed=24681357`);
+    await openRangeLab(page, `${url}/?bulkExport=1&exportW=960&exportH=540&rangeView=${view}&seed=24681357`);
     await page.locator('#fileInput').setInputFiles('/tmp/midio-storm-fixture.wav');
     await page.waitForFunction(() => window.__SMW?.exportReady, null, { timeout: 180000 });
     await page.evaluate(async () => {

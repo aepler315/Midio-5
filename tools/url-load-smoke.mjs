@@ -12,6 +12,7 @@
 // a player actually experiences in Fermata: whether the keyboard is
 // dismissed, whether the dead button is ever pressed twice, and whether
 // there is a route to their music at the end of it.
+import { openRangeLab } from './lib/range-lab.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
@@ -48,7 +49,7 @@ try {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(pageUrl);
+  await openRangeLab(page, pageUrl);
   await page.locator('#dropzone').waitFor();
 
   const deadClicks = () => page.evaluate(() => window.__deadClicks || 0);

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import { seedBrowserConstruction, installSeedReceiver } from './lib/landscape-browser.mjs';
 import { verifyPixelRaster } from './lib/pixel-raster.mjs';
-import { snapshotSource } from './lib/visual-evaluation-server.mjs';
+import { openRangeLab, snapshotRangeLab } from './lib/range-lab.mjs';
 import { inspectPixelFrame, assertMeaningfulFrame, assertTemporalChange } from './lib/pixel-evidence.mjs';
 
 const out = path.resolve(process.env.RETRO_OUT || '.smoke/retro');
@@ -17,7 +17,7 @@ execFileSync(process.execPath,['tools/gen-pilot-wav.mjs',wav,'16']);
 const server = spawn(process.execPath,['tools/serve.js','8089'],{stdio:'ignore'});
 let browser;
 const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),seed:315,
-  source:(await snapshotSource(process.cwd())).digest,fixture:'gen-pilot-wav/16s',audioSha256:createHash('sha256').update(await fs.readFile(wav)).digest('hex'),frames:[],errors:[],status:'failed'};
+  source:(await snapshotRangeLab(process.cwd())).digest,fixture:'gen-pilot-wav/16s',audioSha256:createHash('sha256').update(await fs.readFile(wav)).digest('hex'),frames:[],errors:[],status:'failed'};
 // A bounded browser job must fail if a driver blocks a page evaluation.
 // The v2 export cases alone take 6-10 minutes on SwiftShader runners (31-56 s
 // each); the bound stays under the 30-minute job so report.json is written.
@@ -56,7 +56,7 @@ try {
     page.on('pageerror',e=>report.errors.push(e.message));
     try {
       // v2 uses the default path, never a silently accepted fallback.
-      await page.goto(`http://127.0.0.1:8089/?seed=315&rangeView=teton-jackson-lake${backend==='legacy'?'&rangeRenderer=legacy':''}`);
+      await openRangeLab(page, `http://127.0.0.1:8089/?seed=315&rangeView=teton-jackson-lake${backend==='legacy'?'&rangeRenderer=legacy':''}`);
       await page.waitForFunction(()=>window.__SMW?.presentationDiagnostics?.frame?.presented);
       await captureTitle(page,backend,'natural');
       await page.locator('#titleSettings').evaluate(n=>{n.open=true;});
@@ -195,7 +195,7 @@ try {
     });
     await shaderContext.route(/^https:\/\//,route=>route.abort());
     const page=await shaderContext.newPage();
-    await page.goto('http://127.0.0.1:8089/?bulkExport=1&exportW=800&exportH=480&seed=315&rangeView=teton-jackson-lake');
+    await openRangeLab(page, 'http://127.0.0.1:8089/?bulkExport=1&exportW=800&exportH=480&seed=315&rangeView=teton-jackson-lake');
     await page.locator('#titleSettings').evaluate(n=>{n.open=true;});
     await page.locator('#lyricGroundingBtn').evaluate(n=>{if(n.getAttribute('aria-pressed')==='true')n.click();});
     await page.locator('#fileInput').setInputFiles(wav);
@@ -207,7 +207,7 @@ try {
     assert.ok(JSON.stringify(frame.backend).includes('shader'),'shader failure was not labelled');
     report.shaderFailure=frame.backend;
   } finally {await shaderContext.close();}
-  assert.equal((await snapshotSource(process.cwd())).digest,report.source,'source changed during smoke');
+  assert.equal((await snapshotRangeLab(process.cwd())).digest,report.source,'source changed during smoke');
   assert.deepEqual(report.errors,[]);report.status='passed';
   console.log(`PASS ${report.requestedBackends.join('/')}, preferences, title/playback transitions, pixel raster, eight export profiles/sizes, palette membership, temporal content, context recovery and export failure`);
 }catch(e){report.error=String(e.stack||e);throw e;}

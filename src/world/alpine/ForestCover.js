@@ -16,17 +16,12 @@
 import { terrainHeightAt } from './TerrainMesh.js';
 import { RULE_DEFAULTS } from './MaterialPackage.js';
 import { scenePoseAt, pathStations } from '../terrain/SceneTravel.js';
+import { hash2 } from '../../utils/math.js';
+export { hash2 };
 
 export const LATTICE_M = 13;
 export const FOREST_RINGS = Object.freeze({ detailM: 450, meshM: 1200, billboardM: 8000 });
 
-/** Deterministic 32-bit hash of two integers and a salt. */
-export function hash2(ix, iz, salt = 0) {
-  let h = (Math.imul(ix | 0, 0x27d4eb2d) ^ Math.imul(iz | 0, 0x165667b1) ^ Math.imul(salt | 0, 0x9e3779b9)) >>> 0;
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
-  return (h ^ (h >>> 16)) >>> 0;
-}
 // Unsigned operations are bit-exact even for negative cells and wrapped salts.
 export const FOREST_HASH_GLSL = /* glsl */`
   uint hash2u(int ix, int iz, uint salt) {

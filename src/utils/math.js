@@ -1,5 +1,13 @@
 // Shared numeric helpers used across the simulation, renderer, and audio pipeline.
 
+/** Stable lattice hash shared with Range's FOREST_HASH_GLSL. */
+export function hash2(ix, iz, salt = 0) {
+  let h = (Math.imul(ix | 0, 0x27d4eb2d) ^ Math.imul(iz | 0, 0x165667b1) ^ Math.imul(salt | 0, 0x9e3779b9)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 export function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
