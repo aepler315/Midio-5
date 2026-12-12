@@ -1,0 +1,6 @@
+# Staging verifies exact SHA-256 hashes. Keep these bytes stable on Windows.
+src/vendor/range/three-range.module.js text eol=lf
+src/vendor/range/LICENSE-three.txt text eol=lf
+src/vendor/range/runtime.json text eol=lf
+src/assets/range/v2/materials/*.json text eol=lf
+src/assets/range/v2/terrain/*.terrain.json text eol=lf

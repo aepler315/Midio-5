@@ -1,5 +1,6 @@
 // Car mode: a wake-up tap must be swallowed, and every other tap must still
 // reach the UI. Start npm start first. node tools/car-mode-smoke.mjs [url]
+import { openRangeLab } from './lib/range-lab.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { withAllWorlds } from './lib/allWorlds.mjs';
@@ -16,7 +17,7 @@ try {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto(withAllWorlds(url));
+  await openRangeLab(page, withAllWorlds(url));
   await page.locator('#demoBtn').click();
   await page.locator('#worldSelect:not(.hidden)').waitFor();
   await page.locator('#worldChooseForMe').click();

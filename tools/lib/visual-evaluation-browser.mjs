@@ -6,8 +6,8 @@ export function validateEvaluationSeeds(info, settings) {
   assert.ok(Number.isInteger(info.seed) && info.seed >= 0 && info.seed <= 0xffffffff, 'invalid song-derived seed');
 }
 
-// Uses the real upload/analysis and existing export APIs. No synthetic control
-// bus is substituted for the decoded audio.
+// Use the actual file input and decoded score on both sides of the Range
+// migration. A historical checkout retains its own fixed-step export API.
 export async function openEvaluationSong(browser, { url, audioPath, settings, diagnostics }) {
   // The OS preference is pinned off and the requested preferences are stored
   // before the app constructs anything, so the sim starts with them.
@@ -44,12 +44,29 @@ export async function openEvaluationSong(browser, { url, audioPath, settings, di
       if (new URL(req.url()).origin === origin) diagnostics.errors.push(`request failed ${new URL(req.url()).pathname}: ${req.failure()?.errorText}`);
     });
     const entry = new URL(url);
-    for (const [key, value] of Object.entries({ bulkExport: 1, exportW: settings.width, exportH: settings.height,
+    for (const [key, value] of Object.entries({ evaluation: 1, bulkExport: 1, exportW: settings.width, exportH: settings.height,
       rangeRenderer: 'v2', rangeView: settings.view, seed: settings.seed, perf: 'high' })) {
       if (value != null) entry.searchParams.set(key, value);
     }
     for (const [key, value] of Object.entries(settings.debug || {})) if (value != null) entry.searchParams.set(key, value);
     await page.goto(entry.href);
+    if (await page.locator('#world').count()) {
+      await page.locator('#fileInput').setInputFiles(audioPath);
+      await page.waitForFunction(() => window.__landscape?.ready || window.__landscape?.error, null, { timeout: 300000 });
+      const info = await page.evaluate(() => {
+        const app = window.__landscape;
+        if (app.error) throw new Error(app.error);
+        const gl = document.querySelector('#world').getContext('webgl2');
+        if (!gl || gl.isContextLost()) throw new Error('Landscape needs an active WebGL2 context');
+        const debug = gl.getExtension('WEBGL_debug_renderer_info');
+        return { durationMs: app.duration * 1000, seed: app.seed, constructionSeed: window.__landscapeConstructionSeed,
+          environment: { gl: gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL || gl.RENDERER),
+            vendor: gl.getParameter(debug?.UNMASKED_VENDOR_WEBGL || gl.VENDOR),
+            deviceMemory: navigator.deviceMemory ?? null, dpr: devicePixelRatio } };
+      });
+      validateEvaluationSeeds(info, settings);
+      return { context, page, ...info };
+    }
     await page.locator('#titleSettings').evaluate(node => { node.open = true; });
     const lyrics = page.locator('#lyricGroundingBtn');
     if (await lyrics.getAttribute('aria-pressed') === 'true') await lyrics.click();
@@ -81,6 +98,39 @@ export async function openEvaluationSong(browser, { url, audioPath, settings, di
 
 export async function renderEvaluationFrame(page, point, settings) {
   return page.evaluate(async ({ point, settings }) => {
+    const app = window.__landscape;
+    if (app) {
+      if (app.error || !app.ready) throw new Error(app.error || 'Landscape inactive');
+      // The seven historic budget rungs collapse onto three draw profiles.
+      // A legacy view, biome or palette cannot override the song's geography.
+      const quality = settings.quality <= 1 ? 2 : settings.quality <= 3 ? 1 : 0;
+      const frame = app.draw(point.timeMs / 1000, { quality, weather: 'auto',
+        reducedFlash: settings.reducedFlash, reducedMotion: settings.reducedMotion });
+      const canvas = document.querySelector('#world');
+      if (canvas.width !== settings.width || canvas.height !== settings.height) throw new Error('wrong Landscape frame size');
+      if (frame.quality !== quality) throw new Error('Landscape quality drift');
+      const { reducedMotion, reducedFlash, stats, music, pose } = frame;
+      if (reducedMotion !== settings.reducedMotion || reducedFlash !== settings.reducedFlash) {
+        throw new Error('Landscape accessibility drift at ' + point.timeMs);
+      }
+      if (!(stats?.calls > 0 && stats.triangles > 0) || canvas.getContext('webgl2').isContextLost()) {
+        throw new Error('Landscape produced no geometry');
+      }
+      if (!point.save) return null;
+      // Read within the same task as the draw: the live canvas need not keep
+      // its drawing buffer after the browser takes it for composition.
+      const thumb = document.createElement('canvas');
+      thumb.width = 64; thumb.height = 36;
+      const ctx = thumb.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(canvas, 0, 0, 64, 36);
+      return { timeMs: point.timeMs, actualTimeMs: point.timeMs, checkpoint: point.checkpoint, clips: point.clips,
+        pngData: canvas.toDataURL('image/png').split(',')[1], thumbnail: [...ctx.getImageData(0, 0, 64, 36).data],
+        range: { mode: 'landscape', active: true, viewId: 'region-' + app.seed }, quality,
+        accessibility: { reducedFlash, reducedMotion }, audio: { heardTimeMs: point.timeMs, energy: music.energy, bands: [...music.bands] },
+        controls: { camera: pose, storm: { amount: stats.storm, drive: music.storm } }, render: stats,
+        presentation: { look: 'natural' }, requestedPresentation: settings.presentation ?? null,
+        output: { width: canvas.width, height: canvas.height }, dpr: devicePixelRatio, seed: app.seed };
+    }
     const smw = window.__SMW;
     const beforeDraw = () => {
       if (settings.biome) smw.sim.biomes.currentBlend = { from: settings.biome, to: settings.biome, t: 1,

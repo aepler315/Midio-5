@@ -2,9 +2,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { writePlexPublicConfig } from './write-plex-public-config.mjs';
-
-const REQUIRED = ['index.html', 'CNAME', 'src/main.js', 'soundfonts'];
 
 function overlaps(a, b) {
   const rel = path.relative(a, b);
@@ -102,12 +99,10 @@ function validateRuntimeMetadata(runtime) {
 /**
  * Range v2 delivery checks on a staged tree: the local renderer bundle must
  * be exactly what tools/build-range-runtime.mjs builds from the locked
- * dependencies (rebuilt here when they are installed), and every view in
- * the runtime scene catalog must ship its real terrain manifest and payload
- * with the hashes the catalog and manifest declare -- no LFS pointers, no
- * unresolved slots. Skipped for trees that carry no Range v2 runtime.
+ * dependencies (rebuilt here when they are installed). Only a pre-Range
+ * archive with no Range footprint can skip this check.
  */
-export async function verifyRangeRuntime(sourceDir, outputDir) {
+async function verifyRangeBundle(sourceDir, outputDir) {
   const vendor = path.join(outputDir, 'src', 'vendor', 'range');
   let runtime;
   try { runtime = JSON.parse(await fs.readFile(path.join(vendor, 'runtime.json'), 'utf8')); }
@@ -145,6 +140,14 @@ export async function verifyRangeRuntime(sourceDir, outputDir) {
     }
     rebuilt = true;
   }
+  return { checked: true, rebuilt };
+}
+
+// Historical Range views also need a backed catalog. The procedural renderer
+// has no DEM dependency. It still verifies the same pinned WebGL bundle.
+export async function verifyRangeRuntime(sourceDir, outputDir) {
+  const bundle = await verifyRangeBundle(sourceDir, outputDir);
+  if (!bundle.checked) return bundle;
   const catalogPath = path.join(outputDir, 'src', 'world', 'terrain', 'sceneCatalogData.js');
   const views = [];
   // A Range-enabled build (runtime.json exists) imports the catalog in its
@@ -175,7 +178,7 @@ export async function verifyRangeRuntime(sourceDir, outputDir) {
       views.push(view.id);
     }
   }
-  return { checked: true, rebuilt, views };
+  return { ...bundle, views };
 }
 
 export async function assertStagePaths(sourceDir, outputDir) {
@@ -197,26 +200,64 @@ export async function assertStagePaths(sourceDir, outputDir) {
   return { source, output };
 }
 
+const textureRoot = 'src/assets/range/v2/textures';
+
+// Workers load through new URL(..., import.meta.url), outside the normal
+// static import graph. Start from every Landscape module, including workers.
+// esbuild only discovers dependencies. The browser gets the original modules
+// at their original paths, so relative worker and texture URLs stay valid.
+async function landscapeFiles(source) {
+  const { build } = await import('esbuild');
+  const entries = (await fs.readdir(path.join(source, 'src/landscape')))
+    .filter(file => /^[\w.-]+\.(?:js|css)$/.test(file) && !file.startsWith('.'))
+    .map(file => 'src/landscape/' + file);
+  const html = await fs.readFile(path.join(source, 'index.html'), 'utf8');
+  if (!entries.some(file => file.endsWith('.js') && html.includes(file))) {
+    throw new Error('index.html must load the Landscape entry module');
+  }
+  const { metafile } = await build({
+    absWorkingDir: source, entryPoints: entries, bundle: true, format: 'esm',
+    outdir: '_site', write: false, metafile: true, treeShaking: false,
+  });
+  const files = new Set(['index.html', 'src/vendor/range/runtime.json', 'src/vendor/range/LICENSE-three.txt']);
+  if (await exists(path.join(source, 'CNAME'))) files.add('CNAME');
+  for (const file of Object.keys(metafile.inputs)) {
+    if (!/^src\/(landscape|vendor\/range|utils|audio|world\/alpine)\/[\w.-]+\.(js|css)$/.test(file)
+      || /(?:synth|soundfont|actor|inhabitedshore)/i.test(file)) {
+      throw new Error(`Unexpected Landscape runtime dependency: ${file}`);
+    }
+    files.add(file);
+  }
+  const textures = await fs.readdir(path.join(source, textureRoot));
+  const maps = textures.filter(file => /^[\w-]+\.webp$/.test(file));
+  if (!maps.length || textures.some(file => file.endsWith('.webp.json') && !maps.includes(file.slice(0, -5)))) {
+    throw new Error('Landscape material maps are missing');
+  }
+  for (const name of maps) {
+    const file = `${textureRoot}/${name}`;
+    const meta = JSON.parse(await fs.readFile(path.join(source, file + '.json'), 'utf8'));
+    const data = await fs.readFile(path.join(source, file));
+    if (data.byteLength !== meta.bytes || sha256(data) !== meta.sha256) {
+      throw new Error(`Landscape texture ${name} does not match its metadata`);
+    }
+    files.add(file);
+    files.add(file + '.json');
+  }
+  return files;
+}
+
 export async function stageSite(sourceDir, outputDir) {
   const { source, output } = await assertStagePaths(sourceDir, outputDir);
-  for (const required of REQUIRED) {
-    try { await fs.access(path.join(source, required)); }
-    catch { throw new Error(`Missing required runtime input: ${required}`); }
-  }
-
+  const files = await landscapeFiles(source);
   await fs.rm(output, { recursive: true, force: true });
   await fs.mkdir(output, { recursive: true });
-  await Promise.all([
-    fs.copyFile(path.join(source, 'index.html'), path.join(output, 'index.html')),
-    fs.copyFile(path.join(source, 'CNAME'), path.join(output, 'CNAME')),
-    fs.cp(path.join(source, 'src'), path.join(output, 'src'), { recursive: true }),
-    fs.cp(path.join(source, 'soundfonts'), path.join(output, 'soundfonts'), { recursive: true }),
-    fs.writeFile(path.join(output, '.nojekyll'), ''),
-  ]);
-  await writePlexPublicConfig(path.join(output, 'src/config/plex.json'), {
-    apiBase: process.env.MIDIO_PLEX_PUBLIC_API_BASE || '',
-  });
-  await verifyRangeRuntime(source, output);
+  for (const file of files) {
+    const target = path.join(output, file);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.copyFile(path.join(source, file), target);
+  }
+  await fs.writeFile(path.join(output, '.nojekyll'), '');
+  await verifyRangeBundle(source, output);
   return output;
 }
 

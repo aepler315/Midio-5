@@ -7,6 +7,7 @@
 // those frames fall on the same timestamps.
 //
 // Usage: node tools/bulk-export.mjs --help
+import { openRangeLab } from './lib/range-lab.mjs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -462,7 +463,7 @@ async function main() {
       entry.searchParams.set('exportH', String(first.height));
       if (opts.seed != null) entry.searchParams.set('seed', String(opts.seed));
       if (opts.presentation) await page.addInitScript(prefs => localStorage.setItem('smw:display:v2', JSON.stringify(prefs)), opts.presentation);
-      await page.goto(entry.href);
+      await openRangeLab(page, entry.href);
       const info = await loadSong(page, file, opts);
       const durationMs = opts.maxSeconds != null
         ? Math.min(info.durationMs, opts.maxSeconds * 1000)

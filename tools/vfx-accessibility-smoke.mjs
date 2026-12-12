@@ -5,7 +5,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { manifestForCase } from './lib/visual-evaluation.mjs';
-import { snapshotSource, serveSnapshot } from './lib/visual-evaluation-server.mjs';
+import { serveSnapshot } from './lib/visual-evaluation-server.mjs';
+import { snapshotRangeLab } from './lib/range-lab.mjs';
 import { openEvaluationSong, renderEvaluationFrame } from './lib/visual-evaluation-browser.mjs';
 
 const source = path.resolve(process.argv[3] || '.');
@@ -14,7 +15,7 @@ const audioPath = path.resolve(process.argv[4] || '.smoke/addendum-candidate/con
 const matrix = JSON.parse(await fs.readFile('test/fixtures/visual-evaluation-vfx.json', 'utf8'));
 const settings = { ...manifestForCase(matrix, 'q2-natural-inland-flash').settings, reducedFlash: false };
 await fs.mkdir(out, { recursive: false });
-const snapshot = await snapshotSource(source), server = await serveSnapshot(snapshot);
+const snapshot = await snapshotRangeLab(source), server = await serveSnapshot(snapshot);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const diagnostics = { errors: [], warnings: [], loadedFiles: new Set() };
 const report = { passed: false, song: 'contrast', timeMs: 12000, injection: 'returning-section cut flash = 1', sourceDigest: snapshot.digest, frames: [] };

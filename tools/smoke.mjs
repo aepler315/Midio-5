@@ -5,6 +5,7 @@
 // With no recording, a synthetic fixture is generated. Pass one to run the
 // same checks against real music; it should be at least 15 seconds long,
 // or the playback checks run out of song before they finish.
+import { openRangeLab } from './lib/range-lab.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -108,7 +109,7 @@ export async function runAudioSmoke({
     // playback. The audio-analysis/rendering path stays real.
     await page.route('**/soundfonts/', (route) => route.fulfill({ json: [] }));
     await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
-    const response = await page.goto(withLegacyRange(withAllWorlds(url)), { waitUntil: 'load' });
+    const response = await openRangeLab(page, withLegacyRange(withAllWorlds(url)), { waitUntil: 'load' });
     check('homepage loads', response?.ok());
     await page.locator('#loader:not(.hidden)').waitFor({ state: 'visible' });
     // A fresh context has no cached analysis or saved preferences. Disable

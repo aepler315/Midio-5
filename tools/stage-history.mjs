@@ -3,7 +3,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { stageSite, assertStagePaths } from './stage-site.mjs';
+import { assertStagePaths } from './stage-site.mjs';
+import { stageRangeLab } from './lib/range-lab.mjs';
 import { readHistory } from './lib/version-history.mjs';
 import { HISTORY_ENGINE_BRIDGE } from '../src/ui/HistoryFiles.js';
 
@@ -16,7 +17,7 @@ export async function stageHistory({ sourceDir = '.', outputDir = '_site', ref =
   for (const entry of history.entries.filter(e => !e.live)) for (const blob of Object.values(bySha.get(entry.sourceSha).files)) objects.add(blob);
   const scratch = await fs.mkdtemp(path.join(os.tmpdir(), 'midio-history-')); const staged = path.join(scratch, 'site');
   try {
-    await stageSite(source, staged);
+    await stageRangeLab(source, staged);
     const mainPath = path.join(staged, 'src/main.js');
     const main = await fs.readFile(mainPath, 'utf8');
     if (!main.includes('__MIDIO_VERSION_ADAPTER')) await fs.appendFile(mainPath, HISTORY_ENGINE_BRIDGE);

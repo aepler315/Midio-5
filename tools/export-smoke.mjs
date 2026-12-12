@@ -25,7 +25,7 @@ import { chromium } from 'playwright';
 import { withAllWorlds, withLegacyRange } from './lib/allWorlds.mjs';
 import { landscapeOwnership, assertLandscapeOwnership } from './range-scene-smoke.mjs';
 import { seedBrowserConstruction, installSeedReceiver } from './lib/landscape-browser.mjs';
-import { snapshotSource } from './lib/visual-evaluation-server.mjs';
+import { openRangeLab, snapshotRangeLab } from './lib/range-lab.mjs';
 import { inspectPixelFrame, assertMeaningfulFrame } from './lib/pixel-evidence.mjs';
 import { worldAnalysisReady } from './world-frame.mjs';
 
@@ -124,7 +124,7 @@ const inspect = async (page, bytes, mime, sampleTime = 2) => page.evaluate(async
   }
 }, { b64: bytes.toString('base64'), type: mime, sampleTime });
 
-const provenance={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),source:(await snapshotSource(process.cwd())).digest};
+const provenance={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),source:(await snapshotRangeLab(process.cwd())).digest};
 let runError, failureState, page;
 const errors = [];
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH,
@@ -186,7 +186,7 @@ try {
   if (v2) { entry.searchParams.set('rangeRenderer', 'v2'); entry.searchParams.set('rangeView', 'teton-jackson-lake'); }
   const webgl = process.env.EXPORT_RENDERER === 'webgl';
   if (webgl) entry.searchParams.set('renderer', 'webgl');
-  await page.goto(v2 ? withAllWorlds(entry.href) : withLegacyRange(withAllWorlds(entry.href)));
+  await openRangeLab(page, v2 ? withAllWorlds(entry.href) : withLegacyRange(withAllWorlds(entry.href)));
   await page.locator('#titleSettings').evaluate((node) => { node.open = true; });
   const lyrics = page.locator('#lyricGroundingBtn');
   if (await lyrics.getAttribute('aria-pressed') === 'true') await lyrics.click();
@@ -407,7 +407,7 @@ try {
   await browser.close();
 }
 
-check('public source stayed fixed during recording',(await snapshotSource(process.cwd())).digest===provenance.source);
+check('public source stayed fixed during recording',(await snapshotRangeLab(process.cwd())).digest===provenance.source);
 const failed = checks.filter((c) => !c.ok);
 await fs.writeFile(path.join(out, 'report.json'), JSON.stringify({ ...provenance,
   seed:315,fixture:'gen-test-wav/120bpm',audioSha256:createHash('sha256').update(await fs.readFile(wav)).digest('hex'),error:runError,failureState,errors,browser:browser.version(),checks,pixelRecordings }, null, 2));

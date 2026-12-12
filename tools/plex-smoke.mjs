@@ -9,7 +9,8 @@ import { createFakePms, syntheticWav } from '../test/helpers/plex-fixtures.mjs';
 import { readPlexConfig } from './plex/config.mjs';
 import { createPlexClient } from './plex/client.mjs';
 import { createPlexServer } from './plex/server.mjs';
-import { stageSite } from './stage-site.mjs';
+import { snapshotRangeLab, stageRangeLab } from './lib/range-lab.mjs';
+import { tmpdir } from 'node:os';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, '.smoke/plex');
@@ -45,7 +46,7 @@ try {
   adapter = createPlexServer({ config, client: createPlexClient(config) });
   await adapter.ready; await listen(adapter);
   apiBase = `http://127.0.0.1:${adapter.address().port}/api/plex/v1`;
-  app = await serveSnapshot(await snapshotSource(root)); config.allowedOrigins.push(app.url);
+  app = await serveSnapshot(await snapshotRangeLab(root)); config.allowedOrigins.push(app.url);
   browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'], ...(process.env.PLAYWRIGHT_CHROMIUM_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } : {}) });
   const newPage = async ({ enabled = true, blockedStorage = false, staged = false } = {}) => {
     await context?.close();
@@ -294,12 +295,20 @@ try {
     }
   }
   if (!selected || selected === 'playback') {
-    // Generated production configuration, no network interception for this pass.
+    // Keep the archived Plex fixture out of the production staging directory.
     const previousApiBase = process.env.MIDIO_PLEX_PUBLIC_API_BASE;
-    try { process.env.MIDIO_PLEX_PUBLIC_API_BASE = apiBase; await stageSite(root, path.join(root, '_site')); }
-    finally { if (previousApiBase === undefined) delete process.env.MIDIO_PLEX_PUBLIC_API_BASE; else process.env.MIDIO_PLEX_PUBLIC_API_BASE = previousApiBase; }
-    await app.close();
-    app = await serveSnapshot(await snapshotSource(path.join(root, '_site'))); config.allowedOrigins.push(app.url);
+    const work = await fs.mkdtemp(path.join(tmpdir(), 'midio-plex-lab-'));
+    try {
+      process.env.MIDIO_PLEX_PUBLIC_API_BASE = apiBase;
+      const lab = await stageRangeLab(root, path.join(work, 'site'));
+      await app.close();
+      app = await serveSnapshot(await snapshotSource(lab));
+      config.allowedOrigins.push(app.url);
+    } finally {
+      if (previousApiBase === undefined) delete process.env.MIDIO_PLEX_PUBLIC_API_BASE;
+      else process.env.MIDIO_PLEX_PUBLIC_API_BASE = previousApiBase;
+      await fs.rm(work, { recursive: true, force: true });
+    }
     await newPage({ blockedStorage: true, staged: true }); await open(); await tracks(); await pick('31'); await waitPlaying({ id: '31' });
     const plexState = await bufferKey();
     check('generated public config and blocked IndexedDB still play', !!plexState.source);

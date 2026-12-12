@@ -13,7 +13,8 @@ Revision tagged against the 20432ab audit unless a later row says otherwise.
 | --- | --- | --- |
 | Root unit tests | Node 24 on `ubuntu-latest` | `.github/workflows/test.yml` job `test` (`npm test`) |
 | Root lint + high-severity audit | Node 24 on `ubuntu-latest` | same job (`npm run lint`, `npm audit --audit-level=high`) |
-| Browser smoke | Playwright Chromium on `ubuntu-latest` | job `audio-smoke` |
+| Landscape browser smoke | Playwright Chromium on `ubuntu-latest` | job `landscape-production` |
+| Historical Range browser smoke | Playwright Chromium on `ubuntu-latest` | job `audio-smoke` |
 | Local audio-only app | Chromium-family browsers | README + `npm start` on loopback |
 
 Since 2026-10-14 the repository is private, and GitHub-hosted runners for
@@ -51,21 +52,25 @@ the `audio-smoke` job.
 | `test` | `npm ci`, `npm audit --audit-level=high`, `npm run lint`, `npm test` | zero failing Node tests under `test/*.js`, `test/*.mjs`, `test/helpers/*.js`; lint clean; no high+ npm advisories | Unit contracts for analysis, library fakes, export estimates, UI helpers | Real IndexedDB in a browser; Firefox/Safari; long recordings; physical devices |
 | `pixel-presentation` | `npm run test:retro` (24-minute harness bound; 30-minute job) | real DPR raster grid/boundaries, completed-capture palette membership, meaningful/changing Range content, scene bars, explicit export rejection | Chromium default v2 versus explicit legacy, eight representative export profiles/sizes, persisted settings, context recovery where available | Device performance, non-Chromium engines, every profile combination; failed driver runs remain failed evidence |
 | `plex-smoke` | `npm run test:plex` against its synthetic PMS, dedicated adapter, and generated staged artifact | zero failed catalog, ownership, cancellation, PCM, playback, or export assertions; no uncaught browser errors | Anonymous Chromium catalog, paging, actual loader races/cancellation, no token-bearing browser calls, blocked-storage recovery, offline playback, source/cache identity | Live PMS, external HTTPS ingress, real library format compatibility, non-Chromium or head-unit hardware; see [deployment guide](./plex-integration.md) |
-| `audio-smoke` | Playback/lighting/shading/seek/world/export/car/URL-loader smokes against source, then `stage:site` + `test:bootstrap` against that artifact | each script exits 0; staged Browse opens a real chooser; artifacts under `.smoke/` | Chromium can boot the actual public file set, upload a short synthetic fixture, pick a world, draw, seek, and start an export | Watchability, identity, other engines, songs longer than the fixture |
+| `audio-smoke` | Historical playback, lighting, shading, seek, world, export, car and URL loader tests against the source tree | All scripts exit 0 | Archived controls still load a file, pick a world, draw, seek and start an export | Public Landscape presentation |
+| `landscape-production` | `npm run stage:site` then `SITE_ROOT=_site node tools/landscape-check.mjs` | No browser or WebGL errors, musical contrast, over 800 m of travel, repeatable seek, stable reduced-motion camera | The staged renderer can load a recording and draw distinct frames on the intended route | Long sessions, sustained hardware frame rate, artistic approval, mobile devices |
 
-GitHub Pages deploy stages one artifact with `stage:site`, runs bootstrap and
-audio playback against that exact directory, uploads it, and deploys only
-after the reusable validation workflow succeeds. It publishes `index.html`,
-`src/`, `soundfonts/`, `CNAME`, and `.nojekyll`; it does not publish tools,
-tests, raw terrain inputs, or the Soulseek bridge.
+After validation, Pages stages the site, runs the Landscape smoke against
+that directory and uploads the tested files. It publishes `index.html`, the
+Landscape scripts and CSS, both workers, imported dependencies, the verified
+Range WebGL runtime and material maps, `.nojekyll` and an optional `CNAME`.
+The archived shell in `test/fixtures/range-lab.html` is confined to historical
+tests and archive tools. The `audio-smoke`, `pixel-presentation` and
+`plex-smoke` jobs cover that shell. The public build excludes its runner,
+soundfonts, generated soundtrack and supporting services.
 
 ## Thresholds that are measured today
 
 - Root CI: the `test` job must be green. The 20432ab audit recorded 2,735
   passing root tests on that commit; later main may differ. Do not treat
   the audit count as a live gate.
-- Browser smoke: generated ~24 s PCM fixture, 720p, lyrics off, timeline
-  synth muted. Failure exits nonzero.
+- The Landscape browser smoke opens a 24 s PCM test fixture, captures
+  640 × 360 frames and checks seek replay error below 0.003.
 - World quality: the 80% holdout appeal/timing target in
   [world-quality-evaluation.md](./world-quality-evaluation.md) stays a
   target. `claimed: false` until a revision-tagged holdout sheet exists.

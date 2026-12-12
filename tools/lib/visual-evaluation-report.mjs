@@ -5,19 +5,20 @@ const document = (title, body, script = '') => `<!doctype html><html lang="en"><
 <h1>${escapeHtml(title)}</h1>${body}${script ? `<script>${script}</script>` : ''}</html>`;
 
 export function renderRunReport(report) {
+  const inland = report.songs.some(song => song.frames.some(f => f.range?.mode === 'landscape'));
   const songs = report.songs.map((s, index) => `<section><h2>${escapeHtml(s.id)}</h2>
     <p>${escapeHtml(s.fixture ? `Generated ${s.fixture} fixture` : 'Local recording')} · audio SHA-256 ${escapeHtml(s.audioSha256)}<br>
     ${escapeHtml(s.durationMs ?? '?')} ms · ${s.frames.length} saved frames</p>
     ${s.audio ? `<audio id="audio-${index}" controls preload="metadata" src="${escapeHtml(s.audio)}"></audio>` : ''}
     ${(s.clips || []).map((c, n) => `<button data-song="${index}" data-clip="${n}">Play clip ${(c.startMs / 1000).toFixed(2)}–${((c.startMs + c.durationMs) / 1000).toFixed(2)}s</button>`).join('')}
     ${(s.clips || []).length ? `<img id="clip-${index}" alt="Motion clip frames" style="max-width:${report.settings.width}px;display:none">` : ''}
-    <div class="grid">${s.frames.filter(f => f.checkpoint).map(f => `<figure><a href="${escapeHtml(f.png)}"><img loading="lazy" src="${escapeHtml(f.png)}" alt="${escapeHtml(s.id)} at ${f.actualTimeMs}ms"></a><figcaption>Requested ${(f.timeMs / 1000).toFixed(3)}s · actual ${(f.actualTimeMs / 1000).toFixed(3)}s<br>v2 ${escapeHtml(f.range?.viewId)} · quality ${f.quality}${f.accessibility ? ` · flash ${f.accessibility.reducedFlash ? 'reduced' : 'full'} · motion ${f.accessibility.reducedMotion ? 'reduced' : 'full'}` : ' · preferences unverified'}<br>Energy ${Number(f.audio?.energy ?? 0).toFixed(3)} · storm ${Number(f.controls?.storm?.amount ?? 0).toFixed(3)}</figcaption></figure>`).join('')}</div>
+    <div class="grid">${s.frames.filter(f => f.checkpoint).map(f => `<figure><a href="${escapeHtml(f.png)}"><img loading="lazy" src="${escapeHtml(f.png)}" alt="${escapeHtml(s.id)} at ${f.actualTimeMs}ms"></a><figcaption>Requested ${(f.timeMs / 1000).toFixed(3)}s · actual ${(f.actualTimeMs / 1000).toFixed(3)}s<br>${escapeHtml(f.range?.mode)} ${escapeHtml(f.range?.viewId)} · quality ${f.quality}${f.accessibility ? ` · flash ${f.accessibility.reducedFlash ? 'reduced' : 'full'} · motion ${f.accessibility.reducedMotion ? 'reduced' : 'full'}` : ' · preferences unverified'}<br>Energy ${Number(f.audio?.energy ?? 0).toFixed(3)} · storm ${Number(f.controls?.storm?.amount ?? 0).toFixed(3)}</figcaption></figure>`).join('')}</div>
     <details><summary>All consecutive clip frames</summary><div class="grid">${s.frames.filter(f => f.clips.length).map(f => `<figure><img loading="lazy" src="${escapeHtml(f.png)}" alt="${escapeHtml(s.id)} ${f.actualTimeMs}ms"><figcaption>${f.actualTimeMs.toFixed(2)}ms</figcaption></figure>`).join('')}</div></details>
     <details><summary>Diagnostics</summary><pre>${escapeHtml(JSON.stringify({ errors: s.errors, warnings: s.warnings }, null, 2))}</pre></details></section>`).join('');
   return document('Midio visual evaluation', `<p class="status">Capture: ${escapeHtml(report.status)} · visual judgment: unreviewed</p>
   <p>${escapeHtml(report.settings.mode)} export sampling · ${report.settings.width} × ${report.settings.height} · ${report.settings.fps} FPS clip cadence.<br>
   Sparse runs advance simulation across gaps but do not draw every intervening frame. Continuous runs draw from zero. These are actual app renders; software WebGL timing is not device FPS.</p>
-  <p>Source ${escapeHtml(report.source?.commit)} · ${escapeHtml(report.source?.digest)}<br>Browser ${escapeHtml(report.browser)} · seed ${report.settings.seed} · quality ${report.settings.quality} · reduced flash ${report.settings.reducedFlash ?? false} · reduced motion ${report.settings.reducedMotion ?? false} · pinned view ${escapeHtml(report.settings.view ?? 'natural')} / biome ${escapeHtml(report.settings.biome ?? 'natural')}</p>
+  <p>Source ${escapeHtml(report.source?.commit)} · ${escapeHtml(report.source?.digest)}<br>Browser ${escapeHtml(report.browser)} · construction seed ${report.settings.seed} · requested rung ${report.settings.quality} · reduced flash ${report.settings.reducedFlash ?? false} · reduced motion ${report.settings.reducedMotion ?? false} · ${inland ? 'Full-resolution Landscape uses the recording fingerprint for terrain. Legacy view, biome and palette settings are inactive.' : `pinned view ${escapeHtml(report.settings.view ?? 'natural')} / biome ${escapeHtml(report.settings.biome ?? 'natural')}`}</p>
   <p>Listen and inspect: Is the intended object answering the audible attack? Does quiet material stay quiet? Does the climax preserve that response? Is camera movement coherent? Are terrain, sky and water readable together? Record each finding with song, time and hypothesis.</p>
   ${report.error ? `<pre class="status">${escapeHtml(report.error)}</pre>` : ''}${songs}`, `
   const songs=${json(report.songs.map(s => ({ frames: s.frames.map(f => ({ actualTimeMs: f.actualTimeMs, png: f.png, clips: f.clips })), clips: s.clips || [] })))};
@@ -42,7 +43,10 @@ export function renderRunReport(report) {
 }
 
 export function renderComparisonReport(diff, before, after) {
+  const migration = diff.migration ? `<p>Range v2 and Landscape use different fingerprints and clocks. The recorded audio and requested times match. This comparison is for visual review.</p>
+  ${diff.migration.map(s => `<p>${escapeHtml(s.id)} · seeds ${s.beforeSeed} → ${s.afterSeed} · duration change ${s.durationDeltaMs.toFixed(3)} ms · largest frame-time offset ${s.maxOffsetMs.toFixed(3)} ms</p>`).join('')}` : '';
   return document('Midio before / after', `<p class="status">Visual judgment: unreviewed</p>
+  ${migration}
   <p>Inputs, capture schedule, settings and browser match. Source changes: ${escapeHtml(before.source?.commit)} → ${escapeHtml(after.source?.commit)}.<br>
   Accessibility provenance: ${escapeHtml(diff.accessibility?.provenance ?? 'unknown')}${diff.accessibility?.freshBaselineRequired ? ' — the baseline predates verified preferences; capture a fresh baseline before relying on matched flash/motion state' : ''}.
   Pixel differences show change, not improvement. Listen to the matching audio in the baseline and candidate reports before accepting a change.</p>

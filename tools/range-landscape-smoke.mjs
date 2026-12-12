@@ -1,4 +1,5 @@
 // Deterministic, full-composite browser evidence. See docs/range-landscape-validation.md.
+import { openRangeLab } from './lib/range-lab.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -141,7 +142,7 @@ async function main() {
         entry.searchParams.set('rangeRenderer', 'legacy');
         entry.searchParams.set('exportW', String(job.width * job.dpr));
         entry.searchParams.set('exportH', String(job.height * job.dpr));
-        await page.goto(entry.href);
+        await openRangeLab(page, entry.href);
         await page.locator('#titleSettings').evaluate(node => { node.open = true; });
         const lyrics = page.locator('#lyricGroundingBtn');
         if (await lyrics.getAttribute('aria-pressed') === 'true') await lyrics.click();

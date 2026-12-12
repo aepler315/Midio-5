@@ -2,6 +2,7 @@
 // pixels; this fixed-step matrix never measures live playback performance.
 // node tools/landscape-performance-smoke.mjs --url URL --fixtures DIR --output DIR
 //   [--suite matrix|motion|handoff|shared|midi-travel|all] [--source-root DIR]
+import { openRangeLab } from './lib/range-lab.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -331,7 +332,7 @@ async function handoff() {
   await page.route('**/soundfonts/', route => route.fulfill({ json: [] }));
   await context.route(/^https:\/\//, route => route.abort());
   const entry = new URL(args.url); entry.searchParams.set('seed', String(report.seed)); entry.searchParams.set('rangeView', 'teton-jackson-lake'); entry.searchParams.set('worlds', 'all');
-  await page.goto(entry.href);
+  await openRangeLab(page, entry.href);
   await page.locator('#titleSettings').evaluate(n => { n.open = true; });
   if (await page.locator('#lyricGroundingBtn').getAttribute('aria-pressed') === 'true') await page.locator('#lyricGroundingBtn').click();
   await page.locator('#fileInput').setInputFiles(path.join(fixtures, 'pilot-120s.wav'));

@@ -207,7 +207,9 @@ export async function runForestSmoke(args) {
     browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined,
       args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
     report.browser = browser.version();
-    const s = await openSong(forestBrowser(browser, args), { url: args.url, wav, width: 1920, height: 1080, params: report.params });
+    const s = await openSong(forestBrowser(browser, args), {
+      url: args.url, wav, width: 1920, height: 1080, params: report.params, noIsolation: args.noIsolation,
+    });
     report.errors = s.errors;
     report.environment = await s.page.evaluate(() => {
       const scene = window.__SMW.sim.biomes.rangePresentation.scene, gl = scene.renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');

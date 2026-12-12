@@ -7,7 +7,7 @@
 # cancel a capture already running. Set the repository variable HEAVY_RUNNER
 # (for example to `self-hosted`) to run it on your own runner; see
 # docs/self-hosted-runner.md.
-name: Landscape visual
+name: Historical Range visual
 
 on:
   pull_request:
@@ -57,8 +57,7 @@ jobs:
       - name: Capture the primary Range preset
         run: |
           mkdir -p .smoke
-          npm run stage:site
-          SITE_ROOT=_site HOST=127.0.0.1 PORT=8091 node tools/serve.js > .smoke/landscape-server.log 2>&1 &
+          HOST=127.0.0.1 PORT=8091 node tools/serve.js > .smoke/landscape-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           node tools/range-landscape-smoke.mjs \

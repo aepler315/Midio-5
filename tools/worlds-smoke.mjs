@@ -16,6 +16,7 @@
 // So the audit wraps individual draw passes and measures what each one
 // actually changes on the stage, rather than judging the composite. A pass
 // that runs and paints nothing is now a failure with a name attached.
+import { openRangeLab } from './lib/range-lab.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -175,7 +176,7 @@ async function preferenceSmoke(viewport) {
     const entry = new URL(url);
     entry.searchParams.set('seed', '315');
     const open = async () => {
-      await page.goto(withAllWorlds(entry.href));
+      await openRangeLab(page, withAllWorlds(entry.href));
       await page.locator('#titleSettings').evaluate((node) => { node.open = true; });
     };
     const state = () => page.evaluate(() => ({
@@ -236,7 +237,7 @@ async function preferenceSmoke(viewport) {
     const page = await blocked.newPage();
     await page.route('**/soundfonts/', route => route.fulfill({ json: [] }));
     await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }));
-    await page.goto(withAllWorlds(new URL(url).href));
+    await openRangeLab(page, withAllWorlds(new URL(url).href));
     await page.locator('#titleSettings').evaluate((node) => { node.open = true; });
     const pressed = () => page.evaluate(() => ['#reducedFlashBtn', '#reducedMotionBtn'].map(q => document.querySelector(q).getAttribute('aria-pressed')));
     assert.deepEqual(await pressed(), ['true', 'true'], 'OS reduction applies to both when storage is blocked');
@@ -263,7 +264,7 @@ try {
       const entry = new URL(url);
       entry.searchParams.set('seed', '315');
       entry.searchParams.set('perf', 'high'); // start the ladder at full quality
-      await page.goto(withAllWorlds(entry.href));
+      await openRangeLab(page, withAllWorlds(entry.href));
       // The title screen's settings live behind a disclosure now, so that a
       // returning player's first screenful is their music rather than a
       // wall of preferences. Open it before reaching for one.

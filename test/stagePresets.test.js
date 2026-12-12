@@ -1,4 +1,4 @@
-// The stage-resolution menu lives in index.html and the presets it names
+// The historical stage menu lives in the lab and the presets it names
 // live in StagePresets.js -- two files with no compile-time link between
 // them. An option whose value no preset answers to silently falls back to
 // 1080p, which on the 8-bit entry would mean the one setting a struggling
@@ -14,12 +14,12 @@ import {
 } from '../src/render/StagePresets.js';
 
 const indexHtml = readFileSync(
-  fileURLToPath(new URL('../index.html', import.meta.url)), 'utf8',
+  fileURLToPath(new URL('fixtures/range-lab.html', import.meta.url)), 'utf8',
 );
 
 function stageResOptionValues() {
   const select = indexHtml.match(/<select id="stageRes"[\s\S]*?<\/select>/);
-  assert.ok(select, 'index.html should still have a #stageRes select');
+  assert.ok(select, 'the Range fixture should still have a #stageRes select');
   return [...select[0].matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
 }
 

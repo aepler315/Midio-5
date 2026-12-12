@@ -143,7 +143,12 @@ jobs:
       - name: Compare base and candidate for review
         if: github.event_name == 'pull_request' && steps.base.outcome == 'success'
         continue-on-error: true
-        run: npm run visual:eval -- --compare .smoke/vfx/base .smoke/vfx/candidate --out .smoke/vfx/review
+        run: |
+          options=()
+          if node -e "process.exit(require('./.smoke/vfx/base/report.json').songs[0].frames[0].range.mode==='v2'?0:1)"; then
+            options+=(--compare-renderers)
+          fi
+          npm run visual:eval -- --compare .smoke/vfx/base .smoke/vfx/candidate --out .smoke/vfx/review "${options[@]}"
       - name: Retain rendered evidence and failure diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

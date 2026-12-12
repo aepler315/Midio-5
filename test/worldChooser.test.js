@@ -43,7 +43,7 @@ test('chooser uses each registered world directly when there is no tailored vari
 });
 
 test('chooser copy never ranks worlds or mentions a score', () => {
-  const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+  const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'range-lab.html'), 'utf8');
   const start = html.indexOf('id="worldSelect"');
   const end = html.indexOf('id="hud"');
   assert.ok(start >= 0 && end > start);
