@@ -61,6 +61,21 @@ test('a finer landscape grid changes local clearance without rerouting the fligh
   }
 });
 
+test('a wider mix opens the lens smoothly without changing travel or moving the held overlook', () => {
+  const narrow = createDirector(valley, 32, score);
+  const wide = createDirector(valley, 32, t => ({ ...score(t), spread: t >= 8 && t < 24 ? 1 : 0 }));
+  const { fov, ...pose } = wide(15);
+  const { fov: base, ...original } = narrow(15);
+  assert.deepEqual(pose, original);
+  assert.ok(fov > base + 3 && fov <= 60);
+  assert.deepEqual(wide(0,true), wide(15,true));
+  assert.deepEqual(wide(4), narrow(4));
+  for (let i = 0; i < 32 * 24; i++) {
+    const now = wide(i/24).fov;
+    assert.ok(now <= 60 && Math.abs(wide((i+1)/24).fov - now) < .2);
+  }
+});
+
 for (const seed of [315, 43]) {
   test('an extended flight clears every sampled cell, water and canopy on seed ' + seed, () => {
     const region = seed === 315 ? valley : generateRegion(seed, 385);

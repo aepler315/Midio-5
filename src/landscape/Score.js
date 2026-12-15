@@ -39,9 +39,14 @@ function readBlock(buffer, start) {
 // mono and opposite-phase stereo without a second transform.
 export function createAnalyzer({ n, size, sampleRate }) {
   const raw = lanes(n);
+  const leftPower = new Float32Array(n), rightPower = new Float32Array(n), cross = new Float32Array(n);
   const win = Float64Array.from({ length: size }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / (size - 1)));
   const re = new Float64Array(size), im = new Float64Array(size);
   const bins = EDGES.map(hz => clamp(Math.round(hz * size / sampleRate), 1, size / 2));
+  // Gatefold's framing band. A centred sub or kick should not close the
+  // lens on a wide chord. Reuse the packed transform for both channels.
+  const lo = Math.ceil(300 * size / sampleRate);
+  const hi = Math.min(size / 2, Math.ceil(9000 * size / sampleRate));
   function consume({ start, end, first, channels }) {
     const [left, right] = channels;
     for (let f = start; f < end; f++) {
@@ -51,6 +56,21 @@ export function createAnalyzer({ n, size, sampleRate }) {
         im[i] = right ? win[i] * right[off + i] : 0;
       }
       fft(re, im);
+      if (right) {
+        let ll = 0, rr = 0, lr = 0;
+        for (let k = lo; k < hi; k++) {
+          // Z(k) + conj(Z(-k)) = 2L(k), difference = 2iR(k).
+          const a = re[k] + re[size-k], b = im[k] - im[size-k];
+          const c = im[k] + im[size-k], d = re[size-k] - re[k];
+          ll += a*a + b*b;
+          rr += c*c + d*d;
+          lr += a*c + b*d;
+        }
+        const scale = .25 / (size * size);
+        leftPower[f] = ll * scale;
+        rightPower[f] = rr * scale;
+        cross[f] = lr * scale;
+      }
       for (let b = 0; b < COUNT; b++) {
         let power = 0;
         for (let k = bins[b]; k < bins[b + 1]; k++) {
@@ -61,7 +81,19 @@ export function createAnalyzer({ n, size, sampleRate }) {
       }
     }
   }
-  return { consume, finish: () => arrange(raw, n) };
+  function finish() {
+    // Smooth cross terms before division so a quiet frame has little
+    // influence. For equal gains this is side RMS / total RMS. Removing
+    // gain imbalance keeps a hard-panned mono source at zero width.
+    const l = windowMean(leftPower, 2, 3), r = windowMean(rightPower, 2, 3);
+    const spread = windowMean(cross, 2, 3);
+    for (let i = 0; i < n; i++) {
+      const total = l[i] + r[i];
+      spread[i] = total > 1e-8 ? Math.sqrt(clamp01((Math.sqrt(l[i]*r[i]) - spread[i]) / total)) : 0;
+    }
+    return arrange(raw, n, spread);
+  }
+  return { consume, finish };
 }
 
 // Average adjacent *measured* windows. Short openings and endings are
@@ -100,17 +132,43 @@ function boundaries(features, span) {
   return out;
 }
 
-function arrange(bands, n) {
+// Neon A's entropy over the sustained portion of the spectrum. Use linear
+// band powers before per-band normalization (C). B's asymmetric follower
+// discounts short bursts, with time constants in seconds (D). This measures
+// occupied bandwidth, including steady noise, without inferring instruments.
+function sustainedTexture(bands, n) {
+  const floor = new Float64Array(COUNT);
+  const rise = 1 - Math.exp(-1 / (RATE * .32)), fall = 1 - Math.exp(-1 / (RATE * .16));
+  const texture = new Float32Array(n), level = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let full = 0, total = 0, weightedLog = 0;
+    for (let b = 0; b < COUNT; b++) {
+      const value = bands[b][i];
+      full += value * value;
+      floor[b] += (value - floor[b]) * (value > floor[b] ? rise : fall);
+      const power = Math.min(value, floor[b]) ** 2;
+      total += power;
+      if (power > 0) weightedLog += power * Math.log(power);
+    }
+    level[i] = Math.sqrt(full);
+    if (total > 0) {
+      const entropy = (Math.log(total) - weightedLog / total) / Math.log(COUNT);
+      texture[i] = smoothstep(.24, .76, entropy) * (total / full);
+    }
+  }
+  return { level, texture };
+}
+
+function arrange(bands, n, spread) {
   const refs = globalBandReferences(bands);
-  const level = new Float32Array(n), bass = new Float32Array(n), treble = new Float32Array(n);
+  const { level, texture } = sustainedTexture(bands, n);
+  const bass = new Float32Array(n), treble = new Float32Array(n);
   const flux = new Float32Array(n), lowFlux = new Float32Array(n), words = new Uint32Array(n * 2);
   // Acoustic identity uses quantized band contours, independent of filename
   // and metadata. Fold two 32-bit words per frame into Range's fingerprint hash.
   for (let i = 0; i < n; i++) {
-    let power = 0;
     for (let b = 0; b < COUNT; b++) {
       const raw = bands[b][i];
-      power += raw * raw;
       const v = clamp01(raw / refs[b]);
       if (i) {
         const rise = Math.max(0, v - bands[b][i - 1]);
@@ -122,13 +180,17 @@ function arrange(bands, n) {
       if (b >= 11) treble[i] = Math.max(treble[i], v);
       words[2 * i + (b >> 3)] |= Math.round(v * 15) << (4 * (b % 8));
     }
-    level[i] = Math.sqrt(power);
   }
   const seed = hashSeed(fingerprintKey(words));
   const [levelRef] = globalBandReferences([level]);
   const [fluxRef] = globalBandReferences([flux]);
   const kicks = [];
   for (let i = 0; i < n; i++) {
+    // Both ratios can look strong in dither. Gate by absolute signal and
+    // by the recording's own reference before smoothing them for playback.
+    const audible = smoothstep(.00001, .0001, level[i]) * smoothstep(.02, .22, level[i] / levelRef);
+    spread[i] *= audible;
+    texture[i] *= audible;
     level[i] = clamp01(level[i] / levelRef);
     flux[i] = clamp01((flux[i] - .025) / Math.max(.12, fluxRef));
     lowFlux[i] = clamp01(lowFlux[i] - .06);
@@ -138,7 +200,7 @@ function arrange(bands, n) {
   // arpeggios. With weak low-frequency evidence use the full spectral flux.
   const low = kicks.length >= 6 ? estimateTempo(lowFlux, RATE, kicks) : null;
   const tempo = low && low.confidence >= .38 && low.phaseConfidence >= .3
-    ? low : estimateTempo(flux, RATE, kicks);
+    ? low : estimateTempo(flux, RATE, kicks, { checkRepeats: true });
   const metered = tempo.phaseConfidence > .15 && !tempo.freeTime;
   const subdivision = tempo.bpm > 200 ? 2 : 1;
   const bar = metered ? clamp(tempo.barPeriodMs * subdivision / 1000, 1, 4) : 2;
@@ -167,7 +229,8 @@ function arrange(bands, n) {
     light[i] = .45 * presence[i] + .35 * phrase[i] + .2 * transition[i];
   }
   return { seed, bpm: metered ? tempo.bpm / subdivision : 0, bands,
-    lanes: { energy, beat, phrase, transition, bass, treble, attack, wind, storm, light } };
+    lanes: { energy, beat, phrase, transition, bass, treble, attack, wind, storm, light,
+      spread: windowMean(spread, 6, 6), texture: windowMean(texture, RATE, RATE) } };
 }
 
 function makeScore({ seed, bpm, bands, lanes }, duration) {

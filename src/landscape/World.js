@@ -35,6 +35,8 @@ function atmosphere(u, score, time, music, weather, reducedMotion, reducedFlash)
   let gold = 1-smoothstep(.11,.94,phaseLight);
   let storm = (.33 + .54 * ((seed%313)/313)) * music.storm;
   let mist = .055 + .32 * ((seed%277)/277) + storm*.28 + .12*(1-music.phrase);
+  // Resolve more distant layers as a sustained arrangement fills out.
+  mist *= 1 - .28 * clamp01(music.texture);
   if (weather !== 'auto') {
     night = Number(weather === 'night');
     gold = Number(weather === 'golden' || weather === 'mist');
