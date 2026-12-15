@@ -124,7 +124,8 @@ async function start() {
   if (evaluating) return;
   requestAnimationFrame(animate);
   // A still, silent overlook. No audio graph exists until a user chooses music.
-  const still = {seed:315,duration:240, at:() => ({
+  const still = {seed:315,duration:240, echoAt:(_, out) => out.fill(0), at:() => ({
+    spread:0,texture:0,basin:0,ridgeLeft:0,ridgeRight:0,skyline:0,
     energy:0,beat:0,phrase:0,attack:0,wind:0,storm:0,treble:0,bass:0,light:0,transition:0,bands:new Float32Array(16),
   })};
   const scene = await createWorld(renderer,still,preview.signal,compact);

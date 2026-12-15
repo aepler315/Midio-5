@@ -131,6 +131,10 @@ export const waterFragment = /* glsl */`
     float fresnel = (.13 + .79 * pow(1. - clamp(dot(eye,normal),0.,1.), 3.4))
       * (1. - .18 * speed - .38 * whitewater);
     vec3 color = mix(water, reflected, fresnel);
+    // Echo the warm basin light only where an actual shallow bed is
+    // visible. Keep the deep lake dark and the transient glints separate.
+    float shelf = 1. - smoothstep(1., 14., vDepth);
+    color += vec3(.48,.205,.056) * uLead.x * shelf * (.24 + .76*swell.y);
 
     // A narrow lunar/sun trail and sparse transient glints. The same local
     // light visibility as the land lets ridges interrupt the reflected disc.

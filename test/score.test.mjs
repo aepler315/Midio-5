@@ -116,6 +116,65 @@ test('a centred bass under a wide chord cannot collapse the stereo framing band'
   assert.ok(score.at(5).spread > .99);
 });
 
+test('a widening note hands light up the relief without stacking or losing the beat', async () => {
+  const input = fixture(14, t => t < 12 ? .4 * tone(800, t) : 0, true);
+  const right = input.getChannelData(1);
+  for (let i = 0; i < right.length; i++) {
+    const t = i / input.sampleRate;
+    const phase = t < 4 ? 0 : t < 8 ? Math.PI / 3 : Math.PI;
+    right[i] = t < 12 ? .4 * Math.sin(2 * Math.PI * 800 * t + phase) : 0;
+  }
+  const score = await analyzeRecording(input);
+  const weights = t => {
+    const s = score.at(t);
+    return [s.basin, s.ridgeLeft + s.ridgeRight, s.skyline];
+  };
+  assert.ok(weights(2)[0] > .95);
+  assert.ok(weights(7)[1] > .8);
+  assert.ok(weights(11)[2] > .95);
+  assert.deepEqual(weights(13), [0,0,0]);
+  let previous = weights(1);
+  for (let i = 41; i < 460; i++) {
+    const w = weights(i / 40);
+    assert.ok(Math.abs(w[0] + w[1] + w[2] - 1) < .001);
+    assert.ok(w.every((v,j) => Math.abs(v - previous[j]) < .23));
+    previous = w;
+  }
+  const sample = score.at(4.335);
+  score.at(11);
+  assert.deepEqual(score.at(4.335), sample);
+});
+
+test('swapping channels mirrors the two slopes without changing the route', async () => {
+  const input = fixture(6, t => .3 * tone(2000, t), true);
+  const right = input.getChannelData(1);
+  for (let i = 0; i < right.length; i++) {
+    right[i] = .15 * Math.sin(2 * Math.PI * 2000 * i / input.sampleRate + .63);
+  }
+  const original = (await analyzeRecording(input)).at(3);
+  const swap = (await analyzeRecording({ ...input, getChannelData:c => input.getChannelData(1-c) })).at(3);
+  assert.ok(original.ridgeLeft > original.ridgeRight + .1);
+  assert.ok(Math.abs(original.ridgeLeft - swap.ridgeRight) < .0001);
+  assert.ok(Math.abs(original.ridgeRight - swap.ridgeLeft) < .0001);
+  assert.ok(Math.abs(original.skyline - swap.skyline) < .0001);
+  assert.ok(Math.abs(original.basin - swap.basin) < .0001);
+  const mono = await analyzeRecording(fixture(6,t => tone(2000,t)));
+  assert.equal(mono.at(2).ridgeLeft,mono.at(2).ridgeRight);
+});
+
+test('the two spectrum imprints use recorded history, including after a seek', async () => {
+  const score = await analyzeRecording(fixture(6,t => tone(t < 3 ? 170 : 4250, t)));
+  const out = new Float32Array(16);
+  score.echoAt(3.39, out);
+  const near = score.at(3.13), far = score.at(2.87);
+  assert.ok(out.every((x,i) => Math.abs(x - .65*near.bands[i] - .35*far.bands[i]) < 1e-6));
+  const original = out.slice();
+  score.echoAt(0, out);
+  assert.ok(out.every(x => x === 0));
+  score.echoAt(3.39, out);
+  assert.deepEqual(out, original);
+});
+
 test('repeated accents distinguish four subdivisions from a faster three-step alias', () => {
   for (const [bpm, accent] of [[90.667, .7], [94, .7], [98, .4]]) {
     const step = 40 * 60 / (4 * bpm);

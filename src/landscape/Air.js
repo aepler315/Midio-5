@@ -17,7 +17,8 @@ export const atmosphereGLSL = /* glsl */`
   uniform vec3 uSun, uLight, uHorizon, uZenith, uEye;
   uniform float uTime, uNight, uStorm, uWind, uEnergy, uBeat, uAttack, uPhrase, uTransition;
   uniform float uTreble, uBass, uSeed, uSnowline, uQuality, uReducedMotion, uClip, uMist;
-  uniform float uBands[16];
+  uniform float uBands[16], uEcho[16], uLean;
+  uniform vec3 uLead;
   uniform float uExtent, uSize;
   uniform sampler2D uField, uFlow;
   ${CLOUD_GLSL}
@@ -76,7 +77,27 @@ export const atmosphereGLSL = /* glsl */`
     float k = ore * (.22 + .78 * wave * wave) * (.17 + gain * .99)
       * (.64 * uEnergy + .38 * uBeat + .95 * uAttack + .34 * gain);
     vec3 hue = mix(vec3(.025,.86,.81), vec3(1.,.48,.11), smoothstep(.50,.59,n.x));
-    return hue * min(.81,k) * (.92-.22*uNight) * (1. - .8 * uReducedMotion);
+    vec3 flecks = hue * min(.81,k) * (.92-.22*uNight) * (1. - .8 * uReducedMotion);
+
+    // Three responses share one slow envelope. Each follows the same rock
+    // coordinates on the ground, the trees above it and the reflected pass.
+    // Only the sparse mineral flecks above follow short attacks directly.
+    float high = smoothstep(uSnowline-830.,uSnowline-240.,p.y + 315. * (n.y-.5));
+    float low = 1. - smoothstep(440.,970.,p.y + 290. * (seam.x-.5));
+    float echo = mix(uEcho[i],uEcho[i+1],fract(band));
+    float fold = smoothstep(.31,.72,seam.y + .44 * (n.x-.5));
+    float hem = 1. - smoothstep(.025,.19,abs(n.y + .22 * (seam.x-.5) - .56));
+    float side = dot(vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x),
+                     normalize(p-cameraPosition));
+    float ridge = uLead.y + uLean * clamp(3. * side,-1.,1.);
+    vec3 banks = vec3(.49,.203,.057) * uLead.x * low * (.25 + .75 * fold);
+    vec3 faces = vec3(.04,.38,.31) * ridge * (1.-.78*low) * (1.-.72*high) * fold;
+    vec3 peaks = vec3(.17,.30,.51) * uLead.z * high * (.15 + .85 * (1.-fold));
+    // The held contour and its later, narrower rim read two different
+    // instants in the same band. No clock-driven travel in this layer.
+    float facets = (.27 + .56 * gain) * smoothstep(.24,.73,n.y)
+                 + hem * (.24 + .69 * echo);
+    return flecks + (banks + faces + peaks) * facets;
   }
 
   vec3 aerial(vec3 color, vec3 world) {

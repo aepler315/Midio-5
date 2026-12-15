@@ -63,6 +63,10 @@ function atmosphere(u, score, time, music, weather, reducedMotion, reducedFlash)
   }
   const bands = u.uBands.value;
   for (let i=0; i<16; i++) bands[i] = music.bands[i] * (reducedFlash ? .14 : 1);
+  const gain = (reducedFlash ? .14 : 1) * (reducedMotion ? .36 : 1);
+  u.uLead.value.set(music.basin, music.ridgeLeft + music.ridgeRight, music.skyline).multiplyScalar(gain);
+  u.uLean.value = (music.ridgeRight - music.ridgeLeft) * gain;
+  score.echoAt(time, u.uEcho.value);
 }
 
 export async function createWorld(renderer, score, signal, compact) {
@@ -79,7 +83,8 @@ export async function createWorld(renderer, score, signal, compact) {
     uSun:v(),uLight:v(),uHorizon:v(),uZenith:v(),uEye:camera.position,uClip:-10000,
     uTime:0,uNight:0,uStorm:0,uMist:0,uWind:0,uEnergy:0,uBeat:0,uAttack:0,uPhrase:0,uTransition:0,
     uTreble:0,uBass:0,uSeed:(seed % 65521) / 661,uSnowline:region.snowline,uQuality:2,uReducedMotion:0,
-    uBands:new Float32Array(16),uExtent:region.extent,uSize:region.size,
+    uBands:new Float32Array(16),uEcho:new Float32Array(16),uLead:v(),uLean:0,
+    uExtent:region.extent,uSize:region.size,
     uMirror:mirror.texture,uReflection:new T.Matrix4(),uLevel:-10000,
   })) u[name] = { value };
   const sky = createSky(scene,u);

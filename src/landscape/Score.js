@@ -87,11 +87,13 @@ export function createAnalyzer({ n, size, sampleRate }) {
     // gain imbalance keeps a hard-panned mono source at zero width.
     const l = windowMean(leftPower, 2, 3), r = windowMean(rightPower, 2, 3);
     const spread = windowMean(cross, 2, 3);
+    const balance = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const total = l[i] + r[i];
       spread[i] = total > 1e-8 ? Math.sqrt(clamp01((Math.sqrt(l[i]*r[i]) - spread[i]) / total)) : 0;
+      balance[i] = total > 1e-8 ? (r[i] - l[i]) / total : 0;
     }
-    return arrange(raw, n, spread);
+    return arrange(raw, n, spread, balance);
   }
   return { consume, finish };
 }
@@ -139,29 +141,76 @@ function boundaries(features, span) {
 function sustainedTexture(bands, n) {
   const floor = new Float64Array(COUNT);
   const rise = 1 - Math.exp(-1 / (RATE * .32)), fall = 1 - Math.exp(-1 / (RATE * .16));
-  const texture = new Float32Array(n), level = new Float32Array(n);
+  const texture = new Float32Array(n), level = new Float32Array(n), centroid = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    let full = 0, total = 0, weightedLog = 0;
+    let full = 0, total = 0, weightedLog = 0, magnitude = 0, moment = 0;
     for (let b = 0; b < COUNT; b++) {
       const value = bands[b][i];
       full += value * value;
+      magnitude += value;
+      moment += b * value;
       floor[b] += (value - floor[b]) * (value > floor[b] ? rise : fall);
       const power = Math.min(value, floor[b]) ** 2;
       total += power;
       if (power > 0) weightedLog += power * Math.log(power);
     }
     level[i] = Math.sqrt(full);
+    centroid[i] = magnitude ? moment / ((COUNT - 1) * magnitude) : 0;
     if (total > 0) {
       const entropy = (Math.log(total) - weightedLog / total) / Math.log(COUNT);
       texture[i] = smoothstep(.24, .76, entropy) * (total / full);
     }
   }
-  return { level, texture };
+  return { level, texture, centroid };
 }
 
-function arrange(bands, n, spread) {
+// Counterform's handoff operates on the recording clock, before the renderer
+// sees a frame. Narrow, dark sections light the basin. Wide, bright sections
+// reach the skyline. In between, channel balance splits the cliff light.
+function routeLight(spread, balance, centroid, texture, bass, gate, energy) {
+  const n = gate.length, focus = new Float32Array(n);
+  const follow = 1 - Math.exp(-1 / (.45 * RATE));
+  let lead = 0, pan = 0;
+  for (let i = 0; i < n; i++) {
+    const target = .46 * spread[i] + .29 * centroid[i] + .17 * texture[i] + .08 * (1 - bass[i]);
+    // Reset after a rest so the last phrase cannot steer the next entrance.
+    lead = i && gate[i-1] ? lerp(lead, target, follow) : target;
+    pan = i && gate[i-1] ? lerp(pan, balance[i], follow) : balance[i];
+    focus[i] = lead;
+    balance[i] = pan;
+  }
+  // Estimate thirds from audible frames only. For nearly uniform material,
+  // use absolute cuts so small fluctuations cannot swap the entire view.
+  const active = focus.filter((_, i) => gate[i] > .5).sort();
+  // Place each cut *between* the centers of adjacent thirds. A sustained
+  // section sitting on a quantile should not be stuck halfway through a fade.
+  const mid = active[Math.floor(active.length / 2)] ?? .365;
+  const lo = .5 * (mid + (active[Math.floor(active.length / 6)] ?? .195));
+  const hi = .5 * (mid + (active[Math.floor(5 * active.length / 6)] ?? .535));
+  const adapt = smoothstep(.02, .09, hi - lo);
+  const a = lerp(.28, lo, adapt), b = lerp(.45, hi, adapt);
+  const fade = .48 * (b - a);
+  const basin = new Float32Array(n), ridgeLeft = new Float32Array(n);
+  const ridgeRight = new Float32Array(n), skyline = new Float32Array(n);
+  const envelope = windowMean(gate, 8, 2);
+  const motion = windowMean(focus, 5, 6);
+  for (let i = 0; i < n; i++) {
+    const power = envelope[i] * smoothstep(0, .52, energy[i]);
+    const rise = smoothstep(a - fade, a + fade, motion[i]);
+    const crest = smoothstep(b - fade, b + fade, motion[i]);
+    const ridge = power * (rise - crest);
+    basin[i] = power * (1 - rise);
+    ridgeLeft[i] = ridge * (.5 - .5 * balance[i]);
+    ridgeRight[i] = ridge * (.5 + .5 * balance[i]);
+    skyline[i] = power * crest;
+  }
+  return { basin, ridgeLeft, ridgeRight, skyline };
+}
+
+function arrange(bands, n, spread, balance) {
   const refs = globalBandReferences(bands);
-  const { level, texture } = sustainedTexture(bands, n);
+  const { level, texture, centroid } = sustainedTexture(bands, n);
+  const gate = new Float32Array(n);
   const bass = new Float32Array(n), treble = new Float32Array(n);
   const flux = new Float32Array(n), lowFlux = new Float32Array(n), words = new Uint32Array(n * 2);
   // Acoustic identity uses quantized band contours, independent of filename
@@ -189,6 +238,7 @@ function arrange(bands, n, spread) {
     // Both ratios can look strong in dither. Gate by absolute signal and
     // by the recording's own reference before smoothing them for playback.
     const audible = smoothstep(.00001, .0001, level[i]) * smoothstep(.02, .22, level[i] / levelRef);
+    gate[i] = audible;
     spread[i] *= audible;
     texture[i] *= audible;
     level[i] = clamp01(level[i] / levelRef);
@@ -230,6 +280,7 @@ function arrange(bands, n, spread) {
   }
   return { seed, bpm: metered ? tempo.bpm / subdivision : 0, bands,
     lanes: { energy, beat, phrase, transition, bass, treble, attack, wind, storm, light,
+      ...routeLight(spread, balance, centroid, texture, bass, gate, energy),
       spread: windowMean(spread, 6, 6), texture: windowMean(texture, RATE, RATE) } };
 }
 
@@ -245,7 +296,18 @@ function makeScore({ seed, bpm, bands, lanes }, duration) {
     for (const [key, lane] of entries) out[key] = sample(lane);
     return out;
   }
-  return { seed, bpm, duration, at };
+  // Read the two trailing imprints directly from the band history. Neither
+  // the renderer's frame rate nor a seek can stretch the echo.
+  function echoAt(seconds, out) {
+    const near = (seconds - .26) * RATE, far = (seconds - .52) * RATE;
+    const tap = (band, f) => {
+      if (f <= -1) return 0;
+      const i = Math.floor(f);
+      return lerp(band[Math.min(i, last)] ?? 0, band[Math.min(i + 1, last)], f - i);
+    };
+    for (let b = 0; b < COUNT; b++) out[b] = .65 * tap(bands[b], near) + .35 * tap(bands[b], far);
+  }
+  return { seed, bpm, duration, at, echoAt };
 }
 
 export async function analyzeRecording(buffer, signal) {
