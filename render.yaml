@@ -1,0 +1,46 @@
+projects:
+  - name: MIDIO PIXEL
+    environments:
+      - name: Production
+        services:
+          - type: web
+            runtime: static
+            name: midio-pixel
+            repo: https://github.com/aepler315/midio-pixel
+            branch: main
+            autoDeployTrigger: commit
+            buildCommand: npm ci --include=dev && npm run stage:site && test -s _site/index.html
+            staticPublishPath: ./_site
+            envVars:
+              - key: NODE_VERSION
+                value: "24"
+  - name: MIDIO LANDSCAPE
+    environments:
+      - name: Production
+        services:
+          - type: web
+            runtime: static
+            name: midio-landscape
+            repo: https://github.com/aepler315/Midio-5
+            branch: main
+            autoDeployTrigger: commit
+            buildCommand: npm ci --include=dev && npm run stage:site && test -s _site/index.html
+            staticPublishPath: ./_site
+            envVars:
+              - key: NODE_VERSION
+                value: "24"
+  - name: SUPER MAUDIO WORLD
+    environments:
+      - name: Production
+        services:
+          - type: web
+            runtime: static
+            name: super-maudio-world
+            repo: https://github.com/aepler315/midio-best
+            branch: main
+            autoDeployTrigger: commit
+            buildCommand: npm run build && test -s _site/index.html
+            staticPublishPath: ./_site
+            envVars:
+              - key: NODE_VERSION
+                value: "24"
