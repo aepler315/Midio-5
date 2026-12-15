@@ -32,6 +32,10 @@ The inland view in historical build #235 guided the composition. Mountain valley
 
 Light follows the slopes. Sixteen spectral bands reach different rock and forest patches. Attacks add ripples and glints. Beat energy moves foliage, longer phrases alter haze and storm cover, and structural changes influence the flight. Clouds, precipitation, reflected stars and aurora share a moving sky.
 
+The view widens gradually when the stereo image opens between 300 Hz and 9 kHz. A single sound panned to either side stays focused. In automatic weather, sustained energy across several bands clears some valley mist. Isolated hits leave the mist nearly unchanged. The player checks repeating accents over two and four beats when bass alone leaves the tempo uncertain. These cues follow the recording through seeks and dropped frames.
+
+Counterform lighting passes emphasis from amber banks and shallows to green rock faces and then to the high snow and aurora. Width, spectral brightness, sustained texture and bass shape a 450 ms follower, calibrated against the recording's audible sections. The three areas share one envelope. Channel balance favors one slope, while the current spectrum and its 260 and 520 ms echoes pick out different edges of the rock. Short attacks keep their own glints. Reduced motion and reduced flashes both soften the handoffs independently.
+
 - [Rendering history and branch attribution](docs/landscape-history.md)
 - [Architecture, visual review and performance](docs/landscape-validation.md)
 - [Capture and compare](docs/visual-evaluation-loop.md)

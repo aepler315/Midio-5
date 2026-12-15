@@ -77,6 +77,7 @@ const SKY_FRAGMENT = /* glsl */`
   uniform vec3 uHorizon, uZenith, uSun, uLight;
   uniform float uTime, uSeed, uWind, uStorm, uNight, uQuality, uReducedMotion;
   uniform float uPhrase, uTransition, uTreble, uEnergy;
+  uniform vec3 uLead;
   varying vec3 vRay;
   ${CLOUD_GLSL}
   float volume(vec3 p) {
@@ -178,6 +179,9 @@ const SKY_FRAGMENT = /* glsl */`
       float strength = (.19 + .31 * uPhrase + .16 * uTransition + .08 * uEnergy)
         * (.18 + .82 * smoothstep(.23, .78, folds.x)) * (.46 + folds.y)
         * (.61 + .39 * sin(a * 2. - .16 * t));
+      // Open the two existing folds above the high ridges. Leave stars,
+      // clouds and the moon at their normal exposure through the handoff.
+      strength *= 1. + .92 * uLead.z - .53 * uLead.x - .26 * uLead.y;
       light += mix(vec3(.08, .92, .68), vec3(.50, .24, .93),
         smoothstep(.0, .19, above)) * hem * strength;
     }

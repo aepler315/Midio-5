@@ -42,7 +42,9 @@ function timing(seconds, scoreAt) {
     const opening = smoothstep(0, Math.min(17, seconds * .45), t);
     speed[i] = (.63 + .37 * opening) * (64 + 33 * phrase + 27 * energy + 9 * clamp01(s.beat) + 16 * event);
     lift[i] = opening * (68 * energy + 145 * phrase + 450 * event);
-    width[i] = 47 + 4 * phrase + 5 * event + 3 * opening;
+    // Open peripheral vision as the stereo image spreads. The same slow
+    // lens filters apply, without steering the rail or chasing pan changes.
+    width[i] = Math.min(59.8, 47 + 4 * phrase + 5 * event + 3 * opening + 5 * clamp01(s.spread));
   }
   const rate = smooth(smooth(speed, 4), 6);
   for (let i = 1; i <= n; i++) arc[i] = arc[i - 1] + dt * (rate[i - 1] + rate[i]) * .5;

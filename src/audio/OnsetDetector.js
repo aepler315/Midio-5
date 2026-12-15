@@ -390,7 +390,7 @@ function reanchorPhase(frame, segment, globalTau, confidenceFloor = 0.25) {
 }
 
 /** BPM autocorrelation + harmonic disambiguation + phase/downbeat alignment (spec §1.2.5). */
-export function estimateTempo(O, rate, kickFrames) {
+export function estimateTempo(O, rate, kickFrames, { checkRepeats = false } = {}) {
   const n = O.length;
   let mean = 0;
   for (let i = 0; i < n; i++) mean += O[i];
@@ -411,7 +411,17 @@ export function estimateTempo(O, rate, kickFrames) {
     const bpm = (60 * rate) / tau;
     const logRatio = Math.log2(bpm / 120);
     const prior = Math.exp(-(logRatio * logRatio) / (2 * 0.7 * 0.7));
-    const score = rHat * prior;
+    // A dense subdivision can put a local peak near the prior even when
+    // accents recur on another pulse. Check two and four periods ahead
+    // using fractional peak placement before rounding the longer lags.
+    let support = rHat;
+    if (checkRepeats && n >= 8 * tauMax && rHat >= .25) {
+      const period = refineCorrelationPeak(Obar, r0, tau);
+      const twice = correlationAt(Obar, r0, Math.round(2 * period));
+      const four = correlationAt(Obar, r0, Math.round(4 * period));
+      support = Math.max(rHat, (rHat + twice + four) / 3);
+    }
+    const score = support * prior;
     if (score > bestScore) { bestScore = score; bestTau = tau; }
   }
 
@@ -425,6 +435,9 @@ export function estimateTempo(O, rate, kickFrames) {
   for (const tau of candidates) {
     if (candidateRHat.get(tau) < bestTauRHat * 0.5) continue;
     const explain = kickGridExplainScore(kickFrames, refineCorrelationPeak(Obar, r0, tau), rate);
+    // The mixed-flux fallback is used precisely when bass evidence is
+    // weak. A few matching kicks alone cannot justify switching octaves.
+    if (checkRepeats && tau !== bestTau && explain < .25) continue;
     if (explain > bestExplain) { bestExplain = explain; tauFinal = tau; }
   }
 
